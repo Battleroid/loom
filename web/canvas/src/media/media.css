@@ -1,0 +1,204 @@
+/* Media nodes: images, video, audio and file cards. Kit tokens only; sizes come from the node (CSSOM). */
+
+.lc-media {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border-radius: var(--pb-r-sm);
+}
+
+/* ---- image: a print laid on the board -------------------------------------------------------- */
+
+.lc-image {
+  overflow: visible;
+}
+.lc-image__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  border-radius: var(--pb-r-sm);
+  /* Follows the picture's own edges, so a transparent PNG casts the shadow of its shape. */
+  filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--ink) 18%, transparent))
+    drop-shadow(0 6px 14px color-mix(in oklab, var(--ink) 14%, transparent));
+  -webkit-user-drag: none;
+}
+.lc-fit--cover .lc-image__img {
+  object-fit: cover;
+}
+.lc-image__full {
+  transition: opacity 180ms ease-out;
+}
+.lc-image__full.is-loading {
+  opacity: 0;
+}
+.lc-node.is-selected .lc-image__img {
+  filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--ink) 20%, transparent))
+    drop-shadow(0 10px 22px color-mix(in oklab, var(--ink) 20%, transparent));
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-image__full {
+    transition: none;
+  }
+}
+
+/* ---- video ------------------------------------------------------------------------------------- */
+
+.lc-video {
+  overflow: hidden;
+  background: var(--ink);
+  box-shadow: var(--shadow-soft-md);
+}
+.lc-video__el {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--ink);
+}
+.lc-node.is-selected .lc-video {
+  box-shadow: var(--shadow-soft-lg);
+}
+.lc-video--card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  color: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-13);
+}
+.lc-video--card .pb-icon {
+  width: 40px;
+  height: 40px;
+}
+
+/* ---- audio and file cards: a luggage tag ------------------------------------------------------- */
+
+.lc-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
+  background: var(--surface);
+  border: var(--stroke-1) solid var(--line);
+  box-shadow: var(--shadow-soft-md);
+  color: var(--ink);
+}
+/* A faint punched hole at the left edge. */
+.lc-card::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: var(--shadow-inset);
+  pointer-events: none;
+}
+.lc-node.is-selected .lc-card {
+  box-shadow: var(--shadow-soft-lg);
+}
+.lc-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-left: var(--space-2);
+}
+.lc-card__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--pb-r-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-muted);
+}
+.lc-card__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.lc-card__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-serif);
+  font-size: var(--pb-text-15);
+  line-height: 1.3;
+}
+.lc-card__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-11);
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+.lc-file__dl {
+  flex: none;
+}
+.lc-audio {
+  gap: var(--space-1);
+}
+.lc-audio__el {
+  display: block;
+  width: 100%;
+  height: 32px;
+  min-width: 0;
+}
+
+/* ---- upload placeholder and unavailable media ------------------------------------------------- */
+
+.lc-upload,
+.lc-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  overflow: hidden;
+  border: var(--stroke-1) dashed var(--line-strong);
+  background: var(--surface-sunk);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-12);
+  text-align: center;
+}
+.lc-upload .pb-icon,
+.lc-missing .pb-icon {
+  width: 24px;
+  height: 24px;
+}
+.lc-upload__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: var(--pb-text-14);
+}
+.lc-upload__row {
+  width: 100%;
+}
+.lc-upload__note {
+  max-width: 100%;
+}
+
+.lc-dialog-host {
+  position: absolute;
+}
