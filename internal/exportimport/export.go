@@ -71,7 +71,7 @@ func (s *Service) PrepareExport(ctx context.Context, projectID string, opts Expo
 	}
 	p.project.Created = created
 	rows, err := s.d.DB.R.QueryContext(ctx, `SELECT id, name, slug, settings_json, created_at FROM boards
-		WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at, id`, p.id)
+		WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid`, p.id)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +146,7 @@ func (p *ExportPlan) flush(ctx context.Context, b *exportBoard) error {
 		// were never compacted (a crash). Later ones are edits made after
 		// the export started.
 		var stale bool
-		if err := s.d.DB.R.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM board_doc_updates WHERE board_id = ? AND seq > ? AND created_at < ?)`,
+		if err := s.d.DB.R.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM board_doc_updates WHERE board_id = ? AND seq > ? AND created_at <= ?)`,
 			b.ID, snapSeq, start).Scan(&stale); err != nil {
 			return err
 		}
