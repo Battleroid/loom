@@ -148,8 +148,15 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `POST /api/projects`, `POST /api/projects/{p}/boards` | session | M0 |
 | `GET /b/{boardId}` → board page | session or view cookie | M0 |
 | `POST /api/boards/{id}/ticket` | session or view cookie | M0 |
-| `/s/{token}` → set `loom_view` and redirect to `/b/{id}` | public | M1 |
-| `/api/boards/{id}/members`, `/api/boards/{id}/links` | owner | M1 |
+| `GET /s/{token}` → view link: add a `loom_view` grant; edit link: sign in, join as editor; then `303` to `/b/{id}` | public (rate-limited) | M1 |
+| `GET/POST /api/boards/{id}/members`, `PUT/DELETE /api/boards/{id}/members/{userId}` | board owner | M1 |
+| `GET/POST /api/boards/{id}/links`, `DELETE /api/boards/{id}/links/{linkId}` | board owner | M1 |
+| `PATCH /api/boards/{id}` `{"name"}`, `DELETE /api/boards/{id}` | board owner | M1 |
+| `GET/POST /api/projects/{p}/members`, `PUT/DELETE /api/projects/{p}/members/{userId}` | project owner | M1 |
+| `PATCH /api/projects/{p}` `{"name"}`, `POST /api/projects/{p}/archive` | project owner | M1 |
+| `GET /api/users?q=` → `{"users":[{"id","username","name"}]}` (active users, at most 50, never emails) | session | M1 |
+| `GET /admin/users`, `GET/POST /api/admin/users`, `PATCH /api/admin/users/{id}` | admin | M1 |
+| `GET /settings`, `PATCH /api/me` `{"displayName"}`, `POST /api/me/password` `{"current","new"}` | session | M1 |
 | `POST /api/boards/{id}/media` → `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"\|""}` | editor | M4 |
 | `GET /m/{id}`, `GET /m/{id}/thumb` | board viewer or above | M4 |
 | `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
@@ -159,9 +166,11 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 
 Details the Go side settled in M0:
 
-- `data-user` is the ticket response's `user` object: `{"id","name","color","avatar"}`. For an anonymous viewer (M1) its `id` is `""`.
+- `data-user` is the ticket response's `user` object: `{"id","name","color","avatar"}`. `name` is the user's display name, or their username. For a view-link guest it is `{"id":"","name":"Guest","color":"<GuestColor>","avatar":""}`.
 - Without the bundle (`static/canvas/` is gitignored) the page still renders, with a notice and no script.
 - An anonymous caller with no view cookie gets a sign-in redirect (page) or `401` (ticket), for unknown boards too, so strangers can't probe which boards exist. `404` is for signed-in callers.
+- An anonymous caller whose view cookie names this board but whose link is revoked or expired gets `403` (page and ticket), so the canvas stops with a notice instead of retrying.
+- Creating a board needs editor on the project (M0: owner).
 - `POST /api/projects` answers `201 {"id","slug","name"}` and `POST /api/projects/{p}/boards` answers `201 {"id","projectId","name","slug","url"}` to JSON requests (a JSON body or `Accept: application/json`). A plain form post gets a `303` to `/#p-{projectId}`. Both take `{"name"}` or a form field `name`.
 - `PUT /internal/docs/{id}/snapshot` with a `coversSeq` above the last stored seq is accepted, and the seq counter moves up to it so later updates still get seqs above `snapshotSeq`. No extra status code.
 
@@ -182,6 +191,119 @@ The server re-hosts all unfurl images (and small videos up to `LOOM_MAX_UNFURL_V
 The board page renders `<div id="canvas-root" data-board="{id}" data-role="{role}" data-name="{board name}" data-user="{json}"></div>` and loads `/static/canvas/canvas.js` (an ES module) and `/static/canvas/canvas.css`.
 
 The page also gives `#canvas-root` a definite size, for example `flex: 1; min-height: 0` in a `100dvh` column under `#board-chrome`. `canvas.css` only sets it to `position: relative; overflow: hidden`. `data-user` is the JSON `{"id","name","color","avatar"}`; the ticket response's `user` and `role` replace it once connected.
+
+## Permissions (M1)
+
+A caller's role on a board is the highest of:
+
+1. `owner` for a site admin;
+2. `owner` for the project's owner (`projects.owner_id`);
+3. their `project_members` role;
+4. their `board_members` role;
+5. `viewer` from a view-link grant, only when 1–4 give nothing.
+
+Roles are `viewer < editor < owner`. A deleted board, or any board of an archived project, resolves to no access for everyone (`404` for signed-in callers). Go code asks `internal/access`:
+
+- `Resolver.ResolveRequest(r, boardID) (Role, *Board, error)` reads the session principal and the `loom_view` cookie. M4 (`/m/*`) and M5 (`/u/*`) call this, or `ViewLinkFor(r, boardID)` plus `ResolveBoard`, for each board that references the asset. `Board.Guest()` is true when the role came only from a view link.
+- `Resolver.UserRole(ctx, userID, boardID)` is the role a user's session would get.
+- Callers compare with `Role.AtLeast`.
+
+What each role can do:
+
+| Action | viewer | editor | owner |
+|---|---|---|---|
+| Open the board, get a ticket (`r` = their role) | yes | yes | yes |
+| Edit the doc | | yes | yes |
+| Members, links, rename, delete the board | | | yes |
+| Add boards to the project (project role) | | yes | yes |
+| Rename, archive, manage members of the project (project role) | | | yes |
+
+## Share links
+
+`share_links` rows have a `kind` (`view` or `edit`), an optional `label` (at most 80 characters), an optional expiry (at most a year), and `revoked_at`. The token is 32 random bytes, base64url (43 characters). Only its SHA-256 is stored; the URL `<LOOM_PUBLIC_URL>/s/<token>` is returned once, by the create call. `GET /s/{token}` answers the same `404` page for a malformed, unknown, revoked or expired token, or one whose board is gone. It is rate-limited per client address (30 a minute), never logged with its path, and sent with `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+
+**View links** work for anyone, signed in or not. `/s/{token}` adds a grant to the `loom_view` cookie and redirects to `/b/{id}`.
+
+- **One cookie, several boards.** `loom_view` holds a list of grants `{l: linkId, b: boardId, e: link expiry (unix s, 0 none), t: added}`. The newest 20 are kept, and a new grant for the same board replaces the old one. The JSON is sealed with AES-256-GCM (`auth.Sealer`, label `loom view cookie v1`, key from `LOOM_SECRET_KEY`), so it is signed and opaque.
+- **Path-scoped.** The same value is set once for each path that serves board content: `/b/`, `/api/boards/`, `/m/`, `/u/` and `/s/`. It is `HttpOnly`, `SameSite=Lax`, `Secure` on https, `Max-Age` 30 days, refreshed by every link opened. It never reaches `/`, `/api/projects`, `/admin` or `/settings`. (`__Host-` would force `Path=/`.)
+- **A grant is only a claim.** Every request still checks the row: same board, `kind = 'view'`, not revoked, not expired. A grant outlives its link's expiry in the cookie on purpose, so the server can answer `403` rather than `401`.
+- **Guests.** A caller whose only role comes from a grant is a guest: anonymous, or signed in with no role of their own. A guest's ticket carries `l` (not `u`), `r: "viewer"`, `n: "Guest"` and `c: tickets.GuestColor`. Its `se` is bounded by the link's expiry, so the socket closes at expiry, and the next ticket gets `403`.
+- **What guests see.** The board page shows guests a "View only" badge and no project name or link back to the project.
+
+**Edit links** need a session. An anonymous visitor goes to `/login?next=/s/{token}` and comes back.
+
+- **Redeeming.** If the user already has editor or owner on the board, nothing changes. Otherwise redeeming upserts their `board_members` row as `editor` with `via_link_id`. An explicit viewer keeps `prior_role = 'viewer'`.
+- **Revoking.** Revoking the link deletes the rows it made. A row with a `prior_role` goes back to it.
+- **Explicit roles win.** An owner's explicit change (`PUT …/members/{userId}`) clears `via_link_id` and `prior_role`, so the role no longer depends on the link.
+- **Expiry.** It stops new redemptions. Members who already joined keep their role until the link is revoked.
+
+**Kicks.** After every change commits, Go calls `POST /internal/docs/{id}/kick` for each board whose sockets are affected. It compares each affected user's role before and after: none left sends `{"userId"}` (4003), a different role sends `{"userId","newRole"}` (4012), and no change sends nothing.
+
+| Change | Kick |
+|---|---|
+| View link revoked | `{"linkId"}` |
+| Edit link revoked | each member who joined with it, by the rule above |
+| Board member added, changed or removed | that user on that board |
+| Project member added, changed or removed | that user on every board of the project |
+| Board deleted | `{"all":true}` |
+| Project archived | `{"all":true}` on each of its boards |
+| User disabled (sessions are also deleted) | `{"userId"}` on every live board |
+| Site admin promoted or demoted | that user on every live board, by the rule above |
+
+Each call has a 3 s timeout. A failure is logged and never fails the request.
+
+## Members and links API (M1)
+
+Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes answer with the whole updated list.
+
+**Members** (board and project routes have the same shape):
+
+- **Listing.** `GET /api/boards/{id}/members` returns `200 {"members":[Member]}`. The project owner comes first, then members by username.
+
+  ```json
+  {"id","username","name","role":"<effective>","boardRole":"viewer|editor|owner|''","viaLink":false,"projectRole":"<from the project or ''>","owner":false}
+  ```
+
+  `owner` is true for the project owner. Their role can't be changed or removed here (`409`). Project lists have `boardRole: ""`.
+- **Adding.** `POST …/members {"user":"<username or email>","role"}` returns `201` with the list. It answers `404` when there is no active user by that name or email, and `422` for a bad role.
+- **Changing.** `PUT …/members/{userId} {"role"}` returns `200` with the list.
+- **Removing.** `DELETE …/members/{userId}` returns `200` with the list, or `404` when the user has no row.
+
+**Links:**
+
+- **Listing.** `GET /api/boards/{id}/links` returns `200 {"links":[Link]}`: links that are not revoked, newest first. Expired ones are included and marked. There is no token here.
+
+  ```json
+  {"id","boardId","kind":"view|edit","label","createdBy","createdAt","expiresAt"|null,"lastUsedAt"|null,"uses":0,"expired":false,"members":0}
+  ```
+
+- **Creating.** `POST /api/boards/{id}/links {"kind","label"?,"expiresIn"?: seconds, 0 or absent for never}` returns `201 {"link":Link,"url":"https://…/s/<token>"}`.
+- **Revoking.** `DELETE /api/boards/{id}/links/{linkId}` returns `204`.
+
+**Boards and projects:**
+
+- `PATCH /api/boards/{id} {"name"}` returns `200 {"id","projectId","name"}`.
+- `DELETE /api/boards/{id}` returns `204` (a soft delete).
+- `PATCH /api/projects/{p} {"name"}` returns `200 {"id","name"}`.
+- `POST /api/projects/{p}/archive` returns `204`.
+
+**Admin** (site admins only):
+
+- **Listing.** `GET /api/admin/users` returns `{"users":[AdminUser]}`:
+
+  ```json
+  {"id","username","name","email","role":"user|admin","status":"active|disabled","hasPassword","createdAt","lastLoginAt"|null,"identities":[{"provider","username","email"}]}
+  ```
+
+- **Creating.** `POST /api/admin/users {"username","email"?,"password","admin"?}` returns `201 {"user":AdminUser}`. The password follows the login policy (at least 10 characters), and it is required while password sign-in is on. Nothing forces a change at the first sign-in.
+- **Changing.** `PATCH /api/admin/users/{id} {"role"?,"status"?}` returns `200 {"user":AdminUser}`. An admin can't change themselves (`409`), and the last active admin can't be demoted or disabled (`409`). Disabling deletes the user's sessions and kicks their sockets.
+
+**Settings:**
+
+- `PATCH /api/me {"displayName"}` sets the display name (at most 64 characters; `""` means the username) and returns `200 {"name"}`.
+- `POST /api/me/password {"current","new"}` returns `204` and signs out every other session.
+  - It answers `409` for an account without a password, `422` for a wrong current password or a weak new one, and `403` when password sign-in is off.
+  - It is rate-limited to 5 per 15 minutes per user.
 
 ## CSP
 
@@ -217,6 +339,14 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-note-editor]` | canvas | Editable text of a note (contenteditable or textarea) |
 | `[data-conn-status]` | canvas | Text `connecting`, `connected`, `offline` or `forbidden` |
 | `[data-tool=note]` | canvas | Toolbar "add note" |
+| `[data-view-only]` | Go | "View only" badge in `#board-chrome` (viewers and guests) |
+| `button[data-share-open]` | Go | Share button in `#board-chrome` (owners); opens `dialog#share-dialog` |
+| `#share-dialog [data-member-add]`, `[data-member-add-role]`, `[data-member-add-btn]`, `[data-member-err]` | Go | Add a member by username or email |
+| `#share-dialog [data-member-row][data-user-id][data-username][data-role]` with `select[data-member-role]`, `[data-member-remove]` | Go | One member |
+| `#share-dialog [data-link-kind]`, `[data-link-exp] input`, `[data-link-label]`, `[data-link-create]` | Go | New link |
+| `#share-dialog [data-link-url]` | Go | The new link's URL, shown once |
+| `#share-dialog [data-link-row][data-link-id][data-link-kind]` with `[data-link-revoke]` | Go | One link |
+| `[data-project-id] [data-project-members]`, `[data-project-rename]`, `[data-project-archive]`; `[data-board-item] [data-board-rename]`, `[data-board-delete]` | Go | Home page owner tools |
 
 Canvas notes for e2e:
 - **`[data-conn-status]`.** It reads `forbidden` for both 4003 and 4004, and for a ticket `403`/`404`; only those four words are allowed. A kit `.pb-notice` says which case it was.
@@ -234,7 +364,7 @@ Canvas notes for e2e:
   | Range | Milestone |
   |---|---|
   | 0100–0199 | M0: core, users, sessions, identities, audit, projects, boards, board_docs |
-  | 0200–0299 | M1: members, share_links |
+  | 0200–0299 | M1: members, share_links, users.display_name |
   | 0400–0499 | M4: media, doc_refs usage |
   | 0500–0599 | M5: unfurls |
   | 0600–0699 | M6 |
