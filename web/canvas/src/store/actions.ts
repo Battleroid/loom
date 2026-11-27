@@ -120,8 +120,12 @@ export function styleSelection(c: Canvas, patch: Partial<NodeStyle>, types: read
     .filter((r) => types.includes(r.type))
     .map((r) => r.id);
   if (!ids.length) return;
-  c.store.action(() => c.store.setStyle(ids, patch));
-  if ("font" in patch || "size" in patch) c.ui.grow.set({ ids: new Set(ids) });
+  if ("font" in patch || "size" in patch) {
+    // Left open on purpose: the notes re-fit their height a frame later, and that write joins this undo step.
+    c.store.stopCapturing();
+    c.store.transact(() => c.store.setStyle(ids, patch));
+    c.ui.grow.set({ ids: new Set(ids) });
+  } else c.store.action(() => c.store.setStyle(ids, patch));
 }
 
 let lastNudge = 0;

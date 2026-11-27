@@ -453,7 +453,9 @@ export class Interaction {
     if (g.hit) {
       const editable = !!getNodeDef(g.hit.type).editable;
       const single = ui.selection.get().size === 1;
-      if (editable && (dbl || (g.wasSelected && single))) {
+      // A click on a link in a rendered note opens the link (the browser does that); it does not start editing.
+      const onLink = !!(e.target as HTMLElement | null)?.closest?.(".lc-note__md a");
+      if (editable && !onLink && (dbl || (g.wasSelected && single))) {
         ui.select([g.hit.id]);
         ui.editing.set(g.hit.id);
       } else ui.select([g.hit.id]);

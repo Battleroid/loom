@@ -1,5 +1,6 @@
 // Optional minimap: a 2D canvas with every node's footprint and the viewport rectangle. Click or drag to move the
-// view. Redraws at most once per frame, on doc changes and view changes. Colours come from kit tokens.
+// view. Redraws at most once per frame, on doc changes and view changes. Colours come from kit tokens through the
+// element's computed color (nodes) and caret-color (selection and viewport).
 import { useEffect, useRef } from "preact/hooks";
 import { boundsOf, rotatedAABB } from "../geom/transform.ts";
 import { centerOn, visibleWorldRect } from "../geom/viewport.ts";
@@ -24,8 +25,9 @@ export function Minimap({ store, ui }: { store: BoardStore; ui: UIState }) {
     const draw = () => {
       raf = 0;
       const cs = getComputedStyle(cv);
-      const node = cs.getPropertyValue("--lc-mm-node").trim() || "#888";
-      const sel = cs.getPropertyValue("--lc-mm-sel").trim() || "#36c";
+      // Resolved colours (computed values), since a canvas cannot read var() or color-mix() strings.
+      const node = cs.color;
+      const sel = cs.caretColor;
       const { w, h } = ui.size.get();
       const vis = visibleWorldRect(ui.view.get(), w, h);
       const all = boundsOf(store.records.values());

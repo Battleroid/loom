@@ -95,11 +95,20 @@ function Note({ rec, ctx, lod }: NodeProps) {
   // clients with different fonts never fight over it.
   const recH = useRef(rec.h);
   recH.current = rec.h;
+  const view = useRef<HTMLDivElement>(null);
   const fit = useRef(() => {});
   fit.current = () => {
     const ta = ref.current;
     if (!ta || sized || !ctx.store.canEdit()) return;
-    const want = Math.max(NOTE_BASE_H, Math.ceil(contentHeight(ta)));
+    // The rendered view (headings, list spacing) can need more room than the raw text in the textarea.
+    let shown = 0;
+    const v = view.current;
+    const md = v?.firstElementChild as HTMLElement | null;
+    if (v && md) {
+      const cs = getComputedStyle(v);
+      shown = md.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    }
+    const want = Math.max(NOTE_BASE_H, Math.ceil(contentHeight(ta)), Math.ceil(shown));
     if (Math.abs(want - recH.current) > 1) ctx.store.transact(() => rec.map.set("h", want));
   };
   useEffect(() => {
@@ -109,6 +118,12 @@ function Note({ rec, ctx, lod }: NodeProps) {
     ta.addEventListener("input", onInput);
     return () => ta.removeEventListener("input", onInput);
   }, [card]);
+  // Leaving the editor shows the rendered view: fit it once it is laid out.
+  const wasEditing = useRef(ctx.editing);
+  useEffect(() => {
+    if (wasEditing.current && !ctx.editing) requestAnimationFrame(() => fit.current());
+    wasEditing.current = ctx.editing;
+  }, [ctx.editing]);
   const id = rec.id;
   // Re-fit when the node menu changed this note's font or size on this client.
   useEffect(() => growListeners.add(id, () => requestAnimationFrame(() => fit.current())), [id]);
@@ -155,7 +170,7 @@ function Note({ rec, ctx, lod }: NodeProps) {
         onBlur={() => ctx.setEditing(false)}
       />
       {!ctx.editing && text instanceof Y.Text && (
-        <div class="lc-note__view" style={{ fontSize: textStyle.fontSize, textAlign: textStyle.textAlign }} aria-hidden="true">
+        <div ref={view} class="lc-note__view" style={{ fontSize: textStyle.fontSize, textAlign: textStyle.textAlign }} aria-hidden="true">
           <NoteMarkdown text={text} />
         </div>
       )}

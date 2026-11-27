@@ -691,8 +691,9 @@
   box-shadow: var(--pb-shadow-md);
   cursor: pointer;
   touch-action: none;
-  --lc-mm-node: color-mix(in oklab, var(--ink) 32%, transparent);
-  --lc-mm-sel: var(--accent);
+  /* Read by the minimap code as the node and selection colours. */
+  color: color-mix(in oklab, var(--ink) 32%, transparent);
+  caret-color: var(--accent);
 }
 .lc-help .pb-dialog__body { padding-bottom: var(--space-6); }
 .lc-keys__alt { display: inline-flex; align-items: center; gap: 3px; }

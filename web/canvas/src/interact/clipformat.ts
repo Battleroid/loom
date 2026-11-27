@@ -9,8 +9,6 @@ import type { Rect } from "../geom/rect.ts";
 
 /** DataTransfer type. Browsers pass custom types through copy/paste events between pages (Chromium wraps them). */
 export const LOOM_MIME = "application/x-loom-nodes+json";
-/** The same payload under the async Clipboard API's custom-format spelling (Chromium "web " prefix). */
-export const LOOM_WEB_MIME = "web " + LOOM_MIME;
 
 export const CLIP_KIND = "loom-nodes";
 export const CLIP_VERSION = 1;
