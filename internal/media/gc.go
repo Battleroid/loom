@@ -22,7 +22,9 @@ import (
 //     can be old) and then deletes those still unreferenced;
 //  4. unlinks a blob once no row has its sha, and drops stale temp files.
 //
-// Media on soft-deleted boards is left alone: the board may come back.
+// Media on soft-deleted boards is left alone: the board may come back. Once
+// the board has been deleted for LOOM_DELETED_BOARD_RETENTION, the purge
+// (internal/purge) removes it with PurgeBoard.
 
 // SweepStats counts what one sweep did.
 type SweepStats struct {
@@ -178,4 +180,64 @@ func (s *Service) cleanTemp(now time.Time) {
 func rowsAffected(r sql.Result) int {
 	n, _ := r.RowsAffected()
 	return int(n)
+}
+
+// PurgeBoard deletes a soft-deleted board for good (the share purge, after
+// LOOM_DELETED_BOARD_RETENTION): the boards row goes, and with it, by
+// cascade, its doc, updates, doc_refs, share links, members, unfurl
+// requests and media rows. Then every blob no other row uses is unlinked.
+// It runs under blobMu, so an upload of the same bytes elsewhere can't
+// lose its blob. A board that is not deleted (or is gone already) is left
+// alone: purged reports whether anything happened.
+func (s *Service) PurgeBoard(ctx context.Context, boardID string) (purged bool, rows, blobsGone int, err error) {
+	s.blobMu.Lock()
+	defer s.blobMu.Unlock()
+	var shas []string
+	err = s.d.DB.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.QueryContext(ctx, `SELECT sha256 FROM media WHERE board_id = ?`, boardID)
+		if err != nil {
+			return err
+		}
+		for res.Next() {
+			var sha string
+			if err := res.Scan(&sha); err != nil {
+				_ = res.Close()
+				return err
+			}
+			shas = append(shas, sha)
+		}
+		_ = res.Close()
+		if err := res.Err(); err != nil {
+			return err
+		}
+		del, err := tx.ExecContext(ctx, `DELETE FROM boards WHERE id = ? AND deleted_at IS NOT NULL`, boardID)
+		if err != nil {
+			return err
+		}
+		purged = rowsAffected(del) == 1
+		return nil
+	})
+	if err != nil || !purged {
+		return false, 0, 0, err
+	}
+	seen := map[string]bool{}
+	for _, sha := range shas {
+		if seen[sha] {
+			continue
+		}
+		seen[sha] = true
+		inUse, err := s.shaInUse(ctx, sha)
+		if err != nil {
+			return true, len(shas), blobsGone, err
+		}
+		if inUse {
+			continue
+		}
+		if err := s.blobs.remove(sha); err != nil {
+			s.d.Log.WarnContext(ctx, "board purge: remove blob", "err", err)
+			continue
+		}
+		blobsGone++
+	}
+	return true, len(shas), blobsGone, nil
 }

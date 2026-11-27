@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) string {
@@ -148,6 +149,27 @@ func TestConfigurationDocCoversEveryVariable(t *testing.T) {
 		}
 		if strings.HasSuffix(k, "_FILE") && !strings.Contains(string(doc), name+"_FILE") && !strings.Contains(string(doc), "`_FILE`") {
 			t.Errorf("docs/configuration.md does not mention %s", k)
+		}
+	}
+}
+
+func TestDeletedBoardRetention(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want time.Duration
+		bad  bool
+	}{
+		{"", 30 * 24 * time.Hour, false},
+		{"7d", 7 * 24 * time.Hour, false},
+		{"36h", 36 * time.Hour, false},
+		{"0", 0, false},
+		{"-1d", 0, true},
+		{"-5h", 0, true},
+		{"soon", 0, true},
+	} {
+		cfg, err := Load(env(merge(base(), map[string]string{"LOOM_DELETED_BOARD_RETENTION": c.in})))
+		if (err != nil) != c.bad || (!c.bad && cfg.DeletedBoardRetention != c.want) {
+			t.Errorf("%q: %v", c.in, err)
 		}
 	}
 }

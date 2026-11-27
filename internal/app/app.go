@@ -20,6 +20,7 @@ import (
 	"github.com/Battleroid/loom/internal/config"
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/media"
+	"github.com/Battleroid/loom/internal/purge"
 	"github.com/Battleroid/loom/internal/share"
 	"github.com/Battleroid/loom/internal/syncapi"
 	"github.com/Battleroid/loom/internal/syncclient"
@@ -46,6 +47,8 @@ type App struct {
 	SyncAPI  *syncapi.API
 	Sync     *syncclient.Client
 	Media    *media.Service
+	Unfurl   *unfurl.Service
+	Purge    *purge.Purger
 
 	handler  http.Handler
 	internal http.Handler
@@ -114,7 +117,9 @@ func (a *App) build(opts Options) error {
 	a.Media.Register(rt)
 	a.Share.Register(rt)
 	a.Admin.Register(rt)
-	unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg}).Register(rt)
+	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg})
+	a.Unfurl.Register(rt)
+	a.Purge = purge.New(purge.Deps{DB: a.DB, Log: a.Log, Media: a.Media, Unfurls: a.Unfurl, Retention: cfg.DeletedBoardRetention})
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())
 		a.Log.Warn("LOOM_DEV_WS_PROXY is set: proxying /ws/* to the sync sidecar (dev only)", "target", cfg.DevWSProxy.Host)
@@ -180,6 +185,7 @@ func (a *App) Routes() []web.Route { return a.routes }
 func (a *App) Run(ctx context.Context) {
 	go a.Media.Run(ctx)
 	go a.Share.Run(ctx)
+	go a.Purge.Run(ctx)
 	a.Accounts.Run(ctx)
 }
 

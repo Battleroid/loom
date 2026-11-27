@@ -624,3 +624,31 @@ func (s *Service) asset(w http.ResponseWriter, r *http.Request) {
 	h.Set("ETag", fmt.Sprintf(`"%s"`, a.SHA256[:32]))
 	http.ServeContent(w, r, "", a.Created, f)
 }
+
+// Collect deletes those of ids that no board shows any more, with their
+// re-hosted files. The purge of a deleted board calls it with the unfurls
+// that board showed; a preview another board still uses stays. It returns
+// how many previews went.
+func (s *Service) Collect(ctx context.Context, ids []string) (int, error) {
+	n := 0
+	for _, id := range ids {
+		assets, deleted, err := s.store.deleteUnreferenced(ctx, id)
+		if err != nil {
+			return n, err
+		}
+		if deleted {
+			n++
+		}
+		for _, a := range assets {
+			if err := os.Remove(s.path(a)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				s.d.Log.WarnContext(ctx, "unfurl collect: remove asset", "err", err)
+			}
+		}
+	}
+	return n, nil
+}
+
+// BoardUnfurls lists the unfurls board shows (for the purge).
+func (s *Service) BoardUnfurls(ctx context.Context, board string) ([]string, error) {
+	return s.store.BoardUnfurls(ctx, board)
+}

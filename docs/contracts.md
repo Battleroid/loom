@@ -421,7 +421,8 @@ Canvas notes for e2e:
 **Storage and GC.** Blobs live once per sha256 at `files/media/<sha[0:2]>/<sha>`, with `<sha>.thumb` beside them. Rows (`media`, migration 0400) are per board and count toward its quota in full. Sweeps run hourly:
 - A row is marked `orphaned_at` when a snapshot written after the row was created (`board_docs.snapshot_at`) leaves it out of `doc_refs`. The mark is cleared if it comes back (undo).
 - A row orphaned for 7 days and at least 24 h old is deleted, after `POST /internal/docs/{id}/flush` and a fresh look at `doc_refs`. If the flush fails, the board's rows wait for the next sweep.
-- The blob goes when no row has its sha. Media on soft-deleted boards is left alone.
+- The blob goes when no row has its sha. Media on soft-deleted boards is left alone by these sweeps.
+- **Deleted boards.** Once a board has been deleted (`deleted_at`) for `LOOM_DELETED_BOARD_RETENTION` (default 30 days; `0` never), an hourly purge (`internal/purge`) deletes the `boards` row, and by cascade its `board_docs`, updates, `doc_refs`, share links, members, `unfurl_boards` and `media` rows. It runs under the media blob lock, and then unlinks every blob no other row uses. The unfurls that board showed are deleted, with their `unfurl_assets` files, when no other board shows them. Boards of an archived project are not deleted, so they are kept.
 
 **Canvas.** A media node's `data` is `MediaData`:
 - While an upload runs, the uploader inserts a placeholder whose `mediaId` is `""` and which carries `name` and `mime`. Other clients show it as "uploading".
@@ -458,6 +459,7 @@ Canvas notes for e2e:
 | `LOOM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET(_FILE)`, `_NAME`, `_ALLOWED_GROUPS`, `_ADMIN_GROUPS`, `_AUTO_PROVISION`, `_LINK_BY_EMAIL` | loom | | Gitea first-party (`docs/gitea-sso.md`) |
 | `LOOM_PASSWORD_LOGIN` | loom | `true` | Set to `false` to allow SSO only |
 | `LOOM_MAX_UPLOAD`, `LOOM_MAX_BOARD_BYTES` | loom | `200MiB`, `2GiB` | M4 |
+| `LOOM_DELETED_BOARD_RETENTION` | loom | `30d` | Deleted boards are purged after this (`30d`, `720h`; `0` never) |
 | `LOOM_META_TOKEN` | loom | `` | M5, Instagram Graph oEmbed |
 | `LOOM_MAX_UNFURL_VIDEO` | loom | `25MiB` | M5, largest re-hosted `og:video` |
 | `LOOM_UNFURL_FIXTURES` | loom | `` | M5, **tests only**: canned provider responses instead of the network |

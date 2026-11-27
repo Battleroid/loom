@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config is the process configuration. It is read once at startup.
@@ -43,6 +44,11 @@ type Config struct {
 	// UnfurlFixtures (tests and the e2e stack only) serves link previews
 	// from this directory instead of the network.
 	UnfurlFixtures string
+
+	// DeletedBoardRetention is how long a soft-deleted board is kept before
+	// it is purged with its docs, media and link previews (default 30 days;
+	// 0 keeps deleted boards forever).
+	DeletedBoardRetention time.Duration
 
 	DevWSProxy *url.URL // dev only: reverse-proxy /ws/* here
 }
@@ -116,6 +122,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	c.MetaToken = l.secret("META_TOKEN")
 	c.MaxUnfurlVideo = l.size("MAX_UNFURL_VIDEO", 25<<20)
 	c.UnfurlFixtures = l.raw("UNFURL_FIXTURES")
+	c.DeletedBoardRetention = l.duration("DELETED_BOARD_RETENTION", 30*24*time.Hour)
 
 	if v := l.raw("DEV_WS_PROXY"); v != "" {
 		u, err := url.Parse(v)
@@ -284,4 +291,34 @@ func (l *loader) prefixes(name string) []netip.Prefix {
 		out = append(out, p.Masked())
 	}
 	return out
+}
+
+func (l *loader) duration(name string, def time.Duration) time.Duration {
+	v := l.raw(name)
+	if v == "" {
+		return def
+	}
+	d, err := ParseDuration(v)
+	if err != nil || d < 0 {
+		l.fail("LOOM_%s must be a duration such as 30d or 720h (0 for never)", name)
+		return def
+	}
+	return d
+}
+
+// ParseDuration parses a whole number of days ("30d") or a Go duration
+// ("720h", "90m"). "0" is zero.
+func ParseDuration(s string) (time.Duration, error) {
+	s = strings.TrimSpace(s)
+	if s == "0" {
+		return 0, nil
+	}
+	if days, ok := strings.CutSuffix(s, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err != nil || n < 0 || n > 100*365 {
+			return 0, fmt.Errorf("duration %q", s)
+		}
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(s)
 }
