@@ -1,0 +1,47 @@
+# Caddy config for deploy/compose.yml. Reload after editing:
+#   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+{
+	# Address for certificate expiry notices (optional):
+	# email you@example.com
+}
+
+{$LOOM_DOMAIN} {
+	# CADDY_TLS from .env: empty for Let's Encrypt, "tls internal" for Caddy's own CA.
+	{$CADDY_TLS}
+
+	request_body {
+		max_size {$CADDY_MAX_BODY:256MiB}
+	}
+
+	# Board sockets go to the sync sidecar. Everything else is the Go server.
+	# The internal APIs (:8081, :1235) are never routed from here.
+	@ws path /ws/*
+	handle @ws {
+		reverse_proxy sync:1234 {
+			# Sockets live as long as the tab does. Flush frames at once and do not
+			# cut a stream off on a config reload.
+			flush_interval -1
+			stream_timeout 24h
+			stream_close_delay 5m
+			transport http {
+				dial_timeout 5s
+				read_timeout 0
+				write_timeout 0
+				keepalive 5m
+			}
+		}
+	}
+	handle {
+		reverse_proxy loom:8080
+	}
+
+	# Access log without the socket ticket (?t=...). Caddy already drops the
+	# Authorization and Cookie header values.
+	log {
+		format filter {
+			request>uri query {
+				delete t
+			}
+		}
+	}
+}
