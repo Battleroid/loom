@@ -2,6 +2,7 @@ package exportimport
 
 import (
 	"archive/zip"
+	"compress/flate"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -181,7 +182,22 @@ func (z *zipOut) add(name string, method uint16, write func(io.Writer) error) er
 	return nil
 }
 
+// addBytes writes an in-memory entry. A large entry that deflates past the
+// importer's ratio limit (a long, repetitive doc) is stored instead, so
+// the zip-bomb check never refuses an archive this server wrote.
 func (z *zipOut) addBytes(name string, method uint16, b []byte) error {
+	if method == zip.Deflate && len(b) > ratioFloor {
+		c := &counter{}
+		fw, err := flate.NewWriter(c, flate.DefaultCompression)
+		if err != nil {
+			return err
+		}
+		_, _ = fw.Write(b)
+		_ = fw.Close()
+		if int64(len(b)) > maxRatio/2*c.n { // margin: zip may use another level
+			method = zip.Store
+		}
+	}
 	return z.add(name, method, func(w io.Writer) error { _, err := w.Write(b); return err })
 }
 
@@ -240,32 +256,29 @@ func (p *ExportPlan) Write(ctx context.Context, w io.Writer) error {
 				projection = []byte(`{"schema":1,"meta":{"schema":1},"nodes":{},"edges":{}}`)
 			}
 		}
+		// Read tolerantly: a value of an unexpected type is skipped, never
+		// a reason to abort a download that has already started.
 		var doc struct {
-			Nodes map[string]struct {
-				By   string `json:"by"`
-				Data struct {
-					MediaID  string `json:"mediaId"`
-					UnfurlID string `json:"unfurlId"`
-				} `json:"data"`
-			} `json:"nodes"`
-			Edges map[string]struct {
-				By string `json:"by"`
-			} `json:"edges"`
+			Nodes map[string]any `json:"nodes"`
+			Edges map[string]any `json:"edges"`
 		}
 		if err := json.Unmarshal(projection, &doc); err != nil {
 			return fmt.Errorf("export: board %s projection: %w", b.ID, err)
 		}
-		for _, n := range doc.Nodes {
-			authors[n.By] = true
-			if n.Data.MediaID != "" {
-				mediaRefs[n.Data.MediaID] = true
+		for _, v := range doc.Nodes {
+			n, _ := v.(map[string]any)
+			authors[str(n["by"])] = true
+			data, _ := n["data"].(map[string]any)
+			if id := str(data["mediaId"]); id != "" {
+				mediaRefs[id] = true
 			}
-			if n.Data.UnfurlID != "" {
-				unfurlRefs[n.Data.UnfurlID] = true
+			if id := str(data["unfurlId"]); id != "" {
+				unfurlRefs[id] = true
 			}
 		}
-		for _, e := range doc.Edges {
-			authors[e.By] = true
+		for _, v := range doc.Edges {
+			e, _ := v.(map[string]any)
+			authors[str(e["by"])] = true
 		}
 		if err := z.addBytes("boards/"+b.ID+"/doc.json", zip.Deflate, projection); err != nil {
 			return err

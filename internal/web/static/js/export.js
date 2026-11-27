@@ -106,7 +106,7 @@ function showResult(res) {
     const added = res.members.filter((m) => m.added).length;
     const list = h('span', { class: 'loom-import__people', role: 'list' }, res.members.map((m) => {
       const where = m.board ? `on board ${res.boards.find((b) => b.id === m.board)?.name ?? ''}` : 'on the project';
-      const state = m.added ? 'added' : m.local ? `@${m.local.username} here` : 'no account here';
+      const state = m.added ? 'added' : m.local ? (m.local.matchedBy === 'email' ? `@${m.local.username} here` : `@${m.local.username} here, same username only`) : 'no account here';
       return h('span', { role: 'listitem', 'data-import-member': true, 'data-username': m.username },
         h('span', {}, h('span', { class: 'pb-person__name' }, m.displayName || m.username), ` ${roleWord(m.role)} ${where}`),
         h('span', { class: 'pb-item__meta' }, state));

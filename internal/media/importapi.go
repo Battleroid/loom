@@ -144,6 +144,7 @@ func (s *Service) Adopt(staged []*Staged, commit func() error) error {
 	}
 	for _, st := range staged {
 		created, err := s.blobs.place(st.tmp, st.SHA, st.thumbTmp)
+		st.created = created // even on a thumbnail error, so Unplace can remove the blob
 		if err != nil {
 			return err
 		}

@@ -43,9 +43,12 @@ type ImportResult struct {
 	Boards  []ImportedBoard `json:"boards"`
 	Media   int             `json:"media"`
 	Unfurls int             `json:"unfurls"`
-	Authors AuthorCount     `json:"authors"`
-	Members []OfferedMember `json:"members"`
-	Links   []LinkMeta      `json:"links"`
+	// DroppedEdges counts edges whose end node was missing from the doc
+	// (docschema.fromJSON drops them the same way).
+	DroppedEdges int             `json:"droppedEdges"`
+	Authors      AuthorCount     `json:"authors"`
+	Members      []OfferedMember `json:"members"`
+	Links        []LinkMeta      `json:"links"`
 }
 
 // ImportedProject is the new project.
@@ -84,6 +87,9 @@ type OfferedMember struct {
 type LocalUser struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
+	// MatchedBy is "email" or "username". Only an email match is added
+	// with addMembers: a username alone may be someone else here.
+	MatchedBy string `json:"matchedBy"`
 }
 
 type stagedAsset struct {
@@ -105,6 +111,7 @@ type newBoard struct {
 	state      []byte
 	projection []byte
 	refs       []ref
+	dropped    int
 }
 
 type ref struct{ kind, id string }
@@ -207,6 +214,7 @@ func (s *Service) Import(ctx context.Context, zipPath string, who Importer, opts
 			return nil, err
 		}
 		nbs = append(nbs, nb)
+		res.DroppedEdges += nb.dropped
 	}
 	for id := range authorsSeen {
 		if rm.authors[id] != "" {
@@ -257,7 +265,7 @@ func (s *Service) Import(ctx context.Context, zipPath string, who Importer, opts
 				}
 				if local != nil {
 					om.Local = local
-					om.Added = opts.AddMembers && local.ID != who.ID
+					om.Added = opts.AddMembers && local.ID != who.ID && local.MatchedBy == "email"
 				}
 				res.Members = append(res.Members, om)
 			}
@@ -347,6 +355,7 @@ func (s *Service) matchUser(ctx context.Context, email, username string, activeO
 			continue
 		}
 		var u LocalUser
+		u.MatchedBy = c.col
 		err := s.d.DB.R.QueryRowContext(ctx, q+c.col+` = ?`, c.v).Scan(&u.ID, &u.Username)
 		if err == nil {
 			return &u, nil
@@ -529,7 +538,14 @@ func (s *Service) buildBoard(ctx context.Context, a *archive, b BoardMeta, rm *r
 		}
 		return nil, web.Errorf(http.StatusServiceUnavailable, "Sync service unavailable; the boards can't be rebuilt without it. Try again later.")
 	}
-	nb := &newBoard{src: b, id: ids.New(), state: state, projection: proj}
+	var back struct {
+		Nodes map[string]json.RawMessage `json:"nodes"`
+		Edges map[string]json.RawMessage `json:"edges"`
+	}
+	if err := json.Unmarshal(proj, &back); err != nil || len(back.Nodes) != len(d.nodes) || len(back.Edges) != len(d.edges) {
+		return nil, bad("board “%s” did not survive being rebuilt (%d of %d nodes).", capRunes(b.Name, 80), len(back.Nodes), len(d.nodes))
+	}
+	nb := &newBoard{src: b, id: ids.New(), state: state, projection: proj, dropped: d.dropped}
 	for _, id := range refs.Media {
 		if minted["media:"+id] {
 			nb.refs = append(nb.refs, ref{"media", id})

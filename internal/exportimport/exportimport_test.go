@@ -543,13 +543,21 @@ func TestRoundTripSameInstance(t *testing.T) {
 func TestPermissions(t *testing.T) {
 	e := newInst(t)
 	src := e.seed()
-	bob := e.s.CreateUser(t, "bob", auth.RoleUser)
+	bob, err := e.s.App.Accounts.Store().CreateUser(context.Background(), accountsNewUser("bob", "bob@example.org"), auditNone())
+	if err != nil {
+		t.Fatal(err)
+	}
 	bc := e.s.SignIn(t, bob.ID)
 	if r, _ := e.export(bc, src.project, ""); r.StatusCode != 404 {
 		t.Fatalf("stranger: %d", r.StatusCode)
 	}
 	if st := e.json(src.ann, "POST", "/api/projects/"+src.project+"/members", map[string]string{"user": "bob", "role": "editor"}, nil); st != 201 {
 		t.Fatalf("add member: %d", st)
+	}
+	// dave has no email: on import he can only match by username.
+	e.s.CreateUser(t, "dave", auth.RoleUser)
+	if st := e.json(src.ann, "POST", "/api/boards/"+src.board+"/members", map[string]string{"user": "dave", "role": "viewer"}, nil); st != 201 {
+		t.Fatalf("add board member: %d", st)
 	}
 	if r, b := e.export(bc, src.project, ""); r.StatusCode != 403 {
 		t.Fatalf("editor: %d %s", r.StatusCode, b)
@@ -574,7 +582,7 @@ func TestPermissions(t *testing.T) {
 	zipb := mustExport(t, e, src, "?include=permissions")
 	var m exportimport.Manifest
 	_ = json.Unmarshal(readZip(t, zipb)["manifest.json"], &m)
-	if m.Members == nil || len(m.Members.Project) != 1 || m.Members.Project[0].Username != "bob" || len(m.Links) != 1 || m.Links[0].Label != "for the class" {
+	if m.Members == nil || len(m.Members.Project) != 1 || m.Members.Project[0].Username != "bob" || len(m.Members.Boards) != 1 || m.Members.Boards[0].Board != src.board || len(m.Links) != 1 || m.Links[0].Label != "for the class" {
 		t.Fatalf("permissions: %+v %+v", m.Members, m.Links)
 	}
 	if tok := link.URL[strings.LastIndex(link.URL, "/")+1:]; tok == "" || bytes.Contains(zipb, []byte(tok)) {
@@ -585,7 +593,7 @@ func TestPermissions(t *testing.T) {
 	_, body := e.importZip(cc, zipb, "")
 	var out importRes
 	_ = json.Unmarshal(body, &out)
-	if len(out.Members) != 1 || out.Members[0].Local == nil || out.Members[0].Added || len(out.Links) != 1 {
+	if len(out.Members) != 2 || out.Members[0].Local == nil || out.Members[0].Added || out.Members[1].Board != out.Boards[0].ID || len(out.Links) != 1 {
 		t.Fatalf("offered: %s", body)
 	}
 	var n int
@@ -596,7 +604,7 @@ func TestPermissions(t *testing.T) {
 	_, body = e.importZip(cc, zipb, "?addMembers=1")
 	_ = json.Unmarshal(body, &out)
 	_ = e.s.App.DB.R.QueryRow(`SELECT count(*) FROM project_members WHERE project_id = ? AND user_id = ? AND role = 'editor'`, out.Project.ID, bob.ID).Scan(&n)
-	if n != 1 || !out.Members[0].Added {
+	if n != 1 || !out.Members[0].Added || out.Members[1].Added || out.Members[1].Local == nil {
 		t.Fatalf("addMembers: %d %s", n, body)
 	}
 	var shares int
@@ -895,3 +903,38 @@ func accountsNewUser(name, email string) accounts.NewUser {
 func auditNone() accounts.AuditEntry { return accounts.AuditEntry{} }
 
 func newMultipart(w io.Writer) *multipart.Writer { return multipart.NewWriter(w) }
+
+// Whatever this server exports, it imports: a dangling edge (toJSON keeps
+// it), an upload placeholder (mediaId "") and a long, repetitive note whose
+// doc.json would deflate past the zip-bomb ratio.
+func TestOwnExportsAlwaysImport(t *testing.T) {
+	e := newInst(t)
+	src := e.seed()
+	p := src.projection
+	nodes := p["nodes"].(map[string]any)
+	nodes["upload0001"] = map[string]any{"type": "image", "x": 0, "y": 0, "w": 100, "h": 100, "z": 4, "rot": 0, "locked": false, "style": map[string]any{}, "by": src.annID, "at": 1, "data": map[string]any{"mediaId": "", "name": "half.png"}}
+	nodes["longnote01"] = map[string]any{"type": "note", "x": 0, "y": 0, "w": 100, "h": 100, "z": 5, "rot": 0, "locked": false, "style": map[string]any{}, "by": src.annID, "at": 1, "text": strings.Repeat("a", 3<<20)}
+	p["edges"].(map[string]any)["dangling01"] = map[string]any{"from": map[string]any{"node": "note000001", "anchor": "auto"}, "to": map[string]any{"node": "deletednode", "anchor": "auto"}, "style": map[string]any{}, "label": "", "by": "", "at": 1}
+	if st := e.internal("PUT", "/internal/docs/"+src.board+"/snapshot", map[string]any{"coversSeq": 0, "state": base64.StdEncoding.EncodeToString([]byte("s")), "projection": p,
+		"refs": map[string]any{"media": []string{src.mediaID}, "unfurls": []string{src.unfurlID}}}); st != 204 {
+		t.Fatalf("snapshot: %d", st)
+	}
+	zipb := mustExport(t, e, src, "")
+	res, body := e.importZip(src.ann, zipb, "")
+	if res.StatusCode != 201 {
+		t.Fatalf("import of our own export: %d %s", res.StatusCode, body)
+	}
+	var out struct {
+		DroppedEdges int
+		Boards       []struct{ ID string }
+	}
+	_ = json.Unmarshal(body, &out)
+	var d struct {
+		Nodes map[string]struct{ Data map[string]any }
+		Edges map[string]any
+	}
+	_ = json.Unmarshal(projectionOf(t, e, out.Boards[0].ID), &d)
+	if out.DroppedEdges != 1 || len(d.Nodes) != 5 || len(d.Edges) != 1 || d.Nodes["upload0001"].Data["mediaId"] != "" {
+		t.Fatalf("dropped %d, %d nodes, %d edges, placeholder %v", out.DroppedEdges, len(d.Nodes), len(d.Edges), d.Nodes["upload0001"].Data)
+	}
+}

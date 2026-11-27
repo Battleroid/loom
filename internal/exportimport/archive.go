@@ -165,13 +165,18 @@ func (a *archive) check(maxTotal int64) error {
 		return bad("it has more than %d boards.", maxBoards)
 	}
 	boards := map[string]bool{}
+	var docs uint64
 	for _, b := range m.Boards {
 		if !sourceID.MatchString(b.ID) || boards[b.ID] {
 			return bad("board id %q is invalid or repeated.", b.ID)
 		}
 		boards[b.ID] = true
-		if a.files["boards/"+b.ID+"/doc.json"] == nil {
+		f := a.files["boards/"+b.ID+"/doc.json"]
+		if f == nil {
 			return bad("board %q has no doc.json.", b.ID)
+		}
+		if docs += f.UncompressedSize64; docs > maxDocsTotal {
+			return bad("its boards together are larger than %s.", humanSize(maxDocsTotal))
 		}
 	}
 

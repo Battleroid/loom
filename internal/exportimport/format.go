@@ -138,11 +138,12 @@ type AssetMeta struct {
 const (
 	maxEntries      = 50_000
 	maxBoards       = 1_000
-	maxMetaJSON     = 16 << 20 // manifest.json, media.json, unfurls.json
-	maxDocJSON      = 64 << 20 // one doc.json
-	maxDocBin       = 64 << 20 // one doc.bin
-	maxDocState     = 50 << 20 // the sidecar's document cap
-	maxAsset        = 64 << 20 // one unfurl asset
+	maxMetaJSON     = 16 << 20  // manifest.json, media.json, unfurls.json
+	maxDocJSON      = 64 << 20  // one doc.json
+	maxDocBin       = 64 << 20  // one doc.bin
+	maxDocsTotal    = 512 << 20 // every doc.json together (all are held until commit)
+	maxDocState     = 50 << 20  // the sidecar's document cap
+	maxAsset        = 64 << 20  // one unfurl asset
 	maxNodes        = 50_000
 	maxEdges        = 50_000
 	ratioFloor      = 1 << 20 // entries smaller than this skip the ratio check

@@ -3,6 +3,7 @@ package exportimport
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -21,12 +22,15 @@ var nodeTypes = map[string]bool{"note": true, "image": true, "video": true, "aud
 
 var httpURL = regexp.MustCompile(`(?i)^https?://`)
 
+var errDangling = errors.New("points at a missing node")
+
 // doc is a parsed projection, kept as generic JSON so fields this server
 // does not know survive the round trip.
 type doc struct {
-	raw   map[string]any
-	nodes map[string]map[string]any
-	edges map[string]map[string]any
+	raw     map[string]any
+	nodes   map[string]map[string]any
+	edges   map[string]map[string]any
+	dropped int // edges whose end node is gone (docschema.fromJSON drops them too)
 }
 
 func decodeJSON(b []byte, v any) error {
@@ -105,7 +109,13 @@ func parseDoc(b []byte) (*doc, error) {
 			if !ok || !docID.MatchString(id) {
 				return nil, fmt.Errorf("has an invalid edge %q", id)
 			}
-			if err := d.validEdge(obj); err != nil {
+			if err := d.validEdge(obj); errors.Is(err, errDangling) {
+				// toJSON does not filter, so a node deleted while its edge
+				// lived on leaves one behind; fromJSON would drop it.
+				delete(em, id)
+				d.dropped++
+				continue
+			} else if err != nil {
 				return nil, fmt.Errorf("edge %q %s", id, err)
 			}
 			d.edges[id] = obj
@@ -175,7 +185,7 @@ func (d *doc) validEdge(e map[string]any) error {
 		}
 		node, _ := a["node"].(string)
 		if _, ok := raw[node]; !ok || node == "" {
-			return fmt.Errorf("points at a missing node")
+			return errDangling
 		}
 	}
 	if v, ok := e["label"]; ok {
