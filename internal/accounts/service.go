@@ -96,7 +96,7 @@ func (s *Service) OIDCEnabled() bool { return s.oidc != nil }
 func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("GET /login", s.loginPage, web.Public())
 	r.HandleFunc("POST /login", s.login, web.Public())
-	r.HandleFunc("POST /logout", s.logout, web.Public())
+	r.HandleFunc("POST /logout", s.logout, web.Public(), web.PasswordChange())
 	r.HandleFunc("GET /setup", s.setupPage, web.Public(), web.Redact())
 	r.HandleFunc("POST /setup", s.setupSubmit, web.Public(), web.Redact())
 	r.HandleFunc("GET /auth/oidc/start", s.oidcStart, web.Public())
@@ -138,6 +138,9 @@ func (s *Service) Authenticate(r *http.Request) (*auth.Principal, error) {
 	p, err := s.sessions.Principal(r.Context(), c.Value)
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil // a stale or unknown cookie is just anonymous
+	}
+	if p != nil && !s.d.Cfg.PasswordLogin {
+		p.MustChangePassword = false // it could never be changed: passwords are off
 	}
 	return p, err
 }

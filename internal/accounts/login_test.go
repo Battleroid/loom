@@ -152,7 +152,11 @@ func TestFirstRunSetup(t *testing.T) {
 		t.Error("setup still announced")
 	}
 	var name string
-	_ = s.App.DB.R.QueryRow(`SELECT username FROM users WHERE role = 'admin'`).Scan(&name)
+	var must int
+	_ = s.App.DB.R.QueryRow(`SELECT username, must_change_password FROM users WHERE role = 'admin'`).Scan(&name, &must)
+	if must != 0 {
+		t.Error("the /setup admin must change their password")
+	}
 	if res := b.login(name, "a long enough password"); res.StatusCode != http.StatusSeeOther {
 		t.Errorf("admin login: %d", res.StatusCode)
 	}

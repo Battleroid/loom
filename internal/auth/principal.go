@@ -25,6 +25,11 @@ type Principal struct {
 	Username  string
 	Role      Role
 	SessionID string // hex of the stored session hash; safe to show and post back
+
+	// MustChangePassword: the account still has the temporary password an
+	// admin gave it. Until it is changed, pages redirect to /password and
+	// APIs answer 403 (web.Router).
+	MustChangePassword bool
 }
 
 // IsAdmin reports whether the principal is a site admin. Nil is not.

@@ -162,6 +162,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /api/users?q=` → `{"users":[{"id","username","name"}]}` (active users, at most 50, never emails) | session | M1 |
 | `GET /admin/users`, `GET/POST /api/admin/users`, `PATCH /api/admin/users/{id}` | admin | M1 |
 | `GET /settings`, `PATCH /api/me` `{"displayName"}`, `POST /api/me/password` `{"current","new"}` | session | M1 |
+| `GET /password` (change a temporary password; anyone else is sent to `/settings`) | session | M1 |
 | `POST /api/boards/{id}/media` → `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"\|""}` | editor | M4 |
 | `GET /m/{id}`, `GET /m/{id}/thumb` | board viewer or above | M4 |
 | `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
@@ -312,13 +313,13 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   {"id","username","name","email","role":"user|admin","status":"active|disabled","hasPassword","createdAt","lastLoginAt"|null,"identities":[{"provider","username","email"}]}
   ```
 
-- **Creating.** `POST /api/admin/users {"username","email"?,"password","admin"?}` returns `201 {"user":AdminUser}`. The password follows the login policy (at least 10 characters), and it is required while password sign-in is on. Nothing forces a change at the first sign-in.
+- **Creating.** `POST /api/admin/users {"username","email"?,"password","admin"?}` returns `201 {"user":AdminUser}`. The password follows the login policy (at least 10 characters), and it is required while password sign-in is on. The password is temporary: the account gets `must_change_password` (migration 0250), and so does one made by `loom-server admin create-user` unless it is given `--keep-password`. The first-run `/setup` admin, SSO accounts and accounts without a password are never flagged, and the flag is ignored while password sign-in is off. Until the user changes it, every page answers `303` to `/password?next=<where they were going>`, and every other request (APIs included) answers `403` with `{"error":"Change your temporary password first."}`. Only `/password`, `POST /api/me/password`, `POST /logout`, `/static/` and `/healthz` work. `AdminUser` carries `"mustChangePassword"`.
 - **Changing.** `PATCH /api/admin/users/{id} {"role"?,"status"?}` returns `200 {"user":AdminUser}`. An admin can't change themselves (`409`), and the last active admin can't be demoted or disabled (`409`). Disabling deletes the user's sessions and kicks their sockets.
 
 **Settings:**
 
 - `PATCH /api/me {"displayName"}` sets the display name (at most 64 characters; `""` means the username) and returns `200 {"name"}`.
-- `POST /api/me/password {"current","new"}` returns `204` and signs out every other session.
+- `POST /api/me/password {"current","new"}` returns `204`, signs out every other session, closes the user's sockets on every live board (`{"userId"}`; the current session's own board tabs reopen on reload) and clears `must_change_password`. The new password must differ from the current one (`422`).
   - It answers `409` for an account without a password, `422` for a wrong current password or a weak new one, and `403` when password sign-in is off.
   - It is rate-limited to 5 per 15 minutes per user.
 

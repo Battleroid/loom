@@ -59,9 +59,10 @@ func (m *Sessions) Principal(ctx context.Context, raw string) (*auth.Principal, 
 	var (
 		uid, username, role, status string
 		seen, exp                   int64
+		must                        bool
 	)
-	err := m.db.R.QueryRowContext(ctx, `SELECT s.user_id, s.last_seen_at, s.expires_at, u.username, u.role, u.status
-		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`, hash).Scan(&uid, &seen, &exp, &username, &role, &status)
+	err := m.db.R.QueryRowContext(ctx, `SELECT s.user_id, s.last_seen_at, s.expires_at, u.username, u.role, u.status, u.must_change_password
+		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`, hash).Scan(&uid, &seen, &exp, &username, &role, &status, &must)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -83,7 +84,7 @@ func (m *Sessions) Principal(ctx context.Context, raw string) (*auth.Principal, 
 		m.pending[key] = nowMs
 		m.mu.Unlock()
 	}
-	return &auth.Principal{UserID: uid, Username: username, Role: auth.Role(role), SessionID: hex.EncodeToString(hash)}, nil
+	return &auth.Principal{UserID: uid, Username: username, Role: auth.Role(role), SessionID: hex.EncodeToString(hash), MustChangePassword: must}, nil
 }
 
 // Flush writes batched last_seen updates.

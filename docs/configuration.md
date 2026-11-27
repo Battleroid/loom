@@ -47,7 +47,9 @@ first-run setup: open https://loom.example.com/setup?token=…
 The page creates the first admin and signs them in. The link works until any account exists and changes with every restart. With password sign-in off there is no setup page; give your SSO admins a group in `LOOM_OIDC_ADMIN_GROUPS`. The CLI works at any time:
 
 ```sh
-printf '%s' 'a long password' | loom-server admin create-user --username riley --email riley@example.com --admin --password-stdin
+printf '%s' 'a long password' 
+A password set this way, or by an admin on `/admin/users`, is temporary: at the first sign-in the account has to choose its own (`/password`) before anything else works. Add `--keep-password` when you create an account for yourself, or for automation. The setup page's admin and SSO accounts are never asked.
+| loom-server admin create-user --username riley --email riley@example.com --admin --password-stdin
 ```
 
 ## Media
@@ -89,5 +91,5 @@ The sidecar reads its own variables; they are listed here so one page has the wh
 
 `loom-server` runs the server by default (`loom-server serve`). Other subcommands:
 
-- `loom-server admin create-user --username U [--email E] [--admin] --password-stdin` creates an account. It reads the same environment as the server and uses the same database.
+- `loom-server admin create-user --username U [--email E] [--admin] [--keep-password] --password-stdin` creates an account, which must change the password at its first sign-in unless `--keep-password` is given. It reads the same environment as the server and uses the same database.
 - `loom-server healthcheck` GETs `/healthz` on the local `LOOM_LISTEN` port and exits 0 when it answers 200. The Docker `HEALTHCHECK` uses it; it reads only `LOOM_LISTEN`.

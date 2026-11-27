@@ -54,6 +54,17 @@ func TestCreateUser(t *testing.T) {
 	if n != 1 {
 		t.Errorf("audit rows %d", n)
 	}
+	// A CLI user has a temporary password; --keep-password keeps it.
+	if code := run([]string{"admin", "create-user", "--username", "kit", "--keep-password", "--password-stdin"}, strings.NewReader("a long enough password"), &out, &errb, getenv); code != 0 {
+		t.Fatalf("keep-password: %d %q", code, errb.String())
+	}
+	for name, want := range map[string]int{"riley": 1, "kit": 0} {
+		var must int
+		_ = a.DB.R.QueryRow(`SELECT must_change_password FROM users WHERE username = ?`, name).Scan(&must)
+		if must != want {
+			t.Errorf("%s must_change_password %d, want %d", name, must, want)
+		}
+	}
 	// The same name again fails.
 	if code := run([]string{"admin", "create-user", "--username", "Riley", "--password-stdin"}, strings.NewReader("a long enough password"), &out, &errb, getenv); code != 1 || !strings.Contains(errb.String(), accounts.ErrUsernameTaken.Error()) {
 		t.Errorf("duplicate: %d %q", code, errb.String())

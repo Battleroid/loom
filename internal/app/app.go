@@ -106,8 +106,8 @@ func (a *App) build(opts Options) error {
 	a.Admin = admin.New(admin.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Accounts: a.Accounts, Kick: a.Share.Kicker(), PasswordLogin: cfg.PasswordLogin, OIDCName: cfg.OIDC.Name})
 
 	rt := web.NewRouter(web.NewCSP(cfg.Origin(), cfg.WSOrigin()), errs)
-	rt.Handle("GET /static/", assets.Handler(), web.Public())
-	rt.HandleFunc("GET /healthz", a.healthz, web.Public())
+	rt.Handle("GET /static/", assets.Handler(), web.Public(), web.PasswordChange())
+	rt.HandleFunc("GET /healthz", a.healthz, web.Public(), web.PasswordChange())
 	a.Accounts.Register(rt)
 	a.Boards.Register(rt)
 	a.Media = media.New(media.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, FilesDir: cfg.FilesDir, MaxUpload: cfg.MaxUpload, MaxBoardBytes: cfg.MaxBoardBytes, Flusher: a.Sync})

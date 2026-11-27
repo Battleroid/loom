@@ -27,7 +27,7 @@ func main() {
 
 const usage = `usage:
   loom-server [serve]
-  loom-server admin create-user --username U [--email E] [--admin] --password-stdin
+  loom-server admin create-user --username U [--email E] [--admin] [--keep-password] --password-stdin
   loom-server healthcheck
   loom-server unfurl-check URL...
 `
