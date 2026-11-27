@@ -16,7 +16,7 @@ services:
     env_file: ../../.demo/loom.env # LOOM_SECRET_KEY, LOOM_SYNC_SECRET
     environment:
       LOOM_PUBLIC_URL: https://${DEMO_NAME:-127-0-0-1.sslip.io}:8443
-      LOOM_TRUSTED_PROXIES: 172.16.0.0/12
+      LOOM_TRUSTED_PROXIES: 172.31.252.0/24 # the pinned edge network below; change both together
     volumes:
       - ../../.demo/data:/data
     tmpfs: [/tmp]
@@ -57,5 +57,9 @@ services:
 
 networks:
   edge:
+    ipam:
+      config:
+        # Pinned so LOOM_TRUSTED_PROXIES above can name it, as deploy/compose.yml does.
+        - subnet: 172.31.252.0/24
   internal:
     internal: true
