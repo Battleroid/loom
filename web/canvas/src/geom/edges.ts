@@ -283,7 +283,7 @@ export function headData(e: EdgePath, size = HEAD): string {
 export function sketchData(e: EdgePath, id: string, head: boolean): string {
   const r = rng(hashId(id));
   const len = Math.hypot(e.p3.x - e.p0.x, e.p3.y - e.p0.y);
-  const amp = Math.min(5, 1.5 + len * 0.012);
+  const amp = Math.min(6, 2 + len * 0.015);
   const j = (p: Point, s = 1): Point => ({ x: p.x + (r() * 2 - 1) * amp * s, y: p.y + (r() * 2 - 1) * amp * s });
   const q: EdgePath = { ...e, straight: false, p0: j(e.p0, 0.4), p1: j(e.p1, 1.6), p2: j(e.p2, 1.6), p3: j(e.p3, 0.4) };
   return pathData(q, head);

@@ -33,7 +33,7 @@ Every internal HTTP call, in either direction, carries `Authorization: Bearer <l
   {"ticket":"…","ws":"/ws/{boardId}","role":"editor","user":{"id":"…","name":"…","color":"#…","avatar":""}}
   ```
 
-- It returns `403` with no access and `404` for an unknown or | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).d board.
+- It returns `403` with no access and `404` for an unknown or deleted board.
 
 **Ticket format.** `base64url(payloadJSON) + "." + base64url(HMAC-SHA256(ticketKey, base64url(payloadJSON)))`, with no padding. The payload is:
 
@@ -57,7 +57,7 @@ It closes the socket at `se`.
 
 **Close codes.** The client reconnects with a fresh ticket on `4010` and on network errors. It doesn't reconnect on `4003` or `4004`; it shows a notice instead.
 
-Every other code is treated like a network error. That covers `4001`, `4012`, `1007`, `1011`, `1012`, `1013`, and `4008`, after which the client starts at a longer | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).off and shows a toast. In each case the client reconnects with jittered backoff (0.5 s doubling to 15 s) and a fresh ticket. On `4010` and `4012` the first retry is immediate.
+Every other code is treated like a network error. That covers `4001`, `4012`, `1007`, `1011`, `1012`, `1013`, and `4008`, after which the client starts at a longer backoff and shows a toast. In each case the client reconnects with jittered backoff (0.5 s doubling to 15 s) and a fresh ticket. On `4010` and `4012` the first retry is immediate.
 
 A ticket answer of `403` or `404` stops the client, the same as `4003` and `4004`.
 
@@ -92,14 +92,14 @@ Binary fields are standard base64.
 
 | Method and path | Body | Response |
 |---|---|---|
-| `GET /internal/docs/{id}` | | `200 {"snapshot":b64\|null,"snapshotSeq":n,"updates":[{"seq":n,"data":b64}]}`. `404` if the board is unknown or | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).d. |
+| `GET /internal/docs/{id}` | | `200 {"snapshot":b64\|null,"snapshotSeq":n,"updates":[{"seq":n,"data":b64}]}`. `404` if the board is unknown or deleted. |
 | `POST /internal/docs/{id}/updates` | `{"updates":[b64,…]}` | `200 {"seqs":[n,…]}`, in order. Seqs are per board, start at 1 and increase. |
 | `PUT /internal/docs/{id}/snapshot` | `{"coversSeq":n,"state":b64,"projection":{…Projection},"refs":{"media":[…],"unfurls":[…]}}` | `204`, or `409` if `coversSeq` is below the stored `snapshotSeq`. |
 | `GET /internal/healthz` | | `200` |
 
 The snapshot write is one transaction. It:
 - stores `state`, `snapshotSeq = coversSeq` and `projection_json`;
-- | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).s the updates with `seq <= coversSeq`;
+- deletes the updates with `seq <= coversSeq`;
 - replaces the board's `doc_refs` rows.
 
 ## Internal API: sync (`:1235`)
@@ -116,7 +116,7 @@ The snapshot write is one transaction. It:
 
 **Loading a doc.** On the first socket for a board, the sidecar calls `GET /internal/docs/{id}`. It applies the snapshot and then the updates in seq order. Messages that arrive on any socket while the doc loads are queued and replayed afterwards.
 
-**Saving updates.** Every update applied from an editor goes into a pending buffer. The buffer is posted every 1 s. On failure it is retried with | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).off; after 30 s of failures the sockets close with `1011`.
+**Saving updates.** Every update applied from an editor goes into a pending buffer. The buffer is posted every 1 s. On failure it is retried with backoff; after 30 s of failures the sockets close with `1011`.
 
 **Compaction.** The sidecar writes a snapshot by encoding the state and computing `docschema.toJSON` and `collectRefs`. It does this:
 - once 500 updates have been posted since the last snapshot;
@@ -133,6 +133,8 @@ The snapshot write is one transaction. It:
 - `style` and `data` are plain JSON values, replaced whole on each change.
 - `style.sized` (notes, M2) is `true` once someone resized the note by hand. Until then, only the client whose user is typing grows or shrinks `h` to fit the text, never below 180.
 - `meta.bg` (M2) is one of `dots` (the default), `grid`, `lines`, `paper` or `slate`. Unknown values render as `dots`.
+- `meta.theme` (M7) is one of `paper` (the default), `darkroom`, `blueprint` or `riso`. Unknown values render as `paper`. A theme recolours the board, the notes and the edges; nodes keep their colour names. Outside `paper`, `meta.bg` picks only the pattern: `paper` draws none and `slate` draws dots, and `blueprint` draws its grid for `dots`.
+- **Edges (M7).** `from`/`to` are `{node, anchor}`, where `anchor` is `auto` (the nearest facing sides, rotation-aware) or a pinned side `n`, `e`, `s` or `w`. The two ends are different nodes. `style` is `{color?, dash?, head?, curve?, sketch?}`: `color` is an ink name (`ink`, the default, or `red`, `blue`, `mint`, `yellow`, `slate`); `head` is `arrow` (the default) or `none`; `curve` defaults to `true`; `sketch: true` adds a second hand-drawn stroke, jittered deterministically from the edge id. An edge whose node is missing is not drawn. Deleting a node deletes its edges in the same transaction.
 - **Clipboard (M2).** Copied nodes travel as `application/x-loom-nodes+json`, set in the copy and cut events, as `{kind:"loom-nodes",v:1,board,bounds,nodes:NodeJSON[],edges}` (edges index into `nodes`), with the notes' text as `text/plain`. Pasting validates every node with `validNode`. A paste onto another board first runs the canvas `registerPasteRewrite` hooks; M4 copies the media there.
 
 The canvas and sync bundle this package with esbuild, and each must set `alias: { yjs: <its own node_modules/yjs> }` so that only one Yjs instance exists.
@@ -146,7 +148,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | Route | Access | Milestone |
 |---|---|---|
 | `GET /login`, `POST /login`, `POST /logout` | public / session | M0 |
-| `GET /auth/oidc/start`, `GET /auth/oidc/call| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).` | public | M0 (code), M1 (UI polish) |
+| `GET /auth/oidc/start`, `GET /auth/oidc/callback` | public | M0 (code), M1 (UI polish) |
 | `GET /` → projects and boards list | session | M0 (minimal), M1 |
 | `POST /api/projects`, `POST /api/projects/{p}/boards` | session | M0 |
 | `GET /b/{boardId}` → board page | session or view cookie | M0 |
@@ -194,7 +196,7 @@ Details the Go side settled in M0:
 
 The server re-hosts all unfurl images (and small videos up to `LOOM_MAX_UNFURL_VIDEO`, default 25 MiB; larger ones keep only a poster and play through the live embed). They are stored as `unfurl_assets` rows (M5, migrations 05xx) under `files/unfurl/`, separate from uploaded media, and served from `GET /u/{assetId}` to anyone who can view a board that references the unfurl. Export (M6) includes them. A link node renders one of two ways, chosen per node by its editor in the node menu and stored as `data.show`:
 - **`"post"`** (the default): the media plus the source text, author and site.
-- **`"media"`**: only the media, with no text or chrome. A link with no media falls | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones). to showing its thumbnail, or the title card.
+- **`"media"`**: only the media, with no text or chrome. A link with no media falls back to showing its thumbnail, or the title card.
 
 The board page renders `<div id="canvas-root" data-board="{id}" data-role="{role}" data-name="{board name}" data-user="{json}"></div>` and loads `/static/canvas/canvas.js` (an ES module) and `/static/canvas/canvas.css`.
 
@@ -210,7 +212,7 @@ A caller's role on a board is the highest of:
 4. their `board_members` role;
 5. `viewer` from a view-link grant, only when 1–4 give nothing.
 
-Roles are `viewer < editor < owner`. A | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).d board, or any board of an archived project, resolves to no access for everyone (`404` for signed-in callers). Go code asks `internal/access`:
+Roles are `viewer < editor < owner`. A deleted board, or any board of an archived project, resolves to no access for everyone (`404` for signed-in callers). Go code asks `internal/access`:
 
 - `Resolver.ResolveRequest(r, boardID) (Role, *Board, error)` reads the session principal and the `loom_view` cookie. M4 (`/m/*`) and M5 (`/u/*`) call this, or `ViewLinkFor(r, boardID)` plus `ResolveBoard`, for each board that references the asset. `Board.Guest()` is true when the role came only from a view link.
 - `Resolver.UserRole(ctx, userID, boardID)` is the role a user's session would get.
@@ -222,7 +224,7 @@ What each role can do:
 |---|---|---|---|
 | Open the board, get a ticket (`r` = their role) | yes | yes | yes |
 | Edit the doc | | yes | yes |
-| Members, links, rename, | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones). the board | | | yes |
+| Members, links, rename, delete the board | | | yes |
 | Add boards to the project (project role) | | yes | yes |
 | Rename, archive, manage members of the project (project role) | | | yes |
 
@@ -236,12 +238,12 @@ What each role can do:
 - **Path-scoped.** The same value is set once for each path that serves board content: `/b/`, `/api/boards/`, `/m/`, `/u/` and `/s/`. It is `HttpOnly`, `SameSite=Lax`, `Secure` on https, `Max-Age` 30 days, refreshed by every link opened. It never reaches `/`, `/api/projects`, `/admin` or `/settings`. (`__Host-` would force `Path=/`.)
 - **A grant is only a claim.** Every request still checks the row: same board, `kind = 'view'`, not revoked, not expired. A grant outlives its link's expiry in the cookie on purpose, so the server can answer `403` rather than `401`.
 - **Guests.** A caller whose only role comes from a grant is a guest: anonymous, or signed in with no role of their own. A guest's ticket carries `l` (not `u`), `r: "viewer"`, `n: "Guest"` and `c: tickets.GuestColor`. Its `se` is bounded by the link's expiry, so the socket closes at expiry, and the next ticket gets `403`.
-- **What guests see.** The board page shows guests a "View only" badge and no project name or link | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones). to the project.
+- **What guests see.** The board page shows guests a "View only" badge and no project name or link back to the project.
 
-**Edit links** need a session. An anonymous visitor goes to `/login?next=/s/{token}` and comes | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones)..
+**Edit links** need a session. An anonymous visitor goes to `/login?next=/s/{token}` and comes back.
 
 - **Redeeming.** If the user already has editor or owner on the board, nothing changes. Otherwise redeeming upserts their `board_members` row as `editor` with `via_link_id`. An explicit viewer keeps `prior_role = 'viewer'`.
-- **Revoking.** Revoking the link | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).s the rows it made. A row with a `prior_role` goes back to it.
+- **Revoking.** Revoking the link deletes the rows it made. A row with a `prior_role` goes back to it.
 - **Explicit roles win.** An owner's explicit change (`PUT …/members/{userId}`) clears `via_link_id` and `prior_role`, so the role no longer depends on the link.
 - **Expiry.** It stops new redemptions. Members who already joined keep their role until the link is revoked.
 
@@ -253,9 +255,9 @@ What each role can do:
 | Edit link revoked | each member who joined with it, by the rule above |
 | Board member added, changed or removed | that user on that board |
 | Project member added, changed or removed | that user on every board of the project |
-| Board | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).d | `{"all":true}` |
+| Board deleted | `{"all":true}` |
 | Project archived | `{"all":true}` on each of its boards |
-| User disabled (sessions are also | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).d) | `{"userId"}` on every live board |
+| User disabled (sessions are also deleted) | `{"userId"}` on every live board |
 | Site admin promoted or demoted | that user on every live board, by the rule above |
 
 Each call has a 3 s timeout. A failure is logged and never fails the request.
@@ -291,7 +293,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 **Boards and projects:**
 
 - `PATCH /api/boards/{id} {"name"}` returns `200 {"id","projectId","name"}`.
-- `DELETE /api/boards/{id}` returns `204` (a soft | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).).
+- `DELETE /api/boards/{id}` returns `204` (a soft delete).
 - `PATCH /api/projects/{p} {"name"}` returns `200 {"id","name"}`.
 - `POST /api/projects/{p}/archive` returns `204`.
 
@@ -304,7 +306,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   ```
 
 - **Creating.** `POST /api/admin/users {"username","email"?,"password","admin"?}` returns `201 {"user":AdminUser}`. The password follows the login policy (at least 10 characters), and it is required while password sign-in is on. Nothing forces a change at the first sign-in.
-- **Changing.** `PATCH /api/admin/users/{id} {"role"?,"status"?}` returns `200 {"user":AdminUser}`. An admin can't change themselves (`409`), and the last active admin can't be demoted or disabled (`409`). Disabling | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).s the user's sessions and kicks their sockets.
+- **Changing.** `PATCH /api/admin/users/{id} {"role"?,"status"?}` returns `200 {"user":AdminUser}`. An admin can't change themselves (`409`), and the last active admin can't be demoted or disabled (`409`). Disabling deletes the user's sessions and kicks their sockets.
 
 **Settings:**
 
@@ -329,7 +331,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 
 Markup carries no inline styles, scripts or `on*` handlers. Canvas code positions elements through CSSOM only (`el.style.setProperty` and Preact's object `style`), never through `style="…"` strings.
 
-`docs/testdata/ticket-vectors.json` holds fixed vectors: a secret, the expected internal bearer, and valid and invalid tickets. Go and sync must both pass them. Each verifier ignores `exp` when checking vectors, or pins its c| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones). to 1899999000.
+`docs/testdata/ticket-vectors.json` holds fixed vectors: a secret, the expected internal bearer, and valid and invalid tickets. Go and sync must both pass them. Each verifier ignores `exp` when checking vectors, or pins its clock to 1899999000.
 
 ## Test hooks (stable selectors used by e2e)
 
@@ -341,7 +343,7 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `form[data-form=new-board] input[name=name]`, inside `[data-project-id]` | Go | Create board in that project |
 | `a[data-board-link][data-board-id]` | Go | Link to `/b/{id}` |
 | `#canvas-root[data-board][data-role]` | Go | Canvas mount point |
-| `#board-chrome` | Go | Template-owned top bar (| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones). link, board name, later the share button) |
+| `#board-chrome` | Go | Template-owned top bar (back link, board name, later the share button) |
 | `.lc-viewport` | canvas | Pan/zoom surface; double-clicking empty space adds a note (editors) |
 | `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y`, and its size as `data-w` and `data-h` (rounded ints, the live preview while a gesture runs). |
 | `[data-note-editor]` | canvas | Editable text of a note (contenteditable or textarea) |
@@ -360,14 +362,23 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `#share-dialog select[data-link-kind]`, `[data-link-exp] input`, `[data-link-label]`, `[data-link-create]` | Go | New link |
 | `#share-dialog [data-link-url]` | Go | The new link's URL, shown once |
 | `#share-dialog [data-link-row][data-link-id][data-link-kind]` with `[data-link-revoke]` | Go | One link |
-| `[data-project-id] [data-project-members]`, `[data-project-rename]`, `[data-project-archive]`; `[data-board-item] [data-board-rename]`, `[data-board-| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).]` | Go | Home page owner tools |
+| `[data-project-id] [data-project-members]`, `[data-project-rename]`, `[data-project-archive]`; `[data-board-item] [data-board-rename]`, `[data-board-delete]` | Go | Home page owner tools |
 | `[data-tool=<id>]` | canvas | A toolbar button added with `registerTool` |
-| `.lc-node.is-selected`, `[data-| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).ed]`, `[data-rot]` | canvas | Selection state, a lock, and rotation in degrees (absent when 0) on a node |
-| `[data-selection-frame] [data-handle=nw\|n\|ne\|e\|se\|s\|sw\|w\|rot]` | canvas | Resize and rotate handles (editors; none while any selected node is | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).ed) |
+| `.lc-node.is-selected`, `[data-locked]`, `[data-rot]` | canvas | Selection state, a lock, and rotation in degrees (absent when 0) on a node |
+| `[data-selection-frame] [data-handle=nw\|n\|ne\|e\|se\|s\|sw\|w\|rot]` | canvas | Resize and rotate handles (editors; none while any selected node is locked) |
 | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text\|front\|back\|duplicate\|lock\|delete\|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans\|serif\|mono\|hand]` and `[data-size=14\|17\|23\|32]` (`aria-checked` on the current ones). Per-type actions are `[data-node-action=<id>]`, and a grouped one sits inside `[data-action-group=<group>]` |
 | `[data-context-menu]` | canvas | The right-click menu (editors). Items carry the same `data-action` or `data-node-action` ids |
-| `[data-board-menu-button]`, `[data-bg-option=<bg>]` | canvas | Board | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).ground menu (editors) |
-| `.lc-viewport[data-bg]` | canvas | The board | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).ground preset in use |
+| `[data-board-menu-button]`, `[data-theme-option=paper\|darkroom\|blueprint\|riso]`, `[data-bg-option=<bg>]` | canvas | Board menu (editors): theme, then background. `role=menuitemradio`, `aria-checked` on the current ones |
+| `.lc-viewport[data-bg]` | canvas | The board background preset in use |
+| `.lc-board[data-theme]`, `.lc-viewport[data-pattern=dots\|grid\|lines\|plain]` | canvas | The board theme in use (`meta.theme`), and the pattern it draws for `meta.bg` |
+| `[data-edge-id][data-from][data-to]` | canvas | One rendered edge (a `g` in `svg.lc-edges`). Also `data-from-anchor`/`data-to-anchor` (as stored), `data-from-side`/`data-to-side` (as routed), `data-color`, `data-dash` (present when dashed), `data-head=arrow\|none`, `data-curve=curve\|straight\|sketch`, and the end points in world px as `data-x1 data-y1 data-x2 data-y2` (rounded, the live preview during a drag). `.is-selected` when selected |
+| `[data-edge-label=<edge id>]`, `[data-edge-label-editor]` | canvas | An edge's label (shown when not empty) and its inline editor |
+| `[data-connector=n\|e\|s\|w][data-connector-node=<id>]` | canvas | Connector dots on the hovered (or the one selected) node, editors only. Drag one to another node to connect, or to empty board for a new note. While the rotate knob shows, `n` is hidden |
+| `[data-edge-menu=<edge id>]` | canvas | The node menu for a selected edge (it is also `[data-node-menu]`): `[data-edge-color=ink\|red\|blue\|mint\|yellow\|slate]`, `[data-edge-curve=curve\|straight\|sketch]`, `[data-edge-action=head\|dash\|reverse\|label\|delete]` |
+| `[data-edge-end=from\|to][data-edge-id]` | canvas | The ends of the selected edge; drag one onto another node to reattach |
+| `[data-wire]`, `[data-wire-target]` | canvas | The edge being drawn or reattached, and the outline of the node it would attach to |
+| `[data-guide=x\|y]` | canvas | A snap guide line, shown while a move or resize snaps |
+| `[data-tool=arrow]` | canvas | The Arrow tool (key A): press a node, then click or drag to another. `aria-pressed` while active |
 | `dialog[data-shortcuts]`, `[data-help]` | canvas | The keyboard shortcut sheet (opened with `?`) and its button |
 | `[data-zoom=fit\|minimap]`, `[data-minimap]` | canvas | Zoom to fit, the minimap toggle, and the minimap itself |
 
@@ -403,9 +414,9 @@ Canvas notes for e2e:
 **Copy.** `POST /api/media/{id}/copy?to={boardId}` needs editor on both boards. It answers `201` with the same JSON for a new row on the target board that shares the blob. A source the caller can't see is `404`, and a target they can't edit is `403`. The canvas calls it when nodes are pasted across boards.
 
 **Storage and GC.** Blobs live once per sha256 at `files/media/<sha[0:2]>/<sha>`, with `<sha>.thumb` beside them. Rows (`media`, migration 0400) are per board and count toward its quota in full. Sweeps run hourly:
-- A row is marked `orphaned_at` when a snapshot written after the row was created (`board_docs.snapshot_at`) leaves it out of `doc_refs`. The mark is cleared if it comes | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones). (undo).
-- A row orphaned for 7 days and at least 24 h old is | `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).d, after `POST /internal/docs/{id}/flush` and a fresh look at `doc_refs`. If the flush fails, the board's rows wait for the next sweep.
-- The blob goes when no row has its sha. Media on soft-| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text|front|back|duplicate|lock|delete|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans|serif|mono|hand]` and `[data-size=14|17|23|32]` (`aria-checked` on the current ones).d boards is left alone.
+- A row is marked `orphaned_at` when a snapshot written after the row was created (`board_docs.snapshot_at`) leaves it out of `doc_refs`. The mark is cleared if it comes back (undo).
+- A row orphaned for 7 days and at least 24 h old is deleted, after `POST /internal/docs/{id}/flush` and a fresh look at `doc_refs`. If the flush fails, the board's rows wait for the next sweep.
+- The blob goes when no row has its sha. Media on soft-deleted boards is left alone.
 
 **Canvas.** A media node's `data` is `MediaData`:
 - While an upload runs, the uploader inserts a placeholder whose `mediaId` is `""` and which carries `name` and `mime`. Other clients show it as "uploading".
