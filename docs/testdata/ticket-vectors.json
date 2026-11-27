@@ -1,0 +1,65 @@
+{
+  "secret": "loom-test-sync-secret-0123456789abcdef",
+  "internalBearer": "62a5e85f3b57de5abd1f6674a2b90bbddfaedf5ff845cf104c5eaff1e2798334",
+  "vectors": [
+    {
+      "name": "editor",
+      "payload": {
+        "v": 1,
+        "b": "aaaabbbbccccdddd",
+        "u": "uuuuvvvvwwwwxxxx",
+        "l": "",
+        "r": "editor",
+        "n": "Riley",
+        "c": "#d9822b",
+        "a": "",
+        "exp": 1900000000,
+        "se": 1900040000,
+        "j": "00112233445566778899aabbccddeeff"
+      },
+      "ticket": "eyJ2IjoxLCJiIjoiYWFhYWJiYmJjY2NjZGRkZCIsInUiOiJ1dXV1dnZ2dnd3d3d4eHh4IiwibCI6IiIsInIiOiJlZGl0b3IiLCJuIjoiUmlsZXkiLCJjIjoiI2Q5ODIyYiIsImEiOiIiLCJleHAiOjE5MDAwMDAwMDAsInNlIjoxOTAwMDQwMDAwLCJqIjoiMDAxMTIyMzM0NDU1NjY3Nzg4OTlhYWJiY2NkZGVlZmYifQ.WAZUyeNHOe0Z3s_tuk-D3oF83fSaXXqTPAP-WQ7gDZU",
+      "valid": true
+    },
+    {
+      "name": "anon-viewer",
+      "payload": {
+        "v": 1,
+        "b": "aaaabbbbccccdddd",
+        "u": "",
+        "l": "llllmmmmnnnnoooo",
+        "r": "viewer",
+        "n": "Guest",
+        "c": "#7a8b99",
+        "a": "",
+        "exp": 1900000000,
+        "se": 1900003600,
+        "j": "ffeeddccbbaa99887766554433221100"
+      },
+      "ticket": "eyJ2IjoxLCJiIjoiYWFhYWJiYmJjY2NjZGRkZCIsInUiOiIiLCJsIjoibGxsbG1tbW1ubm5ub29vbyIsInIiOiJ2aWV3ZXIiLCJuIjoiR3Vlc3QiLCJjIjoiIzdhOGI5OSIsImEiOiIiLCJleHAiOjE5MDAwMDAwMDAsInNlIjoxOTAwMDAzNjAwLCJqIjoiZmZlZWRkY2NiYmFhOTk4ODc3NjY1NTQ0MzMyMjExMDAifQ.P1xP9BeNKjUhge44fZzHjTYFnKNX8rYvLuFTalzjsgk",
+      "valid": true
+    },
+    {
+      "name": "bad-signature",
+      "ticket": "eyJ2IjoxLCJiIjoiYWFhYWJiYmJjY2NjZGRkZCIsInUiOiJ1dXV1dnZ2dnd3d3d4eHh4IiwibCI6IiIsInIiOiJlZGl0b3IiLCJuIjoiUmlsZXkiLCJjIjoiI2Q5ODIyYiIsImEiOiIiLCJleHAiOjE5MDAwMDAwMDAsInNlIjoxOTAwMDQwMDAwLCJqIjoiMDAxMTIyMzM0NDU1NjY3Nzg4OTlhYWJiY2NkZGVlZmYifQ.WAZUyeNHOe0Z3s_tuk-D3oF83fSaXXqTPAP-WQ7gDAA",
+      "valid": false
+    },
+    {
+      "name": "wrong-version",
+      "payload": {
+        "v": 2,
+        "b": "aaaabbbbccccdddd",
+        "u": "uuuuvvvvwwwwxxxx",
+        "l": "",
+        "r": "editor",
+        "n": "Riley",
+        "c": "#d9822b",
+        "a": "",
+        "exp": 1900000000,
+        "se": 1900040000,
+        "j": "00112233445566778899aabbccddeeff"
+      },
+      "ticket": "eyJ2IjoyLCJiIjoiYWFhYWJiYmJjY2NjZGRkZCIsInUiOiJ1dXV1dnZ2dnd3d3d4eHh4IiwibCI6IiIsInIiOiJlZGl0b3IiLCJuIjoiUmlsZXkiLCJjIjoiI2Q5ODIyYiIsImEiOiIiLCJleHAiOjE5MDAwMDAwMDAsInNlIjoxOTAwMDQwMDAwLCJqIjoiMDAxMTIyMzM0NDU1NjY3Nzg4OTlhYWJiY2NkZGVlZmYifQ.QJN7GxuJwTDE4tfAJV44w8CyrGNS2607cP7XNdjFHNU",
+      "valid": false
+    }
+  ]
+}

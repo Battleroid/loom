@@ -178,6 +178,25 @@ The board page renders `<div id="canvas-root" data-board="{id}" data-role="{role
 
 Markup carries no inline styles, scripts or `on*` handlers. Canvas code positions elements through CSSOM only (`el.style.setProperty` and Preact's object `style`), never through `style="…"` strings.
 
+`docs/testdata/ticket-vectors.json` holds fixed vectors: a secret, the expected internal bearer, and valid and invalid tickets. Go and sync must both pass them. Each verifier ignores `exp` when checking vectors, or pins its clock to 1899999000.
+
+## Test hooks (stable selectors used by e2e)
+
+| Selector | Owner | Meaning |
+|---|---|---|
+| `form[data-form=login]` with `input[name=username]`, `input[name=password]`, `button[type=submit]` | Go | Password sign-in |
+| `a[data-oidc-start]` | Go | "Sign in with <name>" button, present only when OIDC is configured |
+| `form[data-form=new-project] input[name=name]` | Go | Create project |
+| `form[data-form=new-board] input[name=name]`, inside `[data-project-id]` | Go | Create board in that project |
+| `a[data-board-link][data-board-id]` | Go | Link to `/b/{id}` |
+| `#canvas-root[data-board][data-role]` | Go | Canvas mount point |
+| `#board-chrome` | Go | Template-owned top bar (back link, board name, later the share button) |
+| `.lc-viewport` | canvas | Pan/zoom surface; double-clicking empty space adds a note (editors) |
+| `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y` (rounded ints). |
+| `[data-note-editor]` | canvas | Editable text of a note (contenteditable or textarea) |
+| `[data-conn-status]` | canvas | Text `connecting`, `connected`, `offline` or `forbidden` |
+| `[data-tool=note]` | canvas | Toolbar "add note" |
+
 ## Ids and migrations
 
 - **Ids:** user, project, board, link and media ids are 16 lowercase base32 characters from crypto/rand. Doc node and edge ids come from `docschema.newId()`.
