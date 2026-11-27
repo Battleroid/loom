@@ -59,7 +59,8 @@ export interface Anchor {
 export interface EdgeJSON {
   from: Anchor;
   to: Anchor;
-  style: { color?: string; dash?: boolean; head?: "arrow" | "none"; curve?: boolean };
+  /** color: an ink name ("ink", "red", …, see the canvas themes); curve defaults to true; sketch (M7) adds a second, hand-drawn stroke. */
+  style: { color?: string; dash?: boolean; head?: "arrow" | "none"; curve?: boolean; sketch?: boolean };
   label: string;
   by: string;
   at: number;

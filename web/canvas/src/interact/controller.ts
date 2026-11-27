@@ -9,15 +9,29 @@
 //   click a selected note, double-click a note, Enter   edit it
 //   double-click empty board            new note there, editor focused (editors only)
 //   right-click                         context menu (editors)
+//   drag a connector ([data-connector]) draw an arrow to another node; dropped on empty board, it makes a new note
+//   arrow tool: press a node, then     drag or click to another node
+//   click an edge                       select it (Delete removes it, Enter or double-click edits its label)
+//   drag an edge end ([data-edge-end])  reattach it to another node
+//   moves and resizes snap to other visible nodes' edges and centres (6 screen px; Alt turns it off), and to the
+//   grid when the board draws one
 //   keys: see ../ui/shortcuts.ts
 //
 // Hit testing uses the spatial index and hitTest(), not DOM targets, so it is independent of what is rendered.
-// Handles are the one exception: they are found by DOM target before the geometric hit test.
+// Handles, connectors, edge ends and edge labels are the exceptions: they are found by DOM target first. Edges
+// themselves are hit geometrically (distance to the routed curve), below nodes.
 import { boxesIn, hitTest } from "../geom/hit.ts";
 import type { Point, Rect } from "../geom/rect.ts";
 import { angleTo, boundsOf, centerOf, normDeg, rectFrom, resizeGeom, rotateGeom, scaleGeom, snapAngle, toggleId, type Geom, type Handle } from "../geom/transform.ts";
-import { panBy, screenToWorld, wheelZoomFactor, zoomAt } from "../geom/viewport.ts";
-import { getNodeDef, keepsAspect } from "../nodes/registry.ts";
+import { gridStep, panBy, screenToWorld, visibleWorldRect, wheelZoomFactor, zoomAt } from "../geom/viewport.ts";
+import { CONNECTOR_OUT, distanceToPath, pathBounds, sidePoint, SIDES, type Side } from "../geom/edges.ts";
+import { containsPoint, inflate } from "../geom/rect.ts";
+import { snapMove, snapResize, snapTargets, type SnapTargets } from "../geom/snap.ts";
+import { pointInGeom, rotatedAABB } from "../geom/transform.ts";
+import { createNodeJSON, getNodeDef, keepsAspect } from "../nodes/registry.ts";
+import { pathOf } from "../render/edgepath.ts";
+import { boardTheme, themePattern } from "../render/themes.ts";
+import type { WireEnd } from "../store/ui.ts";
 import {
   addNodeAtCenter,
   addNodeAt,
@@ -28,6 +42,7 @@ import {
   resetZoom,
   selectAll,
   sendSelectionToBack,
+  deleteSelectedEdge,
   toggleLock,
   zoomToFit,
   zoomToSelection,
@@ -41,6 +56,11 @@ const DOUBLE_MS = 450;
 const DOUBLE_PX = 8;
 const WRITE_MS = 33; // ~30 Hz doc writes while dragging
 const GROUP_MIN = { w: 8, h: 8 };
+const SNAP_PX = 6; // screen px within which moves and resizes snap
+const EDGE_HIT_PX = 7; // screen px from a curve that still hits it
+const HOVER_PX = 42; // screen px around a node that still counts as hovering it (the connectors sit out there)
+const ANCHOR_PX = 20; // dropping within this of a side's connector pins the edge to that side
+const NEW_NOTE_PX = 56; // a connector dragged at least this far onto empty board makes a new note there
 
 type Press = {
   kind: "press";
@@ -59,6 +79,7 @@ type Press = {
   delta: Point;
   lastWrite: number;
   timer: ReturnType<typeof setTimeout> | null;
+  snap: SnapTargets | null;
 };
 type Xform = {
   kind: "xform";
@@ -74,8 +95,15 @@ type Xform = {
   preview: Map<string, Geom>;
   lastWrite: number;
   timer: ReturnType<typeof setTimeout> | null;
+  snap: SnapTargets | null;
 };
 type Pan = { kind: "pan"; id: number; last: Point };
+/**
+ * Drawing an edge (edge: null) or dragging one end of an existing one. `fixed` is the end that stays; the other
+ * follows the pointer. `armed`: the arrow tool's first click landed, and the next press finishes it.
+ */
+type WireG = { kind: "wire"; id: number; start: Point; moved: boolean; armed: boolean; fixed: { node: string; anchor: "auto" | Side }; edge: string | null; end: "from" | "to"; color?: string };
+type EdgePress = { kind: "edge"; id: number; edge: string; start: Point };
 
 /** Focus is in a text field (not a radio, checkbox or button). */
 export function isTyping(el: EventTarget | null): boolean {
@@ -87,7 +115,7 @@ export function isTyping(el: EventTarget | null): boolean {
 const geomOf = (r: NodeRec): Geom => ({ x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot });
 
 export class Interaction {
-  private g: Press | Pan | Xform | null = null;
+  private g: Press | Pan | Xform | WireG | EdgePress | null = null;
   private space = false;
   private lastTap: { t: number; p: Point } | null = null;
 
@@ -171,11 +199,122 @@ export class Interaction {
     return hitTest(w, cands);
   }
 
-  /** The press is on the focused editor of the node being edited: leave it to the browser (caret, selection). */
+  /** Topmost node within `slop` world px of `w` (rotation-aware), skipping `except`. */
+  private nodeNear(w: Point, slop: number, except?: string): NodeRec | null {
+    const { store } = this.c;
+    const ids = store.index.query({ x: w.x - slop, y: w.y - slop, w: 2 * slop, h: 2 * slop });
+    let best: NodeRec | null = null;
+    let order = -1;
+    let i = 0;
+    for (const id of store.records.keys()) {
+      i++;
+      if (!ids.has(id) || id === except) continue;
+      const r = store.records.get(id)!;
+      // Exact hits beat near misses; then the highest z, then paint order.
+      if (pointInGeom(w, r, 0) || pointInGeom(w, r, slop)) {
+        const exact = pointInGeom(w, r, 0);
+        const bestExact = !!best && pointInGeom(w, best, 0);
+        if (!best || (exact && !bestExact) || (exact === bestExact && (r.z > best.z || (r.z === best.z && i > order)))) {
+          best = r;
+          order = i;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** The edge whose curve passes within EDGE_HIT_PX of `w` (the nearest one), or null. */
+  edgeAt(w: Point): string | null {
+    const { store, ui } = this.c;
+    const tol = EDGE_HIT_PX / ui.view.get().zoom;
+    let best: string | null = null;
+    let bestD = tol;
+    for (const rec of store.edgeRecords.values()) {
+      const a = store.records.get(rec.from.node);
+      const b = store.records.get(rec.to.node);
+      if (!a || !b) continue;
+      // Cheap reject: the curve stays inside the union of its two nodes' bounds grown by its bend.
+      const ra = rotatedAABB(a);
+      const rb = rotatedAABB(b);
+      const x0 = Math.min(ra.x, rb.x) - 240;
+      const y0 = Math.min(ra.y, rb.y) - 240;
+      if (w.x < x0 || w.y < y0 || w.x > Math.max(ra.x + ra.w, rb.x + rb.w) + 240 || w.y > Math.max(ra.y + ra.h, rb.y + rb.h) + 240) continue;
+      const path = pathOf(store, null, rec);
+      if (!path || !containsPoint(inflate(pathBounds(path), tol), w)) continue;
+      const d = distanceToPath(path, w);
+      if (d <= bestD) {
+        bestD = d;
+        best = rec.id;
+      }
+    }
+    return best;
+  }
+
+  /** The side whose connector (or side midpoint) is within ANCHOR_PX of `w`, else "auto". */
+  private anchorNear(r: NodeRec, w: Point): "auto" | Side {
+    const z = this.c.ui.view.get().zoom;
+    const tol = ANCHOR_PX / z;
+    let best: "auto" | Side = "auto";
+    let bestD = tol;
+    for (const side of SIDES) {
+      for (const out of [0, CONNECTOR_OUT / z]) {
+        const p = sidePoint(r, side, out);
+        const d = Math.hypot(p.x - w.x, p.y - w.y);
+        if (d < bestD) {
+          bestD = d;
+          best = side;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** World grid step when the board draws a grid (snap target), else 0. */
+  private gridSnap(): number {
+    const { store, ui } = this.c;
+    const pattern = themePattern(boardTheme(store.getMeta("theme")), String(store.getMeta("bg") ?? "dots"));
+    if (pattern !== "grid") return 0;
+    const z = ui.view.get().zoom;
+    return gridStep(z) / z;
+  }
+
+  /** Snap lines from the visible nodes outside `moving` (built once per gesture). */
+  private buildSnap(moving: ReadonlySet<string>): SnapTargets {
+    const { store, ui } = this.c;
+    const { w, h } = ui.size.get();
+    const ids = store.index.query(visibleWorldRect(ui.view.get(), w || innerWidth, h || innerHeight, 0));
+    const boxes = [];
+    for (const id of ids) {
+      if (moving.has(id)) continue;
+      const r = store.records.get(id);
+      if (r) boxes.push(rotatedAABB(r));
+      if (boxes.length >= 400) break;
+    }
+    return snapTargets(boxes);
+  }
+
+  /** The press is on the focused editor of the node or edge label being edited: leave it to the browser. */
   private inLiveEditor(e: PointerEvent | MouseEvent) {
     const t = e.target as HTMLElement | null;
-    const ed = t?.closest?.("[data-note-editor]");
+    const ed = t?.closest?.("[data-note-editor],[data-edge-label-editor]");
     return !!ed && ed === document.activeElement;
+  }
+
+  private connectorAt(e: Event): { node: string; side: Side } | null {
+    const el = (e.target as HTMLElement | null)?.closest?.("[data-connector]") as HTMLElement | null;
+    const node = el?.dataset.connectorNode;
+    return el && node ? { node, side: el.dataset.connector as Side } : null;
+  }
+
+  private edgeEndAt(e: Event): { edge: string; end: "from" | "to" } | null {
+    const el = (e.target as HTMLElement | null)?.closest?.("[data-edge-end]") as HTMLElement | null;
+    const edge = el?.dataset.edgeId;
+    return el && edge ? { edge, end: el.dataset.edgeEnd === "from" ? "from" : "to" } : null;
+  }
+
+  private edgeLabelAt(e: Event): string | null {
+    const el = (e.target as HTMLElement | null)?.closest?.("[data-edge-label]") as HTMLElement | null;
+    return el?.dataset.edgeLabel ?? null;
   }
 
   private handleAt(e: Event): Handle | "rot" | null {
@@ -186,7 +325,7 @@ export class Interaction {
 
   private onMouseDown = (e: MouseEvent) => {
     // Keep focus where it is when a press starts a select/drag on a node (pointerdown alone does not stop focus).
-    if (e.button === 0 && !this.inLiveEditor(e) && (this.handleAt(e) || this.hitAt(this.world(this.local(e))))) e.preventDefault();
+    if (e.button === 0 && !this.inLiveEditor(e) && (this.handleAt(e) || this.connectorAt(e) || this.edgeEndAt(e) || this.edgeLabelAt(e) || this.hitAt(this.world(this.local(e))))) e.preventDefault();
     if (e.button === 1) e.preventDefault(); // no autoscroll
     if (e.button === 2 && !this.inLiveEditor(e) && this.c.store.canEdit()) e.preventDefault(); // the context menu, not the editor, gets the press
   };
@@ -210,6 +349,14 @@ export class Interaction {
   };
 
   private onDown = (e: PointerEvent) => {
+    const armed = this.g;
+    if (armed?.kind === "wire" && armed.armed) {
+      // The arrow tool's second click: finish where it landed (a node), or cancel (empty board, another button).
+      if (e.button === 0) this.updateWire(armed, this.world(this.local(e)));
+      this.g = null;
+      this.finishWire(armed, e.button === 0);
+      return;
+    }
     if (this.g) return;
     const { ui, store } = this.c;
     if (ui.contextMenu.get()) ui.contextMenu.set(null);
@@ -228,11 +375,32 @@ export class Interaction {
       if (store.canEdit()) this.beginXform(e, handle);
       return;
     }
+    const conn = this.connectorAt(e);
+    if (conn) {
+      if (store.canEdit()) this.beginWire(e, conn.node, null, "to");
+      return;
+    }
+    const end = this.edgeEndAt(e);
+    if (end) {
+      if (store.canEdit()) this.beginWire(e, null, end.edge, end.end);
+      return;
+    }
     if (this.inLiveEditor(e)) return;
     const startW = this.world(s);
-    const hit = this.hitAt(startW);
+    const label = this.edgeLabelAt(e);
+    const hit = label ? null : this.hitAt(startW);
     const active = document.activeElement as HTMLElement | null;
     if (active && active !== document.body && (this.el.contains(active) || this.el.parentElement?.contains(active)) && (!hit || ui.editing.get() !== hit.id)) active.blur();
+    if (ui.tool.get() === "arrow" && store.canEdit()) {
+      if (hit) this.beginWire(e, hit.id, null, "to");
+      return;
+    }
+    const edge = label ?? (hit ? null : this.edgeAt(startW));
+    if (edge) {
+      ui.selectEdge(edge);
+      this.g = { kind: "edge", id: e.pointerId, edge, start: s };
+      return;
+    }
     const mod = e.shiftKey || e.ctrlKey || e.metaKey;
     const sel = ui.selection.get();
     const wasSelected = !!hit && sel.has(hit.id);
@@ -262,6 +430,7 @@ export class Interaction {
       delta: { x: 0, y: 0 },
       lastWrite: 0,
       timer: null,
+      snap: null,
     };
   };
 
@@ -270,7 +439,10 @@ export class Interaction {
     const s = this.local(e);
     this.presence.setCursor(this.world(s));
     const g = this.g;
-    if (!g || g.id !== e.pointerId) return;
+    if (g?.kind === "wire" && (g.armed || g.id === e.pointerId)) return this.moveWire(g, s);
+    if (!g) return this.trackHover(e, s);
+    if (g.id !== e.pointerId) return;
+    if (g.kind === "edge" || g.kind === "wire") return;
     if (g.kind === "pan") {
       ui.view.set(panBy(ui.view.get(), s.x - g.last.x, s.y - g.last.y));
       g.last = s;
@@ -312,6 +484,14 @@ export class Interaction {
     }
     const z = ui.view.get().zoom;
     g.delta = { x: (s.x - g.start.x) / z, y: (s.y - g.start.y) / z };
+    if (g.snap && !e.altKey) {
+      const b = boundsOf([...g.orig.values()].map((o) => ({ ...o, x: o.x + g.delta.x, y: o.y + g.delta.y })));
+      if (b) {
+        const r = snapMove(b, g.snap, SNAP_PX / z, this.gridSnap());
+        g.delta = { x: g.delta.x + r.dx, y: g.delta.y + r.dy };
+        ui.guides.set(r.guides);
+      }
+    } else if (ui.guides.get().length) ui.guides.set([]);
     ui.drag.set(this.dragPositions(g));
     this.scheduleWrite(g);
   };
@@ -321,6 +501,7 @@ export class Interaction {
     g.mode = "move";
     store.beginGesture(); // one undo step per drag, however long it pauses
     store.bringToFront(g.orig.keys());
+    g.snap = this.buildSnap(new Set(g.orig.keys()));
     ui.gesture.set("move");
     this.presence.setDrag([...g.orig.keys()]);
   }
@@ -376,6 +557,7 @@ export class Interaction {
       preview: new Map(orig),
       lastWrite: 0,
       timer: null,
+      snap: this.buildSnap(new Set(orig.keys())),
     };
   }
 
@@ -394,7 +576,17 @@ export class Interaction {
       const h = g.handle as Handle;
       if (g.single) {
         const def = getNodeDef(g.single.type);
-        out.set(g.single.id, resizeGeom(g.orig.get(g.single.id)!, h, p, { keepAspect: keepsAspect(g.single) !== e.shiftKey, fromCenter: e.altKey, min: def.minSize }));
+        const keep = keepsAspect(g.single) !== e.shiftKey;
+        let ng = resizeGeom(g.orig.get(g.single.id)!, h, p, { keepAspect: keep, fromCenter: e.altKey, min: def.minSize });
+        // Snap the moving edges of an unrotated box (not while the aspect is locked, nor with Alt).
+        if (g.snap && !keep && !e.altKey && Math.abs(ng.rot) < 0.01) {
+          const ex = h.includes("w") ? "min" : h.includes("e") ? "max" : null;
+          const ey = h.includes("n") ? "min" : h.includes("s") ? "max" : null;
+          const r = snapResize(ng, ex, ey, g.snap, SNAP_PX / ui.view.get().zoom, this.gridSnap(), def.minSize);
+          ng = { ...r.box, rot: ng.rot };
+          ui.guides.set(r.guides);
+        } else if (ui.guides.get().length) ui.guides.set([]);
+        out.set(g.single.id, ng);
       } else {
         const anyKeep = [...g.orig.keys()].some((id) => {
           const r = store.records.get(id);
@@ -432,17 +624,36 @@ export class Interaction {
     } else if (g.kind === "press" && g.mode === "marquee") {
       ui.marquee.set(null);
     }
+    if (ui.guides.get().length) ui.guides.set([]);
     ui.gesture.set(null);
   }
 
   private onUp = (e: PointerEvent) => {
     const g = this.g;
-    if (!g || g.id !== e.pointerId) return;
+    if (!g || g.id !== e.pointerId || (g.kind === "wire" && g.armed)) return;
     this.g = null;
     const { ui, store } = this.c;
     this.release(e.pointerId);
     ui.panning.set(this.space);
     if (g.kind === "pan") return;
+    if (g.kind === "wire") {
+      if (!g.moved && !g.edge && ui.tool.get() === "arrow") {
+        // Arrow tool, a click on the source: the line follows the pointer until the next click.
+        g.armed = true;
+        this.g = g;
+        this.updateWire(g, this.world(this.local(e)));
+        return;
+      }
+      return this.finishWire(g, g.moved);
+    }
+    if (g.kind === "edge") {
+      const s = this.local(e);
+      const now = performance.now();
+      const dbl = !!this.lastTap && now - this.lastTap.t < DOUBLE_MS && Math.hypot(s.x - this.lastTap.p.x, s.y - this.lastTap.p.y) < DOUBLE_PX;
+      this.lastTap = dbl ? null : { t: now, p: s };
+      if (dbl && store.canEdit()) ui.editingEdge.set(g.edge);
+      return;
+    }
     if (g.kind === "xform" || g.mode) return this.endGesture(g);
     // A click, not a drag.
     const s = this.local(e);
@@ -469,14 +680,114 @@ export class Interaction {
     const g = this.g;
     if (!g || g.id !== e.pointerId) return;
     this.g = null;
-    if (g.kind !== "pan") this.endGesture(g);
+    if (g.kind === "wire") this.finishWire(g, false);
+    else if (g.kind !== "pan" && g.kind !== "edge") this.endGesture(g);
     this.c.ui.panning.set(this.space);
   };
 
   private onLeave = (e: PointerEvent) => {
-    if (!this.g) this.presence.setCursor(null);
+    if (!this.g) {
+      this.presence.setCursor(null);
+      this.c.ui.hover.set(null);
+    }
     void e;
   };
+
+  // ---- hover and edges --------------------------------------------------------------------------
+
+  /** Keeps ui.hover on the node under (or just around) the pointer, for its connector handles. Editors only. */
+  private trackHover(e: PointerEvent, s: Point) {
+    const { ui, store } = this.c;
+    if (!store.canEdit() || this.space || ui.tool.get() === "hand" || e.buttons) {
+      if (ui.hover.get()) ui.hover.set(null);
+      return;
+    }
+    const onConn = this.connectorAt(e);
+    if (onConn) return ui.hover.set(onConn.node);
+    const hit = this.nodeNear(this.world(s), HOVER_PX / ui.view.get().zoom);
+    ui.hover.set(hit ? hit.id : null);
+  }
+
+  private beginWire(e: PointerEvent, node: string | null, edge: string | null, end: "from" | "to") {
+    const { ui, store } = this.c;
+    let fixed: WireG["fixed"];
+    let color: string | undefined;
+    if (edge) {
+      const rec = store.edgeRecords.get(edge);
+      if (!rec) return;
+      fixed = end === "to" ? rec.from : rec.to;
+      ui.selectEdge(edge);
+    } else {
+      const rec = node ? store.records.get(node) : null;
+      if (!rec) return;
+      fixed = { node: rec.id, anchor: "auto" };
+      if (rec.type === "note") color = rec.style.color;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    this.capture(e.pointerId);
+    this.g = { kind: "wire", id: e.pointerId, start: this.local(e), moved: false, armed: false, fixed, edge, end, color };
+  }
+
+  private moveWire(g: WireG, s: Point) {
+    if (!g.moved && !g.armed) {
+      if (Math.hypot(s.x - g.start.x, s.y - g.start.y) < DRAG_SLOP) return;
+      g.moved = true;
+    }
+    this.updateWire(g, this.world(s));
+  }
+
+  /** Points the free end at `w`: onto the node under it (pinned to a side near its connector), else the point. */
+  private updateWire(g: WireG, w: Point) {
+    const { ui } = this.c;
+    const target = this.nodeNear(w, 4 / ui.view.get().zoom, g.fixed.node);
+    const free: WireEnd = target ? { node: target.id, anchor: this.anchorNear(target, w) } : { point: w };
+    ui.hover.set(target ? target.id : null);
+    ui.wire.set(g.end === "to" ? { from: g.fixed, to: free, edge: g.edge, end: g.end } : { from: free, to: g.fixed, edge: g.edge, end: g.end });
+  }
+
+  /** Ends a wire gesture: adds the edge, reattaches the end, or makes a note on empty board, as one undo step. */
+  private finishWire(g: WireG, commit: boolean) {
+    const { ui, store } = this.c;
+    const w = ui.wire.get();
+    ui.wire.set(null);
+    ui.hover.set(null);
+    this.release(g.id);
+    if (ui.tool.get() === "arrow") ui.tool.set("select");
+    if (!commit || !w) return;
+    const free = g.end === "to" ? w.to : w.from;
+    if (g.edge) {
+      const edge = g.edge;
+      if ("node" in free) store.action(() => store.setEdgeEnd(edge, g.end, free));
+      ui.selectEdge(edge);
+      return;
+    }
+    if ("node" in free) {
+      let id: string | null = null;
+      store.action(() => (id = store.addEdge(g.fixed, free)));
+      if (id) ui.selectEdge(id);
+      return;
+    }
+    // Empty board: a new note there, connected to the source (one undo step), with its editor focused.
+    const src = store.records.get(g.fixed.node);
+    if (!src || pointInGeom(free.point, src, NEW_NOTE_PX / ui.view.get().zoom)) return;
+    const by = store.session.user.get().id;
+    const size = createNodeJSON("note", 0, 0, 0, by);
+    const c = { x: src.x + src.w / 2, y: src.y + src.h / 2 };
+    const dx = free.point.x - c.x;
+    const dy = free.point.y - c.y;
+    // Put the new note's near side on the drop point, facing back at the source.
+    const at = Math.abs(dx) > Math.abs(dy) ? { x: free.point.x + Math.sign(dx) * (size.w / 2), y: free.point.y } : { x: free.point.x, y: free.point.y + Math.sign(dy || 1) * (size.h / 2) };
+    const n = createNodeJSON("note", at.x, at.y, store.maxZ() + 1, by);
+    if (src.type === "note" && src.style.color) Object.assign(n.style, { color: src.style.color });
+    let made: { node: string; edge: string } | null = null;
+    store.action(() => (made = store.addNodeWithEdge(g.fixed, n)));
+    const got = made as { node: string; edge: string } | null;
+    if (!got) return;
+    ui.select([got.node]);
+    ui.autoFocus.set(got.node);
+    setTimeout(() => ui.autoFocus.get() === got.node && ui.autoFocus.set(null), 1500);
+  }
 
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -515,6 +826,12 @@ export class Interaction {
     };
     if (e.key === "Escape") {
       if (ui.contextMenu.get()) return run(() => ui.contextMenu.set(null));
+      const g = this.g;
+      if (g?.kind === "wire") {
+        this.g = null;
+        return run(() => this.finishWire(g, false));
+      }
+      if (ui.tool.get() === "arrow") return run(() => ui.tool.set("select"));
       if (ui.tool.get() === "hand") return run(() => ui.tool.set("select"));
       return run(() => ui.select([]));
     }
@@ -528,6 +845,8 @@ export class Interaction {
     if (!edit) return;
     if (onButton && (e.key === "Enter" || e.key.startsWith("Arrow"))) return; // keys belong to the focused control
     if ((e.key === "Delete" || e.key === "Backspace") && hasSel) return run(() => deleteSelection(this.c));
+    if ((e.key === "Delete" || e.key === "Backspace") && ui.edgeSel.get()) return run(() => deleteSelectedEdge(this.c));
+    if (e.key === "Enter" && !mod && ui.edgeSel.get() && !hasSel) return run(() => ui.editingEdge.set(ui.edgeSel.get()));
     if (mod && k === "d" && hasSel) return run(() => void duplicateSelection(this.c));
     if (mod && e.shiftKey && k === "l" && hasSel) return run(() => toggleLock(this.c));
     if (!mod && e.key === "]" && hasSel) return run(() => bringSelectionToFront(this.c));
@@ -542,6 +861,7 @@ export class Interaction {
     if (k === "n" && !e.shiftKey) return run(() => void addNodeAtCenter(this.c, "note"));
     if (k === "v" && !e.shiftKey) return run(() => ui.tool.set("select"));
     if (k === "h" && !e.shiftKey) return run(() => ui.tool.set("hand"));
+    if (k === "a" && !e.shiftKey) return run(() => ui.tool.set(ui.tool.get() === "arrow" ? "select" : "arrow"));
     if (e.key === "Enter" && ui.selection.get().size === 1) {
       const id = [...ui.selection.get()][0];
       const r = store.records.get(id);

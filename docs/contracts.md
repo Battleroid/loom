@@ -136,6 +136,8 @@ The snapshot write is one transaction. It:
 - `style` and `data` are plain JSON values, replaced whole on each change.
 - `style.sized` (notes, M2) is `true` once someone resized the note by hand. Until then, only the client whose user is typing grows or shrinks `h` to fit the text, never below 180.
 - `meta.bg` (M2) is one of `dots` (the default), `grid`, `lines`, `paper` or `slate`. Unknown values render as `dots`.
+- `meta.theme` (M7) is one of `paper` (the default), `darkroom`, `blueprint` or `riso`. Unknown values render as `paper`. A theme recolours the board, the notes and the edges; nodes keep their colour names. Outside `paper`, `meta.bg` picks only the pattern: `paper` draws none and `slate` draws dots, and `blueprint` draws its grid for `dots`.
+- **Edges (M7).** `from`/`to` are `{node, anchor}`, where `anchor` is `auto` (the nearest facing sides, rotation-aware) or a pinned side `n`, `e`, `s` or `w`. The two ends are different nodes. `style` is `{color?, dash?, head?, curve?, sketch?}`: `color` is an ink name (`ink`, the default, or `red`, `blue`, `mint`, `yellow`, `slate`); `head` is `arrow` (the default) or `none`; `curve` defaults to `true`; `sketch: true` adds a second hand-drawn stroke, jittered deterministically from the edge id. An edge whose node is missing is not drawn. Deleting a node deletes its edges in the same transaction.
 - **Clipboard (M2).** Copied nodes travel as `application/x-loom-nodes+json`, set in the copy and cut events, as `{kind:"loom-nodes",v:1,board,bounds,nodes:NodeJSON[],edges}` (edges index into `nodes`), with the notes' text as `text/plain`. Pasting validates every node with `validNode`. A paste onto another board first runs the canvas `registerPasteRewrite` hooks; M4 copies the media there.
 
 The canvas and sync bundle this package with esbuild, and each must set `alias: { yjs: <its own node_modules/yjs> }` so that only one Yjs instance exists.
@@ -382,10 +384,19 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-tool=<id>]` | canvas | A toolbar button added with `registerTool` |
 | `.lc-node.is-selected`, `[data-locked]`, `[data-rot]` | canvas | Selection state, a lock, and rotation in degrees (absent when 0) on a node |
 | `[data-selection-frame] [data-handle=nw\|n\|ne\|e\|se\|s\|sw\|w\|rot]` | canvas | Resize and rotate handles (editors; none while any selected node is locked) |
-| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text\|front\|back\|duplicate\|lock\|delete\|more]`, `[data-color=<paper>]` swatches and `[data-font-option=<font>]`. Per-type actions are `[data-node-action=<id>]`, and a grouped one sits inside `[data-action-group=<group>]` |
+| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text\|front\|back\|duplicate\|lock\|delete\|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans\|serif\|mono\|hand]` and `[data-size=14\|17\|23\|32]` (`aria-checked` on the current ones). Per-type actions are `[data-node-action=<id>]`, and a grouped one sits inside `[data-action-group=<group>]` |
 | `[data-context-menu]` | canvas | The right-click menu (editors). Items carry the same `data-action` or `data-node-action` ids |
-| `[data-board-menu-button]`, `[data-bg-option=<bg>]` | canvas | Board background menu (editors) |
+| `[data-board-menu-button]`, `[data-theme-option=paper\|darkroom\|blueprint\|riso]`, `[data-bg-option=<bg>]` | canvas | Board menu (editors): theme, then background. `role=menuitemradio`, `aria-checked` on the current ones |
 | `.lc-viewport[data-bg]` | canvas | The board background preset in use |
+| `.lc-board[data-theme]`, `.lc-viewport[data-pattern=dots\|grid\|lines\|plain]` | canvas | The board theme in use (`meta.theme`), and the pattern it draws for `meta.bg` |
+| `[data-edge-id][data-from][data-to]` | canvas | One drawn edge: a hidden element in `.lc-edges` (the line itself is painted on the edge canvas, `.lc-edgecanvas`). Also `data-from-anchor`/`data-to-anchor` (as stored), `data-from-side`/`data-to-side` (as routed), `data-color`, `data-dash` (present when dashed), `data-head=arrow\|none`, `data-curve=curve\|straight\|sketch`, the end points in world px as `data-x1 data-y1 data-x2 data-y2` and the curve midpoint as `data-mx data-my` (rounded, the live preview during a drag). `.is-selected` when selected |
+| `[data-edge-label=<edge id>]`, `[data-edge-label-editor]` | canvas | An edge's label (shown when not empty) and its inline editor |
+| `[data-connector=n\|e\|s\|w][data-connector-node=<id>]` | canvas | Connector dots on the hovered (or the one selected) node, editors only. Drag one to another node to connect, or to empty board for a new note. While the rotate knob shows, `n` is hidden |
+| `[data-edge-menu=<edge id>]` | canvas | The node menu for a selected edge (it is also `[data-node-menu]`): `[data-edge-color=ink\|red\|blue\|mint\|yellow\|slate]`, `[data-edge-curve=curve\|straight\|sketch]`, `[data-edge-action=head\|dash\|reverse\|label\|delete]` |
+| `[data-edge-end=from\|to][data-edge-id]` | canvas | The ends of the selected edge; drag one onto another node to reattach |
+| `[data-wire]`, `[data-wire-target]` | canvas | The edge being drawn or reattached, and the outline of the node it would attach to |
+| `[data-guide=x\|y]` | canvas | A snap guide line, shown while a move or resize snaps |
+| `[data-tool=arrow]` | canvas | The Arrow tool (key A): press a node, then click or drag to another. `aria-pressed` while active |
 | `dialog[data-shortcuts]`, `[data-help]` | canvas | The keyboard shortcut sheet (opened with `?`) and its button |
 | `[data-zoom=fit\|minimap]`, `[data-minimap]` | canvas | Zoom to fit, the minimap toggle, and the minimap itself |
 

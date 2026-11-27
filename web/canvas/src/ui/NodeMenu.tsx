@@ -7,12 +7,13 @@ import type { NodeStyle } from "@loom/docschema";
 import { boundsOf } from "../geom/transform.ts";
 import { worldToScreen } from "../geom/viewport.ts";
 import { getNodeDef, type NodeAction } from "../nodes/registry.ts";
-import { NOTE_COLORS, NOTE_DEFAULT_SIZE, NOTE_FONTS, NOTE_SIZES, noteColor } from "../nodes/note.tsx";
+import { NOTE_COLORS, NOTE_DEFAULT_SIZE, noteColor } from "../nodes/note.tsx";
 import { bringSelectionToFront, deleteSelection, duplicateSelection, sendSelectionToBack, styleSelection, toggleLock } from "../store/actions.ts";
 import type { BoardStore, NodeRec } from "../store/board.ts";
 import { useSignal } from "../store/hooks.ts";
 import type { UIState } from "../store/ui.ts";
 import { keyLabel } from "./shortcuts.ts";
+import { TextStyleButton } from "./TextStyle.tsx";
 
 const GAP = 14;
 const ROT_ROOM = 30; // the rotate knob sits above the frame
@@ -200,20 +201,7 @@ export function NodeMenu({ store, ui, readOnly }: { store: BoardStore; ui: UISta
       </div>
       {open && notes.length > 0 && (
         <div class="lc-nodemenu__row lc-nodemenu__row--text">
-          <Seg
-            label="Font"
-            name="lc-nm-font"
-            value={font}
-            options={NOTE_FONTS.map((f) => ({ value: f.id, label: <span class="lc-fontlabel" data-font={f.id}>{f.label}</span>, attrs: { "data-font-option": f.id } }))}
-            onPick={(v) => set({ font: v })}
-          />
-          <Seg
-            label="Size"
-            name="lc-nm-size"
-            value={fsize}
-            options={NOTE_SIZES.map((s) => ({ value: s.size, label: s.label, title: `${s.size} px` }))}
-            onPick={(v) => set({ size: v })}
-          />
+          <TextStyleButton font={font} size={fsize} selKey={[...selection].join(",")} onFont={(v) => set({ font: v })} onSize={(v) => set({ size: v })} />
           <Seg
             label="Align"
             name="lc-nm-align"

@@ -24,6 +24,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: [["Mod", "0"]], desc: "Zoom to 100%" },
       { keys: [["V"]], desc: "Select tool" },
       { keys: [["H"]], desc: "Pan tool" },
+      { keys: [["A"]], desc: "Arrow tool", editorsOnly: true },
       { keys: [["?"]], desc: "This sheet" },
     ],
   },
@@ -54,8 +55,19 @@ export const SHORTCUTS: ShortcutGroup[] = [
     title: "Resize and rotate",
     rows: [
       { keys: [["Shift", "drag"]], desc: "Toggle the aspect lock", editorsOnly: true },
-      { keys: [["Alt", "drag"]], desc: "Resize from the centre", editorsOnly: true },
+      { keys: [["Alt", "drag"]], desc: "Resize from the centre (and without snapping)", editorsOnly: true },
       { keys: [["Shift", "rotate"]], desc: "Snap to 15°", editorsOnly: true },
+      { keys: [["Alt", "drag"]], desc: "Move or resize without snapping", editorsOnly: true },
+    ],
+  },
+  {
+    title: "Arrows",
+    rows: [
+      { keys: [["Drag a side dot"]], desc: "Connect to another note, or make a new one", editorsOnly: true },
+      { keys: [["Click an arrow"]], desc: "Select it", editorsOnly: true },
+      { keys: [["Enter"], ["Double-click"]], desc: "Edit the arrow label", editorsOnly: true },
+      { keys: [["Drag an end"]], desc: "Reattach it", editorsOnly: true },
+      { keys: [["Delete"]], desc: "Delete the arrow", editorsOnly: true },
     ],
   },
 ];

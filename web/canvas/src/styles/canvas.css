@@ -1,4 +1,5 @@
-/* loom board canvas. Kit tokens only (patchbay.css is loaded by the page); no raw colours.
+/* loom board canvas. Kit tokens only (patchbay.css is loaded by the page); no raw colours, except the board themes
+   at the end of the file, which bring their own inks as oklch() constants.
    Positions, sizes and the view transform are set through CSSOM by the canvas code; the custom properties
    background-size and background-position of .lc-viewport follow the view (style.setProperty, not custom
    properties: those inherit, and changing one would restyle every node on each pan frame). */
@@ -120,13 +121,31 @@
   border-style: dashed;
 }
 
-/* Paper colours: kit pop fills folded into paper, so they stay soft. --lc-paper is the note ground. */
-.lc-paper--paper { --lc-paper: var(--paper); }
-.lc-paper--yellow { --lc-paper: color-mix(in oklab, var(--pop-yellow) 34%, var(--paper)); }
-.lc-paper--mint { --lc-paper: color-mix(in oklab, var(--pop-mint) 30%, var(--paper)); }
-.lc-paper--red { --lc-paper: color-mix(in oklab, var(--pop-red) 22%, var(--paper)); }
-.lc-paper--blue { --lc-paper: color-mix(in oklab, var(--accent) 16%, var(--paper)); }
-.lc-paper--slate { --lc-paper: color-mix(in oklab, var(--paper-ink) 16%, var(--paper)); }
+/* Paper colours. Each colour name reads its theme's --lc-paper-<name> (the Paper theme's defaults are kit pop fills
+   folded into paper, so they stay soft); --lc-paper is the note ground. Edge inks work the same way through
+   --lc-ink-<name>. Themes (end of file) redefine both sets. */
+.lc-board,
+.lc-themeswatch[data-theme-swatch="paper"] {
+  --lc-paper-paper: var(--paper);
+  --lc-paper-yellow: color-mix(in oklab, var(--pop-yellow) 34%, var(--paper));
+  --lc-paper-mint: color-mix(in oklab, var(--pop-mint) 30%, var(--paper));
+  --lc-paper-red: color-mix(in oklab, var(--pop-red) 22%, var(--paper));
+  --lc-paper-blue: color-mix(in oklab, var(--accent) 16%, var(--paper));
+  --lc-paper-slate: color-mix(in oklab, var(--paper-ink) 16%, var(--paper));
+  /* Mixed towards --ink, so they darken on a light board and lighten on a dark one. */
+  --lc-ink-ink: color-mix(in oklab, var(--ink) 74%, var(--bg));
+  --lc-ink-red: color-mix(in oklab, var(--pop-red) 78%, var(--ink));
+  --lc-ink-blue: color-mix(in oklab, var(--accent) 88%, var(--ink));
+  --lc-ink-mint: color-mix(in oklab, var(--pop-mint) 62%, var(--ink));
+  --lc-ink-yellow: color-mix(in oklab, color-mix(in oklab, var(--pop-yellow) 80%, var(--pop-red)) 70%, var(--ink));
+  --lc-ink-slate: color-mix(in oklab, var(--ink) 46%, var(--bg));
+}
+.lc-paper--paper { --lc-paper: var(--lc-paper-paper); }
+.lc-paper--yellow { --lc-paper: var(--lc-paper-yellow); }
+.lc-paper--mint { --lc-paper: var(--lc-paper-mint); }
+.lc-paper--red { --lc-paper: var(--lc-paper-red); }
+.lc-paper--blue { --lc-paper: var(--lc-paper-blue); }
+.lc-paper--slate { --lc-paper: var(--lc-paper-slate); }
 
 .lc-note {
   position: absolute;
@@ -616,10 +635,35 @@
   font-size: var(--pb-text-15);
 }
 .lc-danger .pb-icon { color: var(--down); }
-.lc-fontlabel[data-font="sans"] { font-family: var(--lc-font-sans); }
-.lc-fontlabel[data-font="serif"] { font-family: var(--font-serif); }
-.lc-fontlabel[data-font="mono"] { font-family: var(--font-mono); }
-.lc-fontlabel[data-font="hand"] { font-family: var(--lc-font-hand); }
+.lc-face--sans { font-family: var(--lc-font-sans); }
+.lc-face--serif { font-family: var(--font-serif); }
+.lc-face--mono { font-family: var(--font-mono); }
+.lc-face--hand { font-family: var(--lc-font-hand); }
+.lc-face--mixed { font-style: italic; color: var(--ink-muted); }
+
+/* Font and size: one button, one kit menu. */
+.lc-textstyle { position: relative; }
+.lc-textstyle__btn {
+  gap: 6px;
+  min-width: 9.5em;
+  justify-content: space-between;
+  border: var(--stroke-1) solid var(--line);
+}
+.lc-textstyle__btn .lc-face { font-size: var(--pb-text-15); }
+.lc-textstyle__dot { color: var(--ink-muted); }
+.lc-textstyle__chev { width: 14px; height: 14px; margin-inline-start: 2px; color: var(--ink-muted); }
+.lc-textstyle__btn[aria-expanded="true"] { background: var(--surface-sunk); }
+.lc-textstyle__menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + var(--space-2));
+  min-width: 190px;
+  z-index: 5;
+}
+.lc-textstyle__menu.is-up { top: auto; bottom: calc(100% + var(--space-2)); }
+.lc-textstyle__menu .pb-menu__item .lc-face { font-size: var(--pb-text-17); line-height: 1; }
+.lc-textstyle__menu .pb-menu__item:has(.pb-menu__key)[aria-checked="true"]::after { margin-inline-start: var(--space-2); }
+.lc-textstyle__size { min-width: 2.2em; font-weight: 600; }
 /* Three bars drawn with gradients, shifted to the alignment they stand for. */
 .lc-align {
   display: inline-block;
@@ -698,3 +742,337 @@
 .lc-help .pb-dialog__body { padding-bottom: var(--space-6); }
 .lc-keys__alt { display: inline-flex; align-items: center; gap: 3px; }
 .lc-keys__or { margin: 0 4px 0 2px; }
+
+/* ---- edges (world space) ------------------------------------------------------------------- */
+
+.lc-edge { --lc-e: var(--lc-ink-ink); }
+.lc-edge[data-color="red"], .lc-ink--red { --lc-e: var(--lc-ink-red); }
+.lc-edge[data-color="blue"], .lc-ink--blue { --lc-e: var(--lc-ink-blue); }
+.lc-edge[data-color="mint"], .lc-ink--mint { --lc-e: var(--lc-ink-mint); }
+.lc-edge[data-color="yellow"], .lc-ink--yellow { --lc-e: var(--lc-ink-yellow); }
+.lc-edge[data-color="slate"], .lc-ink--slate { --lc-e: var(--lc-ink-slate); }
+.lc-ink--ink { --lc-e: var(--lc-ink-ink); }
+/* The lines themselves are drawn into .lc-edgecanvas (render/Edges.tsx), in the inks above, read through the probe. */
+.lc-edgecanvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.lc-edgeprobe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.lc-wire {
+  position: absolute;
+  overflow: visible;
+}
+.lc-wire path { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-linejoin: round; }
+.lc-wire__line { stroke-width: 2.6px; stroke-dasharray: 1 7; }
+.lc-wire:not(.is-free) .lc-wire__line { stroke-dasharray: none; }
+.lc-wire path.lc-wire__head { fill: var(--accent); stroke-width: 1.4px; }
+
+.lc-edge-labels {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.lc-edge-label {
+  --lc-e: var(--lc-ink-ink);
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px 9px 3px;
+  border-radius: var(--radius-pill);
+  /* The board ground behind the text breaks the line, like a label written over it. */
+  background: var(--lc-ground);
+  color: color-mix(in oklab, var(--lc-e) 80%, var(--ink));
+  font-family: var(--lc-font-hand);
+  font-size: 16px;
+  line-height: 1.3;
+  white-space: pre;
+  text-align: center;
+  cursor: default;
+}
+.lc-edge-label[data-color="red"] { --lc-e: var(--lc-ink-red); }
+.lc-edge-label[data-color="blue"] { --lc-e: var(--lc-ink-blue); }
+.lc-edge-label[data-color="mint"] { --lc-e: var(--lc-ink-mint); }
+.lc-edge-label[data-color="yellow"] { --lc-e: var(--lc-ink-yellow); }
+.lc-edge-label[data-color="slate"] { --lc-e: var(--lc-ink-slate); }
+.lc-edge-label.is-selected,
+.lc-edge-label.is-editing { outline: var(--stroke-1) solid color-mix(in oklab, var(--accent) 70%, transparent); }
+.lc-edge-label__input {
+  display: block;
+  field-sizing: content;
+  min-width: 4ch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  white-space: pre;
+  caret-color: var(--accent);
+}
+
+/* ---- connectors, edge ends, snap guides (screen space) ------------------------------------------ */
+
+.lc-viewport.is-arrow { cursor: crosshair; }
+.lc-connector,
+.lc-edge-end {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: var(--stroke-2) solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--pb-shadow-sm);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.lc-connector::before,
+.lc-edge-end::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+.lc-connector:hover,
+.lc-connector.is-pinned {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+.lc-edge-end {
+  border-radius: 3px;
+  background: var(--accent);
+  cursor: move;
+}
+.lc-edge-end:hover { box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 22%, transparent); }
+.lc-wire-target {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  transform-origin: 50% 50%;
+  border: var(--stroke-2) solid color-mix(in oklab, var(--accent) 70%, transparent);
+  border-radius: var(--pb-r-sm);
+  box-shadow: 0 0 0 5px color-mix(in oklab, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+.lc-guide {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: var(--pop-red);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.lc-guide--x { width: 1px; }
+.lc-guide--y { height: 1px; }
+
+/* ---- edge menu ------------------------------------------------------------------------------- */
+
+.lc-swatch--ink { background: var(--lc-e); }
+.lc-glyph { display: block; }
+.lc-glyph path { fill: none; stroke: currentColor; stroke-width: 1.6px; stroke-linecap: round; stroke-linejoin: round; }
+.lc-edgemenu .pb-seg label { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; }
+
+/* ---- board themes (meta.theme) ----------------------------------------------------------------
+   Each theme sets the board ground and pattern colours, the paper of every note colour name, the note ink, the edge
+   inks and the selection accent inside the board. The kit chrome (toolbar, menus) keeps the kit light or dark
+   look. The swatches in the board menu read the same properties through [data-theme-swatch]. */
+
+.lc-board:not([data-theme="paper"]) .lc-note { filter: none; }
+.lc-board:not([data-theme="paper"]) .lc-viewport[data-pattern="plain"] { background-image: none; }
+.lc-board:not([data-theme="paper"]) .lc-viewport[data-pattern="dots"] {
+  background-image: radial-gradient(circle at 1px 1px, var(--lc-dot) 1px, transparent 1.4px);
+}
+.lc-board:not([data-theme="paper"]) .lc-viewport[data-pattern="grid"] {
+  background-image:
+    linear-gradient(var(--lc-rule) var(--stroke-1), transparent var(--stroke-1)),
+    linear-gradient(90deg, var(--lc-rule) var(--stroke-1), transparent var(--stroke-1));
+}
+.lc-board:not([data-theme="paper"]) .lc-viewport[data-pattern="lines"] {
+  background-image: linear-gradient(var(--lc-rule) var(--stroke-1), transparent var(--stroke-1));
+}
+.lc-board:not([data-theme="paper"]) .lc-empty { color: var(--lc-empty); }
+
+/* Darkroom: deep charcoal, warm paper under a safelight, a heavy vignette. */
+.lc-board[data-theme="darkroom"],
+.lc-board[data-theme="darkroom"] .lc-viewport,
+.lc-themeswatch[data-theme-swatch="darkroom"] {
+  --lc-ground: oklch(0.215 0.008 60);
+  --lc-dot: oklch(0.5 0.012 60 / 0.42);
+  --lc-rule: oklch(0.5 0.012 60 / 0.28);
+  --lc-empty: oklch(0.78 0.02 75);
+  --lc-paper-paper: oklch(0.955 0.018 85);
+  --lc-paper-yellow: oklch(0.925 0.07 92);
+  --lc-paper-mint: oklch(0.905 0.05 160);
+  --lc-paper-red: oklch(0.885 0.06 38);
+  --lc-paper-blue: oklch(0.895 0.035 250);
+  --lc-paper-slate: oklch(0.81 0.012 70);
+  --lc-ink-ink: oklch(0.88 0.035 82);
+  --lc-ink-red: oklch(0.72 0.15 36);
+  --lc-ink-blue: oklch(0.76 0.09 245);
+  --lc-ink-mint: oklch(0.8 0.1 165);
+  --lc-ink-yellow: oklch(0.86 0.13 90);
+  --lc-ink-slate: oklch(0.66 0.012 70);
+}
+.lc-board[data-theme="darkroom"] .lc-viewport { --accent: oklch(0.8 0.11 70); }
+.lc-board[data-theme="darkroom"] .lc-viewport::before {
+  background:
+    radial-gradient(ellipse at 50% -10%, oklch(0.55 0.13 32 / 0.16), transparent 55%),
+    radial-gradient(ellipse at 50% 45%, transparent 38%, oklch(0.08 0.004 60 / 0.78));
+  opacity: 1;
+}
+.lc-board[data-theme="darkroom"] .lc-note {
+  --paper-ink: oklch(0.24 0.02 60);
+  --paper-line: oklch(0.7 0.03 70);
+  /* Darker than the kit shadow but no wider: a wide blur on every note costs frames while panning. */
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.5), 0 6px 18px oklch(0 0 0 / 0.42);
+}
+
+/* Blueprint: indigo board, a cyan grid, notes drawn as outlines. */
+.lc-board[data-theme="blueprint"],
+.lc-board[data-theme="blueprint"] .lc-viewport,
+.lc-themeswatch[data-theme-swatch="blueprint"] {
+  --lc-ground: oklch(0.34 0.105 263);
+  --lc-dot: oklch(0.86 0.09 215 / 0.4);
+  --lc-rule: oklch(0.86 0.09 215 / 0.22);
+  --lc-empty: oklch(0.9 0.05 215);
+  --lc-paper-paper: oklch(0.93 0.04 215);
+  --lc-paper-yellow: oklch(0.89 0.13 95);
+  --lc-paper-mint: oklch(0.87 0.12 170);
+  --lc-paper-red: oklch(0.77 0.14 25);
+  --lc-paper-blue: oklch(0.8 0.1 235);
+  --lc-paper-slate: oklch(0.73 0.035 250);
+  --lc-ink-ink: oklch(0.93 0.045 210);
+  --lc-ink-red: oklch(0.77 0.14 25);
+  --lc-ink-blue: oklch(0.8 0.1 235);
+  --lc-ink-mint: oklch(0.87 0.12 170);
+  --lc-ink-yellow: oklch(0.89 0.13 95);
+  --lc-ink-slate: oklch(0.73 0.035 250);
+}
+.lc-board[data-theme="blueprint"] .lc-viewport { --accent: oklch(0.9 0.14 95); }
+.lc-board[data-theme="blueprint"] .lc-viewport::before {
+  background: radial-gradient(ellipse at 50% 40%, transparent 50%, oklch(0.2 0.08 265 / 0.55));
+  opacity: 1;
+}
+.lc-board[data-theme="blueprint"] .lc-note {
+  --paper-ink: oklch(0.96 0.025 215);
+  --paper-line: var(--lc-paper);
+  background: color-mix(in oklab, var(--lc-paper) 9%, transparent);
+  border: 1.5px solid color-mix(in oklab, var(--lc-paper) 88%, transparent);
+  box-shadow: none;
+}
+.lc-board[data-theme="blueprint"] .lc-note::before {
+  /* Corner ticks instead of a curl, like a drawing's registration marks. */
+  right: 5px;
+  bottom: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--lc-paper), var(--lc-paper)) right bottom / 100% 1.5px no-repeat,
+    linear-gradient(var(--lc-paper), var(--lc-paper)) right bottom / 1.5px 100% no-repeat;
+  opacity: 0.7;
+}
+.lc-board[data-theme="blueprint"] .lc-node.is-selected .lc-note { box-shadow: 0 0 0 4px color-mix(in oklab, var(--lc-paper) 14%, transparent); }
+.lc-board[data-theme="blueprint"] .lc-edge-label { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* Riso: off-white stock, two inks (fluorescent pink and blue) and their overprint, a halftone grain and a
+   slightly misregistered second pass. All of it gradients; no images. */
+.lc-board[data-theme="riso"],
+.lc-board[data-theme="riso"] .lc-viewport,
+.lc-themeswatch[data-theme-swatch="riso"] {
+  --lc-riso-pink: oklch(0.68 0.2 2);
+  --lc-riso-blue: oklch(0.5 0.15 258);
+  --lc-riso-over: oklch(0.44 0.13 318);
+  --lc-ground: oklch(0.962 0.014 85);
+  --lc-dot: color-mix(in oklab, var(--lc-riso-blue) 34%, transparent);
+  --lc-rule: color-mix(in oklab, var(--lc-riso-blue) 20%, transparent);
+  --lc-empty: var(--lc-riso-blue);
+  --lc-paper-paper: oklch(0.985 0.008 85);
+  --lc-paper-yellow: color-mix(in oklab, var(--lc-riso-pink) 16%, oklch(0.975 0.02 90));
+  --lc-paper-mint: color-mix(in oklab, var(--lc-riso-blue) 13%, oklch(0.975 0.012 85));
+  --lc-paper-red: color-mix(in oklab, var(--lc-riso-pink) 34%, oklch(0.975 0.012 85));
+  --lc-paper-blue: color-mix(in oklab, var(--lc-riso-blue) 27%, oklch(0.975 0.012 85));
+  --lc-paper-slate: color-mix(in oklab, var(--lc-riso-over) 20%, oklch(0.975 0.012 85));
+  --lc-ink-ink: var(--lc-riso-blue);
+  --lc-ink-red: var(--lc-riso-pink);
+  --lc-ink-blue: oklch(0.6 0.14 250);
+  --lc-ink-mint: oklch(0.58 0.1 220);
+  --lc-ink-yellow: oklch(0.74 0.15 30);
+  --lc-ink-slate: var(--lc-riso-over);
+}
+:root[data-theme="dark"] .lc-board[data-theme="riso"],
+:root[data-theme="dark"] .lc-board[data-theme="riso"] .lc-viewport {
+  /* Dimmer stock next to dark chrome, so the board does not glare. */
+  --lc-ground: oklch(0.885 0.016 82);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .lc-board[data-theme="riso"],
+  :root:not([data-theme]) .lc-board[data-theme="riso"] .lc-viewport {
+    --lc-ground: oklch(0.885 0.016 82);
+  }
+}
+.lc-board[data-theme="riso"] .lc-viewport { --accent: var(--lc-riso-pink); }
+.lc-board[data-theme="riso"] .lc-viewport::before {
+  /* Two halftone screens a hair out of register, faint, over the whole sheet. */
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--lc-riso-pink) 9%, transparent) 0.7px, transparent 1.1px) 0 0 / 5px 5px,
+    radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--lc-riso-blue) 8%, transparent) 0.7px, transparent 1.1px) 2px 1px / 5px 5px,
+    radial-gradient(ellipse at 50% 40%, transparent 60%, color-mix(in oklab, var(--lc-riso-blue) 7%, transparent));
+  opacity: 1;
+}
+.lc-board[data-theme="riso"] .lc-note {
+  --paper-ink: var(--lc-riso-blue);
+  --paper-line: color-mix(in oklab, var(--lc-riso-pink) 40%, transparent);
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--lc-riso-blue) 10%, transparent) 0.6px, transparent 1px) 0 0 / 4px 4px,
+    var(--lc-paper);
+  box-shadow: 3px 3px 0 color-mix(in oklab, var(--lc-riso-pink) 42%, transparent);
+}
+.lc-board[data-theme="riso"] .lc-note:is(.lc-paper--red, .lc-paper--yellow) { box-shadow: 3px 3px 0 color-mix(in oklab, var(--lc-riso-blue) 34%, transparent); }
+.lc-board[data-theme="riso"] .lc-note::before { display: none; }
+
+/* Theme swatches in the board menu: the ground with two notes and a line of edge ink. */
+.lc-themeswatch {
+  position: relative;
+  display: inline-block;
+  width: 26px;
+  height: 18px;
+  flex: none;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: var(--stroke-1) solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--lc-ground, var(--bg));
+}
+.lc-themeswatch[data-theme-swatch="paper"] { --lc-ground: var(--bg); }
+.lc-themeswatch i {
+  position: absolute;
+  top: 3px;
+  width: 8px;
+  height: 7px;
+  border-radius: 1px;
+}
+.lc-themeswatch i:nth-child(1) { left: 3px; background: var(--lc-paper-yellow); }
+.lc-themeswatch i:nth-child(2) { left: 14px; top: 7px; background: var(--lc-paper-blue); }
+.lc-themeswatch i:nth-child(3) { left: 7px; top: 12px; width: 11px; height: 1.5px; background: var(--lc-ink-ink); }
+.lc-themeswatch[data-theme-swatch="blueprint"] i:nth-child(-n + 2) { background: none; border: 1px solid var(--lc-paper-paper); }
+.lc-themeitem { gap: var(--space-3); }
+
+/* An open board menu rises above the node and edge menus (the dock is its own stacking context). */
+.lc-dock:has(.lc-boardmenu__menu) { z-index: 5; }
