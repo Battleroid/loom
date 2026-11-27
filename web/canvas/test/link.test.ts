@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as Y from "yjs";
 import { BoardStore } from "../src/store/board.ts";
 import { Session } from "../src/store/session.ts";
-import { getNodeDef } from "../src/nodes/registry.ts";
+import { getNodeDef, type NodeProps } from "../src/nodes/registry.ts";
 import "../src/nodes/link.tsx";
 import { clearUnfurlCache, requestUnfurl, validUnfurl } from "../src/embeds/api.ts";
 import { guessProvider, safeEmbedSrc } from "../src/embeds/classify.ts";
@@ -122,7 +122,7 @@ test("at low zoom (lod card) the link node shows a still card and unmounts a pla
   const u = await requestUnfurl("board1", YT);
   const id = store.addNode({ type: "link", x: 0, y: 0, w: 340, h: 300, z: 1, rot: 0, locked: false, style: {}, by: "u1", at: 1, data: { url: YT, unfurlId: u!.id, show: "post" } })!;
   const { Component } = getNodeDef("link");
-  const ctx = { store } as unknown as Parameters<typeof Component>[0]["ctx"];
+  const ctx = { store } as unknown as NodeProps["ctx"];
   const draw = (lod: "full" | "card") => act(() => render(h(Component, { rec: store.records.get(id)!, ctx, lod }), root as unknown as Element));
 
   draw("full");
