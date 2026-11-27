@@ -165,7 +165,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
 | `POST /api/unfurl` `{"url","board","refresh"?}` → `UnfurlJSON` | editor on `board` | M5 |
 | `GET /api/unfurl/{id}[?board=]` → `UnfurlJSON` | viewer on a board that shows it (`board` narrows the check to that board) | M5 |
-| `GET /u/{assetId}` | viewer on a board that shows its unfurl; every refusal is `404` | M5 |
+| `GET /u/{assetId}` | viewer (session or view link) on a board that shows its unfurl; every refusal is `404` | M5 |
 | `GET /api/projects/{p}/export`, `POST /api/import` | owner / session | M6 |
 | `GET /healthz` | public | M0 |
 
@@ -233,7 +233,7 @@ What each role can do:
 **View links** work for anyone, signed in or not. `/s/{token}` adds a grant to the `loom_view` cookie and redirects to `/b/{id}`.
 
 - **One cookie, several boards.** `loom_view` holds a list of grants `{l: linkId, b: boardId, e: link expiry (unix s, 0 none), t: added}`. The newest 20 are kept, and a new grant for the same board replaces the old one. The JSON is sealed with AES-256-GCM (`auth.Sealer`, label `loom view cookie v1`, key from `LOOM_SECRET_KEY`), so it is signed and opaque.
-- **Path-scoped.** The same value is set once for each path that serves board content: `/b/`, `/api/boards/`, `/m/`, `/u/` and `/s/`. It is `HttpOnly`, `SameSite=Lax`, `Secure` on https, `Max-Age` 30 days, refreshed by every link opened. It never reaches `/`, `/api/projects`, `/admin` or `/settings`. (`__Host-` would force `Path=/`.)
+- **Path-scoped.** The same value is set once for each path that serves board content: `/b/`, `/api/boards/`, `/api/unfurl/`, `/m/`, `/u/` and `/s/`. It is `HttpOnly`, `SameSite=Lax`, `Secure` on https, `Max-Age` 30 days, refreshed by every link opened. It never reaches `/`, `/api/projects`, `/admin` or `/settings`. (`__Host-` would force `Path=/`.)
 - **A grant is only a claim.** Every request still checks the row: same board, `kind = 'view'`, not revoked, not expired. A grant outlives its link's expiry in the cookie on purpose, so the server can answer `403` rather than `401`.
 - **Guests.** A caller whose only role comes from a grant is a guest: anonymous, or signed in with no role of their own. A guest's ticket carries `l` (not `u`), `r: "viewer"`, `n: "Guest"` and `c: tickets.GuestColor`. Its `se` is bounded by the link's expiry, so the socket closes at expiry, and the next ticket gets `403`.
 - **What guests see.** The board page shows guests a "View only" badge and no project name or link back to the project.

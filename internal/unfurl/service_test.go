@@ -334,3 +334,42 @@ func TestRateLimit(t *testing.T) {
 		t.Errorf("another user was limited: %v", err)
 	}
 }
+
+// A view-link guest (anonymous or signed in with no role of their own)
+// sees the previews on the board their link is for, through
+// access.ResolveRequest, and nothing else.
+func TestUnfurlViewLinkGuest(t *testing.T) {
+	w := newWorld(t)
+	_, u, raw := w.post(t, w.ann, body("https://x.com/NASA/status/2041707173428748594", w.annBoard))
+	if u.ID == "" {
+		t.Fatalf("post: %s", raw)
+	}
+	ctx := context.Background()
+	open := func(c *http.Client, board string) {
+		t.Helper()
+		_, token, err := w.s.App.Share.Store().CreateLink(ctx, board, "view", "", nil, accounts.AuditEntry{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res, _ := w.get(t, c, "/s/"+token); res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("open link: %d", res.StatusCode)
+		}
+	}
+	guest := w.s.Client()
+	open(guest, w.annBoard)
+	signedGuest := w.s.SignIn(t, w.s.CreateUser(t, "cy", auth.RoleUser).ID)
+	open(signedGuest, w.annBoard)
+	wrong := w.s.Client()
+	open(wrong, w.bobBoard)
+	paths := []string{u.Media[0].URL, u.Icon, "/api/unfurl/" + u.ID, "/api/unfurl/" + u.ID + "?board=" + w.annBoard}
+	for _, p := range paths {
+		for name, c := range map[string]*http.Client{"guest": guest, "signed-in guest": signedGuest} {
+			if res, _ := w.get(t, c, p); res.StatusCode != 200 {
+				t.Errorf("%s %s: %d", name, p, res.StatusCode)
+			}
+		}
+		if res, _ := w.get(t, wrong, p); res.StatusCode != http.StatusNotFound {
+			t.Errorf("other board's guest %s: %d", p, res.StatusCode)
+		}
+	}
+}

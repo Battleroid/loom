@@ -404,7 +404,7 @@ func (s *Service) serveFile(w http.ResponseWriter, r *http.Request, file, typ, e
 	}
 	defer func() { _ = f.Close() }()
 	h := w.Header()
-	setRawHeaders(h)
+	web.SetRawHeaders(h)
 	disp := "attachment"
 	if _, ok := inline[typ]; ok && inlineOK && r.URL.Query().Get("download") == "" {
 		disp = "inline"
@@ -418,21 +418,6 @@ func (s *Service) serveFile(w http.ResponseWriter, r *http.Request, file, typ, e
 	// per person). Revalidation goes through the access check again.
 	h.Set("Cache-Control", "private, max-age=86400")
 	http.ServeContent(w, r, "", time.Time{}, f)
-}
-
-// RawContentCSP is the policy for user content served inline: sandbox
-// gives the response an opaque origin, so even a file that slipped past
-// classify could not run script or read cookies. (Same as snap's.)
-const RawContentCSP = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'"
-
-// setRawHeaders applies the isolation headers for user content.
-func setRawHeaders(h http.Header) {
-	h.Set("Content-Security-Policy", RawContentCSP)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	h.Set("X-Robots-Tag", "noindex")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Del("Cross-Origin-Opener-Policy")
 }
 
 // contentDisposition builds the header with a safe filename (RFC 6266;

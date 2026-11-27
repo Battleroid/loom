@@ -53,8 +53,6 @@ type Deps struct {
 	Errors *web.ErrorPages
 	Access *access.Resolver
 	Cfg    *config.Config
-	// ViewLink reads an anonymous viewer's share link (M1). nil: none.
-	ViewLink func(*http.Request) *access.ViewLink
 	// Getter replaces the network (tests). nil: fixtures when
 	// Cfg.UnfurlFixtures is set, else a netguard client.
 	Getter Getter
@@ -85,9 +83,6 @@ type call struct {
 func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
-	}
-	if d.ViewLink == nil {
-		d.ViewLink = func(*http.Request) *access.ViewLink { return nil }
 	}
 	if d.Limit == nil {
 		d.Limit = ratelimit.New(30, time.Minute, 20)
@@ -502,38 +497,28 @@ func (s *Service) writeFile(id string, b []byte) error {
 // ---- reading -------------------------------------------------------------------
 
 // canView reports whether the caller may see unfurl id: a viewer or above on
-// a board that shows it. hint narrows the check to one board (the board
-// the canvas is on).
+// a board that shows it, by access.ResolveRequest (the session, or a
+// view-link grant from the loom_view cookie for that board, as /m/* does).
+// hint narrows the check to one board (the board the canvas is on).
 func (s *Service) canView(ctx context.Context, r *http.Request, id, hint string) (bool, error) {
-	p := auth.FromContext(ctx)
-	v := s.d.ViewLink(r)
-	if p == nil && v == nil {
+	if !hasCaller(r) {
 		return false, nil
 	}
 	var boards []string
-	switch {
-	case p == nil:
-		// An anonymous viewer can only ever see the one board its link is for.
-		boards = []string{v.BoardID}
-	case hint != "":
+	if hint != "" {
+		ok, err := s.store.BoardShows(ctx, id, hint)
+		if err != nil || !ok {
+			return false, err
+		}
 		boards = []string{hint}
-	default:
+	} else {
 		var err error
 		if boards, err = s.store.Boards(ctx, id); err != nil {
 			return false, err
 		}
 	}
 	for _, b := range boards {
-		if p == nil || hint != "" {
-			ok, err := s.store.BoardShows(ctx, id, b)
-			if err != nil {
-				return false, err
-			}
-			if !ok {
-				continue
-			}
-		}
-		role, err := s.d.Access.Resolve(ctx, p, v, b)
+		role, _, err := s.d.Access.ResolveRequest(r, b)
 		if errors.Is(err, access.ErrNotFound) {
 			continue
 		}
@@ -547,8 +532,18 @@ func (s *Service) canView(ctx context.Context, r *http.Request, id, hint string)
 	return false, nil
 }
 
+// hasCaller reports whether the request carries a session or a view
+// cookie; with neither there is nothing to resolve.
+func hasCaller(r *http.Request) bool {
+	if auth.FromContext(r.Context()) != nil {
+		return true
+	}
+	c, err := r.Cookie(access.ViewCookieName)
+	return err == nil && c.Value != ""
+}
+
 func (s *Service) denied(w http.ResponseWriter, r *http.Request) {
-	if auth.FromContext(r.Context()) == nil && s.d.ViewLink(r) == nil {
+	if !hasCaller(r) {
 		s.d.Errors.Unauthenticated(w, r)
 		return
 	}
@@ -623,22 +618,9 @@ func (s *Service) asset(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = f.Close() }()
 	h := w.Header()
-	setRawHeaders(h)
+	web.SetRawHeaders(h)
 	h.Set("Content-Type", a.Mime)
 	h.Set("Cache-Control", "private, max-age=86400")
 	h.Set("ETag", fmt.Sprintf(`"%s"`, a.SHA256[:32]))
 	http.ServeContent(w, r, "", a.Created, f)
-}
-
-// setRawHeaders are the headers for bytes loom serves from someone else:
-// they can never run as a page, script or style on loom's origin. Kept
-// identical to internal/media's copy (M4); the two can merge into
-// internal/web once both land.
-func setRawHeaders(h http.Header) {
-	h.Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	h.Set("X-Robots-Tag", "noindex")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Del("Cross-Origin-Opener-Policy")
 }
