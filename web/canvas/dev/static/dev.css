@@ -1,0 +1,15 @@
+/* Dev only: a stand-in for the Go board page layout. The page gives #canvas-root a definite size. */
+html, body { height: 100%; }
+.dev-board { display: flex; flex-direction: column; height: 100dvh; }
+.dev-chrome {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--stroke-1) solid var(--line);
+  background: var(--surface);
+  font-family: var(--font-mono); font-size: var(--pb-text-13);
+}
+.dev-chrome__title { margin: 0; font-family: var(--font-serif); font-size: var(--pb-text-17); font-weight: 600; }
+.dev-chrome__sep { color: var(--ink-muted); }
+.dev-chrome__spacer { flex: 1; }
+.dev-chrome__who { color: var(--ink-muted); }
+.dev-board > #canvas-root { flex: 1 1 auto; min-height: 0; }

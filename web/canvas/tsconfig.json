@@ -1,0 +1,43 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
+    "strict": true,
+    "noUncheckedIndexedAccess": false,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "yjs": [
+        "./node_modules/yjs"
+      ],
+      "@loom/docschema": [
+        "../../packages/docschema/src/index.ts"
+      ],
+      "/static/vendor/patchbay/patchbay.mjs": [
+        "./src/types/patchbay.d.mts"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*",
+    "test/**/*.ts",
+    "../../packages/docschema/src/**/*",
+    "../../packages/docschema/test/**/*.ts"
+  ]
+}

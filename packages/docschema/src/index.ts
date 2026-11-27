@@ -93,7 +93,7 @@ const NODE_SCALARS = ["type", "x", "y", "w", "h", "z", "rot", "locked", "by", "a
 export function nodeToY(n: NodeJSON): Y.Map<unknown> {
   const m = new Y.Map<unknown>();
   for (const k of NODE_SCALARS) m.set(k, n[k]);
-  m.set("style", { ...(n.style ?? {}) });
+  m.set("style", { ...plainObject<NodeStyle>(n.style) });
   if (n.type === "note") {
     const t = new Y.Text();
     if (n.text) t.insert(0, n.text);
@@ -199,6 +199,9 @@ export function newId(): string {
   return s;
 }
 
+/** A plain (non-array) object, else {}: spreading a string or array would turn it into indexed keys. */
+const plainObject = <T extends object>(v: unknown): T => (v && typeof v === "object" && !Array.isArray(v) ? (v as T) : ({} as T));
+
 const num = (v: unknown, d: number, lo = -1e7, hi = 1e7) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
 
@@ -212,7 +215,7 @@ function normaliseNode(n: Record<string, unknown>): NodeJSON {
     z: num(n.z, 0, -1e9, 1e9),
     rot: num(n.rot, 0, -360, 360),
     locked: n.locked === true,
-    style: (n.style as NodeStyle) ?? {},
+    style: plainObject<NodeStyle>(n.style),
     by: typeof n.by === "string" ? n.by : "",
     at: num(n.at, 0, 0, 1e15),
     ...(typeof n.text === "string" ? { text: n.text } : {}),
