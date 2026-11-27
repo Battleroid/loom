@@ -23,14 +23,6 @@ loom runs as a small docker compose stack on your own server. Your boards stay o
 - **Export and import.** A project is one zip you can move to another loom.
 - **Backups.** A one-command online backup of the database and media.
 
-## Screenshots
-
-<!-- The lead fills these in from the pr-media branch. -->
-| | |
-|---|---|
-| ![A board in the Paper theme](https://github.com/Battleroid/loom/blob/pr-media/readme/board-paper.png?raw=true) | ![A board in the Darkroom theme](https://github.com/Battleroid/loom/blob/pr-media/readme/board-darkroom.png?raw=true) |
-| ![Link cards: post and media only](https://github.com/Battleroid/loom/blob/pr-media/readme/link-cards.png?raw=true) | ![Sharing a board](https://github.com/Battleroid/loom/blob/pr-media/readme/share.png?raw=true) |
-
 ## Quick start
 
 You need a server with Docker and Compose v2, and a DNS name pointing at it ([full guide](docs/deploy.md)).
