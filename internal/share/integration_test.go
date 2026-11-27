@@ -11,6 +11,7 @@ import (
 
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/auth"
+	"github.com/Battleroid/loom/internal/boards"
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/syncclient"
 	"github.com/Battleroid/loom/internal/testutil"
@@ -126,6 +127,26 @@ func TestEditLinkExpiry(t *testing.T) {
 	}
 	e.setMember(oc, board, users["dee"], "editor") // explicit now: no longer the link's
 
+	// home lists the boards a user's home page shows them, with their roles.
+	home := func(n string) map[string]access.Role {
+		t.Helper()
+		ps, err := boards.NewStore(s.App.DB).Projects(context.Background(), &auth.Principal{UserID: users[n]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]access.Role{}
+		for _, p := range ps {
+			out["project"] = access.Viewer
+			for _, b := range p.Boards {
+				out[b.ID] = b.Role
+			}
+		}
+		return out
+	}
+	if h := home("bob"); h[board] != access.Editor {
+		t.Errorf("bob's home while the link lives: %v", h)
+	}
+
 	// While the link lives, the tickets of those whose role rests on it end
 	// when it expires; an explicit editor's do not.
 	var exp int64
@@ -173,6 +194,15 @@ func TestEditLinkExpiry(t *testing.T) {
 	}
 	if _, ok := listed["bob"]; ok || listed["vic"] != "viewer" || listed["dee"] != "editor" || listed["pat"] != "viewer" {
 		t.Errorf("members before sweep %v", listed)
+	}
+
+	// So do the home pages: bob's no longer lists the project, vic's lists
+	// the board as a viewer's.
+	if h := home("bob"); len(h) != 0 {
+		t.Errorf("bob's home before sweep: %v", h)
+	}
+	if h := home("vic"); h[board] != access.Viewer {
+		t.Errorf("vic's home before sweep: %v", h)
 	}
 
 	// The sweep rewrites the rows and kicks the people who lost a role.

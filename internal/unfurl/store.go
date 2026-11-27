@@ -96,7 +96,13 @@ func (s *Store) ByID(ctx context.Context, id string) (*Row, error) {
 
 // Assets lists an unfurl's assets.
 func (s *Store) Assets(ctx context.Context, unfurlID string) ([]Asset, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT id, unfurl_id, kind, mime, size, w, h, sha256, source_url, created_at FROM unfurl_assets WHERE unfurl_id = ?`, unfurlID)
+	return assets(ctx, s.db.R, unfurlID)
+}
+
+func assets(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, unfurlID string) ([]Asset, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, unfurl_id, kind, mime, size, w, h, sha256, source_url, created_at FROM unfurl_assets WHERE unfurl_id = ?`, unfurlID)
 	if err != nil {
 		return nil, err
 	}
@@ -131,15 +137,20 @@ func (s *Store) Asset(ctx context.Context, id string) (*Asset, error) {
 	return a, err
 }
 
+// errRaced means another writer changed the URL's preview while this one
+// was being built: the purge's Collect deleted the row being refreshed or
+// linked, or a different row for the same URL was stored first. The
+// caller looks the URL up again.
+var errRaced = errors.New("unfurl: preview changed concurrently")
+
 // Save writes an unfurl and replaces its asset set with keep (rows already
-// stored are left alone, new ones inserted). It returns the assets that
+// stored are left alone, new ones inserted). exists says r.ID was read from
+// the store (a refresh); otherwise it is new. In one transaction it checks
+// that the URL's row is still r.ID (or, for a new one, that there is none),
+// else returns errRaced with nothing written. It returns the assets that
 // are no longer used, whose files the caller removes after commit.
-func (s *Store) Save(ctx context.Context, r *Row, url, provider, by string, keep []Asset, now time.Time) (dropped []Asset, err error) {
+func (s *Store) Save(ctx context.Context, r *Row, exists bool, url, provider, by string, keep []Asset, now time.Time) (dropped []Asset, err error) {
 	js, err := json.Marshal(r.Data)
-	if err != nil {
-		return nil, err
-	}
-	old, err := s.Assets(ctx, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -147,15 +158,31 @@ func (s *Store) Save(ctx context.Context, r *Row, url, provider, by string, keep
 	for _, a := range keep {
 		keepIDs[a.ID] = true
 	}
-	oldIDs := map[string]bool{}
-	for _, a := range old {
-		oldIDs[a.ID] = true
-		if !keepIDs[a.ID] {
-			dropped = append(dropped, a)
-		}
-	}
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO unfurls (id, url_key, url, provider, json, status, fetched_at, expires_at, created_at, created_by)
+		dropped = nil
+		var cur string
+		switch err := tx.QueryRowContext(ctx, `SELECT id FROM unfurls WHERE url_key = ?`, hashKey(r.Key)).Scan(&cur); {
+		case errors.Is(err, sql.ErrNoRows):
+			if exists {
+				return errRaced // collected while it was refetched
+			}
+		case err != nil:
+			return err
+		case cur != r.ID:
+			return errRaced // another preview for the URL won
+		}
+		old, err := assets(ctx, tx, r.ID)
+		if err != nil {
+			return err
+		}
+		oldIDs := map[string]bool{}
+		for _, a := range old {
+			oldIDs[a.ID] = true
+			if !keepIDs[a.ID] {
+				dropped = append(dropped, a)
+			}
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO unfurls (id, url_key, url, provider, json, status, fetched_at, expires_at, created_at, created_by)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET json = excluded.json, status = excluded.status, url = excluded.url,
 				fetched_at = excluded.fetched_at, expires_at = excluded.expires_at`,
@@ -194,9 +221,17 @@ func (s *Store) SetExpiry(ctx context.Context, id string, at time.Time) error {
 	})
 }
 
-// AddBoard records that an editor unfurled id for board.
+// AddBoard records that an editor unfurled id for board. errRaced: the
+// purge's Collect deleted the unfurl since it was looked up.
 func (s *Store) AddBoard(ctx context.Context, id, board, by string, now time.Time) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM unfurls WHERE id = ?`, id).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return errRaced
+		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO unfurl_boards (unfurl_id, board_id, added_by, added_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT DO NOTHING`, id, board, by, now.UnixMilli())
 		return err

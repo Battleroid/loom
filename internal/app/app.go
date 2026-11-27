@@ -117,7 +117,7 @@ func (a *App) build(opts Options) error {
 	a.Media = media.New(media.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, FilesDir: cfg.FilesDir, MaxUpload: cfg.MaxUpload, MaxBoardBytes: cfg.MaxBoardBytes, Flusher: a.Sync})
 	a.Media.Register(rt)
 	a.Share.Register(rt)
-	exportimport.New(exportimport.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Sync: a.Sync, Media: a.Media}).Register(rt)
+	exportimport.New(exportimport.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Sync: a.Sync, Media: a.Media, MaxImport: cfg.MaxImport}).Register(rt)
 	a.Admin.Register(rt)
 	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg})
 	a.Unfurl.Register(rt)

@@ -865,8 +865,7 @@ func TestMaliciousArchives(t *testing.T) {
 }
 
 func TestImportLimitsAndForms(t *testing.T) {
-	t.Setenv("LOOM_MAX_IMPORT", "8KiB")
-	e := newInst(t)
+	e := newInst(t, testutil.Env("MAX_IMPORT", "8KiB"))
 	src := e.seed()
 	good := mustExport(t, e, src, "")
 	if len(good) <= 8<<10 {

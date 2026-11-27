@@ -53,8 +53,8 @@ type Deps struct {
 	Sync   Sync
 	Media  *media.Service
 	Now    func() time.Time
-	// MaxImport caps an import's size (LOOM_MAX_IMPORT). 0: read the
-	// environment, default 2 GiB.
+	// MaxImport caps an import's size (LOOM_MAX_IMPORT, Cfg.MaxImport).
+	// 0: the default, 2 GiB.
 	MaxImport int64
 }
 
@@ -75,32 +75,11 @@ func New(d Deps) *Service {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
 	if d.MaxImport <= 0 {
-		n, err := MaxImportFromEnv(os.Getenv)
-		if err != nil {
-			d.Log.Error("LOOM_MAX_IMPORT: using the default", "err", err, "default", defaultMaxBytes)
-		}
-		d.MaxImport = n
+		d.MaxImport = defaultMaxBytes
 	}
 	return &Service{d: d, sem: make(chan struct{}, 2),
 		dir:  filepath.Join(d.Cfg.FilesDir, "import"),
 		udir: filepath.Join(d.Cfg.FilesDir, "unfurl", "tmp")}
-}
-
-// MaxImportFromEnv reads LOOM_MAX_IMPORT (a size such as 2GiB; default
-// 2 GiB). On a bad value it returns the default and the error.
-func MaxImportFromEnv(getenv func(string) string) (int64, error) {
-	v := strings.TrimSpace(getenv("LOOM_MAX_IMPORT"))
-	if v == "" {
-		return defaultMaxBytes, nil
-	}
-	n, err := config.ParseSize(v)
-	if err != nil || n <= 0 {
-		if err == nil {
-			err = errors.New("must be positive")
-		}
-		return defaultMaxBytes, err
-	}
-	return n, nil
 }
 
 // MaxImport is the largest import this server takes.

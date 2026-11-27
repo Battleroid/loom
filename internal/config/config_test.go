@@ -44,7 +44,7 @@ func TestLoadDefaults(t *testing.T) {
 	if c.OIDC.Enabled() || !c.PasswordLogin || c.OIDC.Name != "Gitea" || !c.OIDC.AutoProvision || c.OIDC.LinkByEmail {
 		t.Errorf("auth defaults: %+v %v", c.OIDC, c.PasswordLogin)
 	}
-	if c.MaxUpload != 200<<20 || c.MaxBoardBytes != 2<<30 || c.DevWSProxy != nil {
+	if c.MaxUpload != 200<<20 || c.MaxBoardBytes != 2<<30 || c.MaxImport != 2<<30 || c.DevWSProxy != nil {
 		t.Errorf("limits %d %d %v", c.MaxUpload, c.MaxBoardBytes, c.DevWSProxy)
 	}
 	h, _ := Load(env(merge(base(), map[string]string{"LOOM_PUBLIC_URL": "http://127.0.0.1:8080"})))
@@ -69,6 +69,7 @@ func TestLoadErrors(t *testing.T) {
 		"bad cidr":         merge(base(), map[string]string{"LOOM_TRUSTED_PROXIES": "nope"}),
 		"both secret":      merge(base(), map[string]string{"LOOM_SECRET_KEY_FILE": "/x"}),
 		"bad size":         merge(base(), map[string]string{"LOOM_MAX_UPLOAD": "lots"}),
+		"bad import size":  merge(base(), map[string]string{"LOOM_MAX_IMPORT": "0"}),
 		"bad ws proxy":     merge(base(), map[string]string{"LOOM_DEV_WS_PROXY": "ws://x"}),
 		"bad sync url":     merge(base(), map[string]string{"LOOM_SYNC_INTERNAL_URL": "sync:1235"}),
 		"missing secret f": merge(base(), map[string]string{"LOOM_SYNC_SECRET": "", "LOOM_SYNC_SECRET_FILE": "/does/not/exist"}),

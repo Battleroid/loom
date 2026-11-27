@@ -52,11 +52,7 @@ func exportImport(cmd string, args []string, stdout, stderr io.Writer, getenv fu
 		return err
 	}
 	defer func() { _ = a.Close() }()
-	maxImport, err := exportimport.MaxImportFromEnv(getenv)
-	if err != nil {
-		return fmt.Errorf("LOOM_MAX_IMPORT: %w", err)
-	}
-	svc := exportimport.New(exportimport.Deps{DB: a.DB, Log: log, Access: a.Access, Cfg: cfg, Sync: a.Sync, Media: a.Media, MaxImport: maxImport})
+	svc := exportimport.New(exportimport.Deps{DB: a.DB, Log: log, Access: a.Access, Cfg: cfg, Sync: a.Sync, Media: a.Media, MaxImport: cfg.MaxImport})
 
 	if cmd == "export" {
 		return runExport(ctx, svc, *project, *out, exportimport.ExportOptions{Permissions: *perms, StaleOK: *staleOK}, stdout)
