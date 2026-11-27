@@ -39,12 +39,17 @@
    - **The two `cssText` hits** are both Preact's string-style branch (`typeof n=="string" ? e.style.cssText = n`). The canvas never takes that branch.
    - **The two `innerHTML` hits** are Preact's `dangerouslySetInnerHTML` path, which the canvas never uses.
    - **`node_modules`.** Grepping yjs 13.6.33, y-protocols 1.0.7 and lib0 0.2.120 found nothing. In preact, only `props.js` and its dist copy matched.
-   - **The kit.** `patchbay.mjs` is loaded from `/static/vendor/patchbay/` and is outside this bundle. The kit README states it avoids style attributes, and it moves `data-style` into CSSOM through `pbStyled`. The canvas only calls `pbToast`.
+   - **The kit.** `patchbay.mjs` is loaded from `/static/vendor/patchbay/` and is not in this bundle. Grepping it found:
+     - 0 hits for `<style>` creation, `setAttribute('style')`, `insertRule`, `adoptedStyleSheets`, `eval` and `new Function`;
+     - one `cssText`, in `pbStyled`, which moves `data-style` into CSSOM (allowed, per the table above);
+     - many `innerHTML` and `insertAdjacentHTML` uses. Those build markup that carries `data-style` rather than `style`.
+
+     The canvas calls only `pbToast`. Triggering it with a 4008 close rendered a kit toast and left `window.__csp.count` at 0.
 
 3. **Is `el.style.cssText` an inline-style violation?** Not in Chrome. The `cssText` probe, and Preact's string style (which is `cssText` underneath), applied with 0 violations. CSP gates the parser and `setAttribute('style')` (`style-src-attr`), not CSSOM. We avoid `cssText` anyway:
    - it replaces every declaration on the element, including ones Preact or other code set;
    - it invites building style strings from data;
-   - CSP enforcement could tighten (Trusted Types style sinks have been proposed).
+   - CSSOM writes are outside CSP today, but we would rather not depend on that staying true.
 
 4. **Do we need a check that bans string `style`?** Yes. The browser will not catch it, because a string `style` prop becomes `cssText` and passes silently. The rule "no `style=` in markup" therefore has to be enforced in source.
    - **The check.** `web/canvas/scripts/check-styles.mjs` runs first in `npm test` (and alone as `npm run lint:styles`). It rejects all of these in `web/canvas/src`:
@@ -57,7 +62,10 @@
 
 ## The canvas under the policy
 
-The full dev harness serves the same header, with `dev.html` shaped like the board page. Two pane tabs were run through it: adding, typing, dragging, recolouring, deleting and undoing notes, zooming, panning and viewer mode. Both reported `window.__csp.count === 0`, and the browser console showed no CSP errors from the canvas.
+The full dev harness serves the same header, with `dev.html` shaped like the board page. Two pane tabs were run through it with real input: adding, typing, dragging, recolouring, deleting and undoing notes, zooming, panning, viewer mode, and close codes 4003, 4004, 4008 and 4010. Results:
+- **The tabs.** Both reported `window.__csp.count === 0`.
+- **The consoles.** Read with a filter, they held only the four violations sourced from `/static/dev/spike.js`, the positive controls.
+- **The server.** The dev server's `/dev/csp` beacon log likewise received only those four.
 
 **How the canvas styles things:**
 - the world layer's transform and the grid custom properties: `style.setProperty`;
