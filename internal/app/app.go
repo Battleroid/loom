@@ -14,10 +14,12 @@ import (
 
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/accounts"
+	"github.com/Battleroid/loom/internal/admin"
 	"github.com/Battleroid/loom/internal/boards"
 	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/config"
 	"github.com/Battleroid/loom/internal/db"
+	"github.com/Battleroid/loom/internal/share"
 	"github.com/Battleroid/loom/internal/syncapi"
 	"github.com/Battleroid/loom/internal/syncclient"
 	"github.com/Battleroid/loom/internal/synckey"
@@ -36,6 +38,8 @@ type App struct {
 	DB       *db.DB
 	Accounts *accounts.Service
 	Boards   *boards.Service
+	Share    *share.Service
+	Admin    *admin.Service
 	Access   *access.Resolver
 	SyncAPI  *syncapi.API
 	Sync     *syncclient.Client
@@ -88,16 +92,23 @@ func (a *App) build(opts Options) error {
 	if a.Accounts, err = accounts.New(accounts.Deps{Cfg: cfg, Log: a.Log, DB: a.DB, Render: render, Errors: errs, OIDCClient: opts.OIDCClient}); err != nil {
 		return err
 	}
-	a.Boards = boards.New(boards.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, TicketKey: synckey.Ticket(cfg.SyncSecret)})
 	bearer := synckey.Bearer(cfg.SyncSecret)
 	a.SyncAPI = syncapi.New(syncapi.Deps{DB: a.DB, Log: a.Log, Bearer: bearer})
 	a.Sync = syncclient.New(cfg.SyncInternalURL, bearer, nil)
+	if err := a.Access.UseViewCookie(cfg.SecretKey, cfg.Secure()); err != nil {
+		return err
+	}
+	a.Share = share.New(share.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Sync: a.Sync, Origin: cfg.Origin()})
+	a.Boards = boards.New(boards.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, TicketKey: synckey.Ticket(cfg.SyncSecret), Kick: a.Share.Kicker()})
+	a.Admin = admin.New(admin.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Accounts: a.Accounts, Kick: a.Share.Kicker(), PasswordLogin: cfg.PasswordLogin, OIDCName: cfg.OIDC.Name})
 
 	rt := web.NewRouter(web.NewCSP(cfg.Origin(), cfg.WSOrigin()), errs)
 	rt.Handle("GET /static/", assets.Handler(), web.Public())
 	rt.HandleFunc("GET /healthz", a.healthz, web.Public())
 	a.Accounts.Register(rt)
 	a.Boards.Register(rt)
+	a.Share.Register(rt)
+	a.Admin.Register(rt)
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())
 		a.Log.Warn("LOOM_DEV_WS_PROXY is set: proxying /ws/* to the sync sidecar (dev only)", "target", cfg.DevWSProxy.Host)

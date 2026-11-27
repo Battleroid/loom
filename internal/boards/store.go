@@ -5,78 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/ids"
 )
-
-// Project is a project with its live boards.
-type Project struct {
-	ID        string
-	Slug      string
-	Name      string
-	OwnerID   string
-	CreatedAt time.Time
-	Boards    []Board
-}
-
-// Board is one board row.
-type Board struct {
-	ID        string    `json:"id"`
-	ProjectID string    `json:"projectId"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	CreatedAt time.Time `json:"-"`
-	UpdatedAt time.Time `json:"-"`
-}
-
-// Store reads and writes projects and boards.
-type Store struct {
-	db  *db.DB
-	now func() time.Time
-}
-
-// NewStore returns a store on d.
-func NewStore(d *db.DB) *Store { return &Store{db: d, now: time.Now} }
-
-// Projects lists the live projects ownerID owns, oldest first, with their
-// live boards (newest first). M1 adds projects shared with the user.
-func (s *Store) Projects(ctx context.Context, ownerID string) ([]Project, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT p.id, p.slug, p.name, p.owner_id, p.created_at,
-		b.id, b.name, b.slug, b.created_at, b.updated_at
-		FROM projects p LEFT JOIN boards b ON b.project_id = p.id AND b.deleted_at IS NULL
-		WHERE p.owner_id = ? AND p.archived_at IS NULL
-		ORDER BY p.created_at, p.id, b.updated_at DESC, b.id`, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []Project
-	for rows.Next() {
-		var (
-			p                  Project
-			pCreated           int64
-			bID, bName, bSlug  sql.NullString
-			bCreated, bUpdated sql.NullInt64
-		)
-		if err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.OwnerID, &pCreated, &bID, &bName, &bSlug, &bCreated, &bUpdated); err != nil {
-			return nil, err
-		}
-		if len(out) == 0 || out[len(out)-1].ID != p.ID {
-			p.CreatedAt = db.Time(pCreated)
-			out = append(out, p)
-		}
-		if bID.Valid {
-			last := &out[len(out)-1]
-			last.Boards = append(last.Boards, Board{ID: bID.String, ProjectID: p.ID, Name: bName.String, Slug: bSlug.String,
-				CreatedAt: db.Time(bCreated.Int64), UpdatedAt: db.Time(bUpdated.Int64)})
-		}
-	}
-	return out, rows.Err()
-}
 
 // CleanName trims a project or board name and checks its length.
 func CleanName(name string) (string, error) {

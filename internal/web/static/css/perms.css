@@ -1,0 +1,68 @@
+/* Sharing, members, admin and settings (M1). Kit components carry most of
+   the look; these rules only lay them out. */
+
+/* ---- share dialog ------------------------------------------------- */
+
+.loom-share__body { display: grid; gap: var(--space-6); }
+.loom-share__invite { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.loom-share__picker { flex: 1 1 14rem; min-width: 0; }
+.loom-share__picker .pb-combo,
+.loom-share__picker .pb-input { width: 100%; }
+.loom-share__err { color: var(--down); margin: var(--space-1) 0 0; }
+.loom-share__label { min-width: 12rem; }
+.loom-share__make { display: flex; justify-content: flex-end; }
+.loom-share__new { display: grid; gap: var(--space-1); }
+
+.loom-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.loom-link {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--stroke-1) dashed var(--line);
+}
+.loom-link__text { display: grid; min-width: 0; }
+.loom-link__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- board chrome ------------------------------------------------- */
+
+.loom-chrome__viewonly,
+.loom-chrome__mark { flex: none; }
+
+/* ---- projects page ------------------------------------------------ */
+
+.loom-project__head { flex-wrap: wrap; }
+.loom-project__tools { margin-left: auto; display: flex; gap: var(--space-1); }
+.loom-boards__item { position: relative; display: grid; }
+.loom-board__tools {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  gap: var(--space-1);
+  opacity: 0.55;
+  transition: opacity var(--pb-dur-fast, 120ms);
+}
+.loom-boards__item:hover .loom-board__tools,
+.loom-board__tools:focus-within { opacity: 1; }
+.loom-board.pb-card .loom-board__name { padding-right: var(--space-12); }
+
+/* ---- admin and settings ------------------------------------------- */
+
+.loom-row-tools { display: inline-flex; gap: var(--space-1); flex-wrap: wrap; justify-content: flex-end; }
+.loom-sso { margin-left: var(--space-2); }
+.loom-signin { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.loom-signin li { display: flex; gap: var(--space-3); align-items: baseline; }
+.loom-bar__link { flex: none; }
+
+@media (max-width: 640px) {
+  .loom-project__tools { margin-left: 0; width: 100%; }
+  .loom-board__tools { opacity: 1; }
+}

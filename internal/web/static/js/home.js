@@ -1,0 +1,112 @@
+// The projects page: rename and delete boards, rename and archive projects,
+// and project members (the same people section as the board share dialog).
+// app.js has already run pbInit on the page.
+import { pbConfirm } from '/static/vendor/patchbay/patchbay.mjs';
+import { api, done, fail, membersSection, roleWord } from './lib.js';
+
+const renameDlg = document.getElementById('rename-dialog');
+const membersDlg = document.getElementById('members-dialog');
+let renaming = null; // {kind, id, name, el}
+let project = null; // the project whose members are open
+
+function sectionOf(el) {
+  const s = el.closest('[data-project-id]');
+  return { id: s.dataset.projectId, name: s.dataset.projectName, el: s };
+}
+
+function openRename(kind, id, name, el) {
+  renaming = { kind, id, name, el };
+  renameDlg.querySelector('[data-rename-title]').textContent = kind === 'board' ? `Rename board “${name}”` : `Rename project “${name}”`;
+  const input = renameDlg.querySelector('[data-rename-input]');
+  input.value = name;
+  renameDlg.returnValue = '';
+  renameDlg.showModal();
+  input.select();
+}
+
+renameDlg?.addEventListener('close', async () => {
+  const r = renaming;
+  renaming = null;
+  if (!r || renameDlg.returnValue !== 'save') return;
+  const name = renameDlg.querySelector('[data-rename-input]').value;
+  const url = r.kind === 'board' ? `/api/boards/${encodeURIComponent(r.id)}` : `/api/projects/${encodeURIComponent(r.id)}`;
+  try {
+    const res = await api('PATCH', url, { name });
+    if (r.kind === 'board') {
+      r.el.dataset.boardName = res.name;
+      r.el.querySelector('.loom-board__name').textContent = res.name;
+    } else {
+      r.el.dataset.projectName = res.name;
+      r.el.querySelector('.loom-project__title').textContent = res.name;
+    }
+    done('Renamed', res.name);
+  } catch (e) {
+    fail('Not renamed', e);
+  }
+});
+
+async function deleteBoard(item) {
+  const name = item.dataset.boardName;
+  const ok = await pbConfirm({
+    title: `Delete “${name}”?`,
+    body: 'The board, its notes and its share links stop working for everyone, and anyone who has it open is shut out. This can’t be undone from here.',
+    confirm: 'Delete board', danger: true, typeToConfirm: name,
+  });
+  if (!ok) return;
+  try {
+    await api('DELETE', `/api/boards/${encodeURIComponent(item.dataset.boardId)}`);
+    item.remove();
+    done('Board deleted', name);
+  } catch (e) {
+    fail('Not deleted', e);
+  }
+}
+
+async function archiveProject(p) {
+  const ok = await pbConfirm({
+    title: `Archive “${p.name}”?`,
+    body: 'The project and all its boards leave everyone’s list and stop opening, including through share links. Anyone with a board open is shut out. Restoring an archived project needs the server’s admin.',
+    confirm: 'Archive project', danger: true,
+  });
+  if (!ok) return;
+  try {
+    await api('POST', `/api/projects/${encodeURIComponent(p.id)}/archive`);
+    p.el.remove();
+    done('Project archived', p.name);
+  } catch (e) {
+    fail('Not archived', e);
+  }
+}
+
+const people = membersDlg && membersSection(membersDlg, () => `/api/projects/${encodeURIComponent(project.id)}/members`, {
+  what: 'this project and its boards',
+  canRemove: (m) => !m.owner,
+  describe(m) {
+    return m.owner ? `@${m.username} · project owner` : `@${m.username} · ${roleWord(m.role)} on every board`;
+  },
+});
+
+membersDlg?.querySelector('form').addEventListener('submit', (e) => {
+  if (!e.submitter || !e.submitter.value) e.preventDefault();
+});
+
+document.addEventListener('click', (e) => {
+  const t = e.target instanceof Element ? e.target.closest('button') : null;
+  if (!t) return;
+  if (t.matches('[data-board-rename]')) {
+    const item = t.closest('[data-board-item]');
+    openRename('board', item.dataset.boardId, item.dataset.boardName, item);
+  } else if (t.matches('[data-board-delete]')) {
+    deleteBoard(t.closest('[data-board-item]'));
+  } else if (t.matches('[data-project-rename]')) {
+    const p = sectionOf(t);
+    openRename('project', p.id, p.name, p.el);
+  } else if (t.matches('[data-project-archive]')) {
+    archiveProject(sectionOf(t));
+  } else if (t.matches('[data-project-members]')) {
+    project = sectionOf(t);
+    membersDlg.querySelector('[data-members-title]').textContent = `Members of “${project.name}”`;
+    membersDlg.showModal();
+    people.load();
+  }
+});
