@@ -170,7 +170,7 @@ function Link({ rec, ctx, lod }: NodeProps & { lod?: "full" | "card" }) {
           <TitleCard u={u} url={d.url} />
         )}
         {!media.length && embedSrc && (
-          <button type="button" class="lc-link__play" data-link-play="" aria-label="Play" title="Play" onClick={() => setPlaying(true)}>
+          <button type="button" class="lc-link__play lc-link__play--corner" data-link-play="" aria-label="Play" title="Play" onClick={() => setPlaying(true)}>
             <span class="pb-icon pb-icon--play" aria-hidden="true"></span>
           </button>
         )}

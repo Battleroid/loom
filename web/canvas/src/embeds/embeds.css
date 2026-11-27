@@ -81,6 +81,15 @@
   -webkit-backdrop-filter: blur(3px);
   box-shadow: var(--shadow-soft-md);
 }
+.lc-link__play--corner {
+  left: auto;
+  top: auto;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  width: 40px;
+  height: 40px;
+  margin: 0;
+}
 .lc-link__play .pb-icon {
   width: 22px;
   height: 22px;

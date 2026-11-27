@@ -29,6 +29,8 @@ export function fitSize(u: UnfurlJSON | null, w: number, show: Show, provider: P
   const textH = u.text ? lines(u.text, 15, 7) * 22 + 8 : lines(u.title, 17, 3) * 23 + lines(u.description, 15, 3) * 22 + 6;
   const media = u.media.length ? Math.min(a ? w / a : w * 0.56, w * 1.25) : 0;
   // 12 + 12 padding, 22 byline, 8 gap.
-  return { w, h: Math.round(Math.max(110, Math.min(media + 54 + textH, w * 2.4))) };
+  // A post with a live player but no media gets a "Live post" button under its text.
+  const live = !u.media.length && u.embed ? 36 : 0;
+  return { w, h: Math.round(Math.max(110, Math.min(media + 54 + textH + live, w * 2.4))) };
 }
 
