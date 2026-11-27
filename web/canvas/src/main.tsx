@@ -1,6 +1,8 @@
 // Board canvas entry. Mounts into <div id="canvas-root" data-board data-role data-name data-user> (docs/contracts.md).
 import "./styles/canvas.css";
 import "./nodes/builtin.ts";
+import "./media/tool.tsx"; // toolbar "Media" button and its picker input
+import "./media/paste.ts"; // cross-board paste copies media to the target board
 import { render } from "preact";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
@@ -12,7 +14,6 @@ import { Session } from "./store/session.ts";
 import { UIState } from "./store/ui.ts";
 import { toast } from "./kit.ts";
 import { mountIngest } from "./interact/ingest.ts";
-import { bindMediaView } from "./media/view.ts";
 
 function boot() {
   const root = document.getElementById("canvas-root");
@@ -22,7 +23,6 @@ function boot() {
   const awareness = new Awareness(doc);
   const store = new BoardStore(doc, session);
   const ui = new UIState();
-  bindMediaView(ui.view);
   const presence = createPresence(awareness, session, { store, ui });
   ui.selection.subscribe((s) => presence.setSelection([...s]));
   ui.editing.subscribe((id) => presence.setTyping(id));

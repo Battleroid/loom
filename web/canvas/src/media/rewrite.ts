@@ -1,6 +1,6 @@
 // Pasting media nodes onto another board: each node's media is copied to the target board (a new row that
 // shares the stored file), so the pasted node still works when the source board goes or its people change.
-// M2 calls this from its paste-rewrite hook: registerPasteRewrite((n, c) => rewriteMediaForBoard(n, c.toBoard)).
+// Registered with the clipboard's cross-board paste rewrite in media/paste.ts.
 import type { MediaData, NodeJSON } from "@loom/docschema";
 import { copyMedia } from "./api.ts";
 

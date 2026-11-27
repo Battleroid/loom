@@ -4,6 +4,8 @@
 import type { ComponentType } from "preact";
 import type { NodeJSON, NodeType } from "@loom/docschema";
 import type { BoardStore, NodeRec } from "../store/board.ts";
+import type { ReadSignal } from "../store/signal.ts";
+import type { View } from "../geom/viewport.ts";
 
 export interface NodeContext {
   store: BoardStore;
@@ -15,11 +17,21 @@ export interface NodeContext {
   autoFocus: boolean;
   /** Tells the canvas this node's editor took or lost focus. */
   setEditing(on: boolean): void;
+  /** The live view (zoom, pan). Subscribe in an effect; reading it during render does not re-render on change. */
+  view: ReadSignal<View>;
 }
+
+/**
+ * Level of detail. "card" is used below zoom LOD_ZOOM (0.35): render something light (a flat tile, a thumbnail, a
+ * title) with no iframes, video or editors. "full" is the normal rendering. Treat undefined as "full".
+ */
+export type NodeLod = "full" | "card";
+export const LOD_ZOOM = 0.35;
 
 export interface NodeProps {
   rec: NodeRec;
   ctx: NodeContext;
+  lod: NodeLod;
 }
 
 export interface NodeDef {
@@ -32,7 +44,9 @@ export interface NodeDef {
   /** Per-type entries for the node menu (M2 renders them for a single selected node; editors only). */
   actions?: (rec: NodeRec, store: BoardStore) => NodeAction[];
   /** Keep the aspect ratio while resizing (media). Shift toggles it. */
-  keepAspect?: boolean;
+  keepAspect?: boolean | ((rec: NodeRec) => boolean);
+  /** Plain text for the clipboard's text/plain fallback and for search (default: a note's text, else nothing). */
+  plainText?: (rec: NodeRec) => string;
 }
 
 export interface NodeAction {
@@ -43,6 +57,12 @@ export interface NodeAction {
   /** Radio group name: options sharing a group render as one segmented choice. */
   group?: string;
   run(): void;
+}
+
+/** Whether resizing `rec` keeps its aspect ratio by default (before Shift toggles it). */
+export function keepsAspect(rec: NodeRec): boolean {
+  const k = getNodeDef(rec.type).keepAspect;
+  return typeof k === "function" ? !!k(rec) : !!k;
 }
 
 const defs = new Map<string, NodeDef>();

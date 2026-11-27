@@ -1,20 +1,12 @@
 // Zoom for media nodes: whether a node is big enough on screen to deserve its full-size original, and the
-// level of detail. NodeContext gets `view` from M2; until it does, main.tsx hands the view to bindMediaView.
+// level of detail, read from NodeContext.view.
 import { useEffect, useState } from "preact/hooks";
 import type { View } from "../geom/viewport.ts";
 import type { NodeContext, NodeProps } from "../nodes/registry.ts";
 import type { ReadSignal } from "../store/signal.ts";
 
-let bound: ReadSignal<View> | null = null;
-
-/** main.tsx: the board's view signal (ui.view). */
-export function bindMediaView(view: ReadSignal<View>) {
-  bound = view;
-}
-
 function viewOf(ctx: NodeContext): ReadSignal<View> | null {
-  const v = (ctx as NodeContext & { view?: ReadSignal<View> }).view;
-  return v ?? bound;
+  return ctx.view ?? null;
 }
 
 /** Screen px (device pixels) past which an image shows its original rather than the 512 px thumbnail. */

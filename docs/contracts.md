@@ -131,6 +131,9 @@ The snapshot write is one transaction. It:
 - The root types are `meta` (Y.Map), `nodes` (a Y.Map of id to Y.Map) and `edges` (a Y.Map of id to Y.Map).
 - A note's `text` is a `Y.Text`, and an edge's `label` is a `Y.Text`.
 - `style` and `data` are plain JSON values, replaced whole on each change.
+- `style.sized` (notes, M2) is `true` once someone resized the note by hand. Until then, only the client whose user is typing grows or shrinks `h` to fit the text, never below 180.
+- `meta.bg` (M2) is one of `dots` (the default), `grid`, `lines`, `paper` or `slate`. Unknown values render as `dots`.
+- **Clipboard (M2).** Copied nodes travel as `application/x-loom-nodes+json`, set in the copy and cut events, as `{kind:"loom-nodes",v:1,board,bounds,nodes:NodeJSON[],edges}` (edges index into `nodes`), with the notes' text as `text/plain`. Pasting validates every node with `validNode`. A paste onto another board first runs the canvas `registerPasteRewrite` hooks; M4 copies the media there.
 
 The canvas and sync bundle this package with esbuild, and each must set `alias: { yjs: <its own node_modules/yjs> }` so that only one Yjs instance exists.
 
@@ -340,7 +343,7 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `#canvas-root[data-board][data-role]` | Go | Canvas mount point |
 | `#board-chrome` | Go | Template-owned top bar (back link, board name, later the share button) |
 | `.lc-viewport` | canvas | Pan/zoom surface; double-clicking empty space adds a note (editors) |
-| `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y` (rounded ints). |
+| `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y`, and its size as `data-w` and `data-h` (rounded ints, the live preview while a gesture runs). |
 | `[data-note-editor]` | canvas | Editable text of a note (contenteditable or textarea) |
 | `[data-conn-status]` | canvas | Text `connecting`, `connected`, `offline` or `forbidden` |
 | `[data-tool=note]` | canvas | Toolbar "add note" |
@@ -358,6 +361,15 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `#share-dialog [data-link-url]` | Go | The new link's URL, shown once |
 | `#share-dialog [data-link-row][data-link-id][data-link-kind]` with `[data-link-revoke]` | Go | One link |
 | `[data-project-id] [data-project-members]`, `[data-project-rename]`, `[data-project-archive]`; `[data-board-item] [data-board-rename]`, `[data-board-delete]` | Go | Home page owner tools |
+| `[data-tool=<id>]` | canvas | A toolbar button added with `registerTool` |
+| `.lc-node.is-selected`, `[data-locked]`, `[data-rot]` | canvas | Selection state, a lock, and rotation in degrees (absent when 0) on a node |
+| `[data-selection-frame] [data-handle=nw\|n\|ne\|e\|se\|s\|sw\|w\|rot]` | canvas | Resize and rotate handles (editors; none while any selected node is locked) |
+| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text\|front\|back\|duplicate\|lock\|delete\|more]`, `[data-color=<paper>]` swatches and `[data-font-option=<font>]`. Per-type actions are `[data-node-action=<id>]`, and a grouped one sits inside `[data-action-group=<group>]` |
+| `[data-context-menu]` | canvas | The right-click menu (editors). Items carry the same `data-action` or `data-node-action` ids |
+| `[data-board-menu-button]`, `[data-bg-option=<bg>]` | canvas | Board background menu (editors) |
+| `.lc-viewport[data-bg]` | canvas | The board background preset in use |
+| `dialog[data-shortcuts]`, `[data-help]` | canvas | The keyboard shortcut sheet (opened with `?`) and its button |
+| `[data-zoom=fit\|minimap]`, `[data-minimap]` | canvas | Zoom to fit, the minimap toggle, and the minimap itself |
 
 Canvas notes for e2e:
 - **`[data-conn-status]`.** It reads `forbidden` for both 4003 and 4004, and for a ticket `403`/`404`; only those four words are allowed. A kit `.pb-notice` says which case it was.
@@ -365,7 +377,7 @@ Canvas notes for e2e:
 - **Typing.** Focusing `[data-note-editor]` by any means enters edit mode, so Playwright `fill()` and `focus()` + `type()` work directly.
 - **Leaving the editor.** Escape leaves the editor and keeps the selection, so Delete then removes the note.
 - **`[data-tool=note]`.** It adds a note in the middle of the view and focuses its editor.
-- **Viewers.** There is no toolbar and the editor is `readonly`.
+- **Viewers.** The toolbar shows only tools registered with `editorsOnly: false` (none in M1), and the editor is `readonly`.
 
 ## Media (M4)
 

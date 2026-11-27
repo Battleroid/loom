@@ -1,9 +1,9 @@
-// Toolbar "Add media": a file picker whose files land in the middle of the view. Toolbar.tsx mounts it with one
-// line; at merge it can move onto M2's registerTool({id: "media", run: () => pickFiles(...)}).
-import { useRef } from "preact/hooks";
+// Toolbar "Media": a registered tool that opens a file picker. Picked files land in the middle of the view.
+// The picker input stays mounted, hidden, through an overlay, so tests can target input[data-media-input]
+// with setInputFiles.
 import { screenToWorld } from "../geom/viewport.ts";
-import type { BoardStore } from "../store/board.ts";
 import type { UIState } from "../store/ui.ts";
+import { registerOverlay, registerTool, type ChromeContext } from "../ui/registry.ts";
 import { addFiles } from "./ingest.ts";
 
 function centre(ui: UIState) {
@@ -11,47 +11,33 @@ function centre(ui: UIState) {
   return screenToWorld(ui.view.get(), { x: w / 2, y: h / 2 });
 }
 
-/** Opens a picker without a mounted input (for registerTool's run()). */
-export function pickFiles(store: BoardStore, ui: UIState) {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.multiple = true;
-  input.addEventListener("change", () => addFiles([...(input.files ?? [])], centre(ui), { store, ui, boardId: store.session.boardId }), { once: true });
-  input.click();
-}
-
-export function MediaTool({ store, ui }: { store: BoardStore; ui: UIState }) {
-  const input = useRef<HTMLInputElement>(null);
+function MediaInput({ store, ui, readOnly }: ChromeContext) {
+  if (readOnly) return null;
   return (
-    <>
-      <button
-        type="button"
-        class="pb-btn pb-btn--sm"
-        data-tool="media"
-        onClick={() => {
-          ui.tool.set("select");
-          input.current?.click();
-        }}
-        title="Add images, video, audio or files (or drop them on the board)"
-      >
-        <span class="pb-icon pb-icon--image" aria-hidden="true"></span>
-        Media
-      </button>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        data-media-input=""
-        aria-label="Add media"
-        onChange={() => {
-          const el = input.current;
-          if (!el) return;
-          const files = [...(el.files ?? [])];
-          el.value = "";
-          addFiles(files, centre(ui), { store, ui, boardId: store.session.boardId });
-        }}
-      />
-    </>
+    <input
+      type="file"
+      multiple
+      hidden
+      data-media-input=""
+      aria-label="Add media"
+      onChange={(e) => {
+        const el = e.currentTarget;
+        const files = [...(el.files ?? [])];
+        el.value = "";
+        addFiles(files, centre(ui), { store, ui, boardId: store.session.boardId });
+      }}
+    />
   );
 }
+
+registerOverlay(MediaInput);
+registerTool({
+  id: "media",
+  label: "Media",
+  icon: "image",
+  order: 10,
+  run: ({ ui }) => {
+    ui.tool.set("select");
+    document.querySelector<HTMLInputElement>("input[data-media-input]")?.click();
+  },
+});

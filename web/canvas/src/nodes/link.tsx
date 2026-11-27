@@ -242,5 +242,5 @@ registerNode("link", {
   actions,
   // Fixed per type in the registry; the media layout covers (object-fit) rather than letterboxing, so any
   // aspect still fills. Switching layouts resizes the node to the media's aspect.
-  keepAspect: false,
+  keepAspect: (rec) => (rec.data as { show?: string } | undefined)?.show === "media",
 });
