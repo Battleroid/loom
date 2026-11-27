@@ -1,0 +1,11 @@
+/* Export and import on the projects page (M6, templates/_partials/export.html). */
+.loom-pagehead:has([data-import-open]) .loom-pagehead__title { margin-inline-end: auto; }
+.loom-pagehead > [data-import-open] { margin-inline-start: calc(var(--space-3) - var(--space-6)); }
+.loom-import__body { display: grid; gap: var(--space-4); }
+.loom-import__boards { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.loom-import__people { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.loom-import__people > span { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+#export-dialog .pb-dialog__body { display: grid; gap: var(--space-4); }
+@media (max-width: 640px) {
+  .loom-pagehead > [data-import-open] { margin-inline-start: 0; }
+}

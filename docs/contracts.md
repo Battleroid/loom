@@ -111,7 +111,7 @@ The snapshot write is one transaction. It:
 | `POST /internal/docs/{id}/flush` | | Persists all pending updates and a fresh snapshot, then answers `204`. If the doc isn't loaded, it answers `204` without doing anything. If Go rejects the snapshot with `409` it answers `409`; if posting or the snapshot write fails it answers `502`. |
 | `POST /internal/docs/{id}/kick` | `{"userId"?:s,"linkId"?:s,"all"?:bool,"newRole"?:"viewer\|editor\|owner"}` | Applies to matching sockets. With `newRole` they close with `4012`; without it they close with `4003`. Then `204`. |
 | `POST /internal/encode` | `{"projection":{…}}` | `200 {"state":b64}`, built with `docschema.fromJSON`. Used by import. |
-| `POST /internal/project` | `{"state":b64}` | `200 {"projection":{…},"refs":{…}}`. Used by export when `projection_json` is missing. |
+| `POST /internal/project` | `{"state":b64}` | `200 {"projection":{…},"refs":{…}}`. Used by export when `projection_json` is missing, and by import to turn the encoded state back into the stored projection and refs. |
 | `GET /healthz` | | `200` |
 
 ## Sidecar persistence rules
@@ -168,7 +168,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `POST /api/unfurl` `{"url","board","refresh"?}` → `UnfurlJSON` | editor on `board` | M5 |
 | `GET /api/unfurl/{id}[?board=]` → `UnfurlJSON` | viewer on a board that shows it (`board` narrows the check to that board) | M5 |
 | `GET /u/{assetId}` | viewer on a board that shows its unfurl; every refusal is `404` | M5 |
-| `GET /api/projects/{p}/export`, `POST /api/import` | owner / session | M6 |
+| `GET /api/projects/{p}/export[?include=permissions][&check=1]`, `POST /api/import[?addMembers=1]` (see Export and import) | project owner or site admin / session | M6 |
 | `GET /healthz` | public | M0 |
 
 Details the Go side settled in M0:
@@ -414,6 +414,24 @@ Canvas notes for e2e:
 - On success the node gets the real `mediaId` and `type` (the server's `kind`), and is resized to the media's aspect ratio. On failure it is removed.
 - `MediaData.size` (bytes, added in M4) is copied from the upload answer so file and audio cards can show it without a request.
 
+## Export and import (M6)
+
+The archive format is specified in `docs/export-format.md`; this is the HTTP side.
+
+- **Export.** `GET /api/projects/{p}/export` needs owner on the project (the project's owner, an `owner` member or a site admin). Others get `404` (no role) or `403` (editor or viewer), anonymous callers `401`. It flushes every board through the sidecar first, and answers `503 {"error":"Sync service unavailable; export would miss recent edits."}` when a board has updates newer than its snapshot and the flush fails. All checks run before the first byte; then `200 application/zip`, `Content-Disposition: attachment; filename="loom-export-v1-<slug>.zip"`, streamed. A failure after that aborts the connection rather than end a truncated zip. `?include=permissions` adds members and share-link metadata. `?check=1` runs the same checks and answers `204` with no body (the page calls it first so errors become a toast, then downloads through a plain link).
+- **Import.** `POST /api/import` (any session) takes the zip as the body (`application/zip` or anything but multipart), or `multipart/form-data` with the zip in the `file` part. It answers `201`:
+
+  ```json
+  {"project":{"id","name","slug","url":"/#p-{id}"},"boards":[{"id","name","url":"/b/{id}","source":"<id in the export>"}],
+   "media":n,"unfurls":n,"authors":{"matched":n,"unmatched":n},
+   "members":[{"board":"<new board id or ''>","username","displayName","role","local":{"id","username"}|null,"added":false}],
+   "links":[LinkMeta]}
+  ```
+
+  `413` past `LOOM_MAX_IMPORT`; `422` for anything that is not a valid export (`"This file is not a loom export."`, `"Export format N is newer than this server supports."`, or `"This export can't be imported: <why>."`); `503` when the sidecar can't encode the boards; `409` in the rare race where someone else stored a preview of one of the export's URLs mid-import. Members are only offered unless `?addMembers=1`, which adds the ones matching an active local account with their exported role. Share links are never re-created.
+
+Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialog` (`[data-export-perms]` checkbox, `[data-export-download]`); `[data-import-open]` opens `dialog#import-dialog` (`input[data-import-input]`, `[data-import-members]`, `[data-import-progress-value]`, `[data-import-result]`, whose success notice is `[data-import-done][data-project-id]` with one `a[data-import-board][data-board-id]` per board).
+
 ## Ids and migrations
 
 - **Ids:** user, project, board, link and media ids are 16 lowercase base32 characters from crypto/rand. Doc node and edge ids come from `docschema.newId()`.
@@ -444,6 +462,7 @@ Canvas notes for e2e:
 | `LOOM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET(_FILE)`, `_NAME`, `_ALLOWED_GROUPS`, `_ADMIN_GROUPS`, `_AUTO_PROVISION`, `_LINK_BY_EMAIL` | loom | | Gitea first-party (`docs/gitea-sso.md`) |
 | `LOOM_PASSWORD_LOGIN` | loom | `true` | Set to `false` to allow SSO only |
 | `LOOM_MAX_UPLOAD`, `LOOM_MAX_BOARD_BYTES` | loom | `200MiB`, `2GiB` | M4 |
+| `LOOM_MAX_IMPORT` | loom | `2GiB` | M6, largest `POST /api/import` (and `loom-server import`) archive |
 | `LOOM_META_TOKEN` | loom | `` | M5, Instagram Graph oEmbed |
 | `LOOM_MAX_UNFURL_VIDEO` | loom | `25MiB` | M5, largest re-hosted `og:video` |
 | `LOOM_UNFURL_FIXTURES` | loom | `` | M5, **tests only**: canned provider responses instead of the network |

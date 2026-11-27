@@ -58,6 +58,7 @@ Uploads are stored once per content hash under `LOOM_DATA_DIR/files/media/`. Med
 |---|---|---|
 | `LOOM_MAX_UPLOAD` | `200MiB` | Largest single upload. Sizes take `B`, `KB`, `MB`, `GB`, `KiB`, `MiB`, `GiB`, `TiB`. Caddy passes bodies through unlimited, so this is the limit. |
 | `LOOM_MAX_BOARD_BYTES` | `2GiB` | Media quota per board: the sum of every upload and copy on it, duplicates included. |
+| `LOOM_MAX_IMPORT` | `2GiB` | Largest project export `POST /api/import` and `loom-server import` take (see `docs/export-format.md`). An import also unpacks to at most twice this, and each board still fits `LOOM_MAX_BOARD_BYTES`. Spooled under `LOOM_DATA_DIR/files/import/` while it runs. |
 
 ## Link previews
 
