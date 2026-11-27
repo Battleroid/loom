@@ -84,6 +84,8 @@ The protocol is y-websocket's framing, with lib0 varint message types:
 - accepts only client ids that socket owns (a socket owns the first client id it sends);
 - overwrites `state.user` with the identity from the ticket. An anonymous viewer gets `{id:"anon:<l>:<clientID>", name:"Guest", role:"viewer"}`, plus `color` from the ticket and `avatar:""` so the value still fits `PresenceUser`.
 
+**Guests see collaborators anonymised.** Every awareness frame sent to a socket whose ticket has `l` (the initial state on connect, the reply to a query, and every relayed change) is re-encoded with each `state.user` replaced by `{id, name, color, avatar:"", role}`. `color` and `role` are kept. A signed-in user becomes `name:"Collaborator"`, `id:"p:<h>"`; a guest becomes `name:"Guest"`, `id:"anon:<h>"`. `<h>` is the first 16 base64url characters of HMAC-SHA256(key, boardId ‖ 0x00 ‖ user.id), with key = HMAC-SHA256(ticketKey, "loom presence v1"), so it is stable per board and person (per client for guests) and reveals no user or link id. Members (tickets with `u`) get the states unchanged.
+
 **Size limits.** A message is capped at 1 MiB and a document at 50 MiB of encoded state. Either overflow closes the socket with `4008`.
 
 ## Internal API: Go (`:8081`)
@@ -340,16 +342,16 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `form[data-form=new-project] input[name=name]` | Go | Create project |
 | `form[data-form=new-board] input[name=name]`, inside `[data-project-id]` | Go | Create board in that project |
 | `a[data-board-link][data-board-id]` | Go | Link to `/b/{id}` |
-| `#canvas-root[data-board][data-role]` | Go | Canvas mount point |
+| `#canvas-root[data-board][data-role]` | Go | Canvas mount point. The canvas rewrites `data-role` from every ticket response, so after a `4012` it is the new role |
 | `#board-chrome` | Go | Template-owned top bar (back link, board name, later the share button) |
 | `.lc-viewport` | canvas | Pan/zoom surface; double-clicking empty space adds a note (editors) |
 | `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y`, and its size as `data-w` and `data-h` (rounded ints, the live preview while a gesture runs). |
 | `[data-note-editor]` | canvas | Editable text of a note (contenteditable or textarea) |
 | `[data-conn-status]` | canvas | Text `connecting`, `connected`, `offline` or `forbidden` |
 | `[data-tool=note]` | canvas | Toolbar "add note" |
-| `[data-presence-cursor][data-user-id]` | canvas | A remote cursor in `.lc-overlay` (one per remote client sharing a cursor). `data-user-id` is the person's `user.id` (guests keep their own `anon:<l>:<clientID>`); the name label is inside. Its top-left is the pointer tip. |
+| `[data-presence-cursor][data-user-id]` | canvas | A remote cursor in `.lc-overlay` (one per remote client sharing a cursor). `data-user-id` is the person's `user.id` as this socket sees it (guests keep their own `anon:<l>:<clientID>`; a guest viewer sees the hashed `p:…`/`anon:…` ids); the name label is inside. Its top-left is the pointer tip. |
 | `[data-presence-sel]` | canvas | A remote selection outline, with `data-user-id` and `data-presence-node` (the node id; not `data-node-id`, which marks rendered nodes only). A `[data-presence-badge=typing\|drag]` inside marks a node being edited or moved. |
-| `[data-presence-avatar]` | canvas | One person in the avatar strip (all of a user's tabs collapse into one), with `data-user-id`; `data-muted` when every client of theirs has sharing off. Click to jump to and follow their view. |
+| `[data-presence-avatar]` | canvas | One person in the avatar strip (all of a user's tabs collapse into one), with `data-user-id`; `data-muted` when every client of theirs has sharing off. Click to jump to and follow their view: the follower centres on the world point in `PresenceState.view.center` (the middle of their viewport) at their zoom, so screens of different sizes line up. |
 | `[data-presence-toggle=show-others\|share-mine]` | canvas | The two activity switches (`input.pb-switch`), in the popover opened by `[data-presence-settings]` |
 | `[data-tool=media]` | canvas | Toolbar "add media": opens a file picker (`input[type=file][data-media-input]`) |
 | `[data-media-id]` | canvas | Inside a media node, once uploaded: the id `/m/{id}` serves. `data-media-state` is `uploading`, `ready` or `missing`. |

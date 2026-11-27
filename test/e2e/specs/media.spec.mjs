@@ -145,8 +145,7 @@ test("resizing an image keeps its aspect ratio", async ({ page }) => {
   await expect(ready(page, "image")).toHaveCount(1, { timeout: 20_000 });
   await node.click();
   const handle = page.locator('[data-selection-frame] [data-handle="se"]');
-  // Resize handles come with M2 (canvas core); until that lands on this branch there is nothing to drag.
-  test.skip((await handle.count()) === 0, "no resize handles on this branch yet (M2)");
+  await expect(handle).toBeVisible();
   const w0 = Number(await node.getAttribute("data-w"));
   const h0 = Number(await node.getAttribute("data-h"));
   const hb = await handle.boundingBox();
@@ -158,6 +157,10 @@ test("resizing an image keeps its aspect ratio", async ({ page }) => {
   const w1 = Number(await node.getAttribute("data-w"));
   const h1 = Number(await node.getAttribute("data-h"));
   expect(Math.abs(w1 / h1 - w0 / h0)).toBeLessThan(0.02);
+  expect(Math.abs(w1 / h1 - 640 / 400)).toBeLessThan(0.02); // the picture's own aspect
+  // The rendered picture fills the node without letterboxing.
+  const ib = await node.locator("img").first().boundingBox();
+  expect(Math.abs(ib.width / ib.height - 640 / 400)).toBeLessThan(0.03);
 });
 
 test("a video plays from its own controls and the node does not move", async ({ page }) => {
@@ -197,6 +200,38 @@ test("a video plays from its own controls and the node does not move", async ({ 
   await page.mouse.move(from.x + 120, from.y + 40, { steps: 10 });
   await page.mouse.up();
   await expect.poll(async () => Number(await node.getAttribute("data-x")) - Number(x0)).toBeGreaterThan(80);
+
+  // Selected: the controls still play without dragging, and the selection frame's handles still resize.
+  await expect(page.locator("[data-selection-frame]")).toBeVisible();
+  const x1 = await node.getAttribute("data-x");
+  const y1 = await node.getAttribute("data-y");
+  const vb2 = await video.boundingBox();
+  const play2 = { x: vb2.x + 24, y: vb2.y + vb2.height - 48 };
+  await page.mouse.move(play2.x, play2.y);
+  await page.mouse.down();
+  await page.mouse.move(play2.x + 30, play2.y - 6, { steps: 6 });
+  await page.mouse.up();
+  await page.mouse.click(play2.x, play2.y);
+  await expect.poll(() => video.evaluate((v) => !v.paused), { timeout: 10_000 }).toBe(true);
+  expect(await node.getAttribute("data-x")).toBe(x1);
+  expect(await node.getAttribute("data-y")).toBe(y1);
+  expect(await page.evaluate(() => window.__loomCanvas.ui.gesture.get())).toBe(null);
+  await video.evaluate((v) => v.pause());
+
+  const w0 = Number(await node.getAttribute("data-w"));
+  const h0 = Number(await node.getAttribute("data-h"));
+  const se = page.locator('[data-selection-frame] [data-handle="se"]');
+  await expect(se).toBeVisible();
+  const hb = await se.boundingBox();
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hb.x + 140, hb.y + 30, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await node.getAttribute("data-w"))).toBeGreaterThan(w0 + 60);
+  const w1 = Number(await node.getAttribute("data-w"));
+  const h1 = Number(await node.getAttribute("data-h"));
+  expect(Math.abs(w1 / h1 - w0 / h0)).toBeLessThan(0.02);
+  expect(await node.getAttribute("data-x")).toBe(x1); // a se resize keeps the top-left
 });
 
 test("screenshots: every media kind on one board, light and dark", async ({ page }) => {

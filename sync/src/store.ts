@@ -6,6 +6,7 @@ import * as encoding from "lib0/encoding";
 import { toJSON, collectRefs, type Projection, type Refs } from "@loom/docschema";
 import type { TicketPayload } from "./auth.ts";
 import { log } from "./log.ts";
+import { encodeGuestAwareness } from "./anon.ts";
 
 export const MSG_SYNC = 0;
 export const MSG_AWARENESS = 1;
@@ -16,6 +17,8 @@ export const LOAD_ORIGIN = Symbol("load");
 /** One connected socket, as the store sees it (implemented by protocol.Conn). */
 export interface Peer {
   readonly ticket: TicketPayload;
+  /** A view-link guest (ticket `l` set): sees collaborators anonymised. */
+  readonly guest: boolean;
   /** The awareness client id this socket owns, or null. */
   ownedClientId: number | null;
   send(data: Uint8Array): void;
@@ -181,7 +184,11 @@ export class Board {
   unloadTimer: NodeJS.Timeout | null = null;
   private chain: Promise<unknown> = Promise.resolve();
 
-  constructor(readonly id: string) {
+  constructor(
+    readonly id: string,
+    /** Hashes user ids in what guests see (anon.ts presenceKey). */
+    private presenceKey: Buffer = Buffer.alloc(32),
+  ) {
     this.awareness = new awarenessProtocol.Awareness(this.doc);
     this.awareness.setLocalState(null);
 
@@ -202,13 +209,25 @@ export class Board {
       ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }) => {
         const changed = [...added, ...updated, ...removed];
         if (changed.length === 0) return;
-        const enc = encoding.createEncoder();
-        encoding.writeVarUint(enc, MSG_AWARENESS);
-        encoding.writeVarUint8Array(enc, awarenessProtocol.encodeAwarenessUpdate(this.awareness, changed));
-        const msg = encoding.toUint8Array(enc);
-        for (const c of this.conns) c.send(msg);
+        let plain: Uint8Array | null = null;
+        let guest: Uint8Array | null = null;
+        for (const c of this.conns) {
+          if (c.guest) c.send((guest ??= this.awarenessMessage(changed, true)));
+          else c.send((plain ??= this.awarenessMessage(changed, false)));
+        }
       },
     );
+  }
+
+  /** A type-1 frame with the awareness of `ids`; guests get it anonymised (anon.ts). */
+  awarenessMessage(ids: readonly number[], guest: boolean): Uint8Array {
+    const update = guest
+      ? encodeGuestAwareness(this.awareness, ids, this.presenceKey, this.id)
+      : awarenessProtocol.encodeAwarenessUpdate(this.awareness, [...ids]);
+    const enc = encoding.createEncoder();
+    encoding.writeVarUint(enc, MSG_AWARENESS);
+    encoding.writeVarUint8Array(enc, update);
+    return encoding.toUint8Array(enc);
   }
 
   get dirty(): boolean {
@@ -264,6 +283,8 @@ export class DocStore {
     readonly go: GoClient,
     readonly opts: StoreOptions,
     private now: () => number = Date.now,
+    /** Hashes user ids for guests; server.ts derives it from the ticket key. */
+    private presenceKey: Buffer = Buffer.alloc(32),
   ) {}
 
   start(): void {
@@ -277,7 +298,7 @@ export class DocStore {
   acquire(id: string): Board {
     let b = this.boards.get(id);
     if (!b) {
-      b = new Board(id);
+      b = new Board(id, this.presenceKey);
       this.boards.set(id, b);
       void this.load(b);
     }

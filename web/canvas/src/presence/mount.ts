@@ -1,12 +1,40 @@
-// Mounts the presence UI: the overlay renderer into .lc-overlay, and the avatar strip as its own small Preact root
-// under #canvas-root, kept just left of the connection pill (.lc-corner). The strip is a separate subtree so it can
-// move to canvas-core's registerOverlay seam at merge without touching the rest.
+// Mounts the presence UI: the overlay renderer into .lc-overlay, and the avatar strip through canvas-core's
+// registerOverlay seam. The strip component is registered once at import; it renders nothing until a presence is
+// mounted, and it sits just left of the connection pill (.lc-corner), whatever the pill's width.
 import "./presence.css";
-import { h, render } from "preact";
+import { h } from "preact";
+import { useEffect, useRef } from "preact/hooks";
+import { useSignal } from "../store/hooks.ts";
+import { Signal } from "../store/signal.ts";
+import { registerOverlay } from "../ui/registry.ts";
 import type { LivePresence } from "./live.ts";
 import { PresenceOverlay } from "./overlay.ts";
 import type { PresenceMountArgs } from "./presence.ts";
 import { PresenceStrip } from "./strip.tsx";
+
+/** The mounted presence, if any. One board per page, so one at a time. */
+const active = new Signal<LivePresence | null>(null);
+
+function PresenceChrome() {
+  const p = useSignal(active);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = box.current;
+    const corner = el?.closest(".lc-board")?.querySelector(".lc-corner") as HTMLElement | null | undefined;
+    if (!el || !corner) return;
+    const place = () => el.style.setProperty("--lc-pr-right", `${Math.ceil(corner.getBoundingClientRect().width)}px`);
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(corner);
+    return () => ro.disconnect();
+  }, [p]);
+
+  if (!p) return null;
+  return h("div", { ref: box, class: "lc-pr-host" }, h(PresenceStrip, { presence: p }));
+}
+
+registerOverlay(PresenceChrome);
 
 export function mountPresence(p: LivePresence, args: PresenceMountArgs): () => void {
   const { store, ui } = p.deps;
@@ -19,27 +47,10 @@ export function mountPresence(p: LivePresence, args: PresenceMountArgs): () => v
     store,
     showOthers: p.showOthers,
   });
-
-  const host = (args.overlay.closest("#canvas-root") as HTMLElement | null) ?? args.overlay.parentElement!;
-  const box = document.createElement("div");
-  box.className = "lc-pr-host";
-  host.appendChild(box);
-  render(h(PresenceStrip, { presence: p }), box);
-
-  // Sit beside the connection pill, whatever its width.
-  const corner = host.querySelector(".lc-corner") as HTMLElement | null;
-  const place = () => {
-    const w = corner ? corner.getBoundingClientRect().width : 0;
-    box.style.setProperty("--lc-pr-right", `${Math.ceil(w)}px`);
-  };
-  place();
-  const ro = corner ? new ResizeObserver(place) : null;
-  if (corner) ro!.observe(corner);
+  active.set(p);
 
   return () => {
-    ro?.disconnect();
-    render(null, box);
-    box.remove();
+    if (active.get() === p) active.set(null);
     overlay.destroy();
   };
 }

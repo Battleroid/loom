@@ -22,11 +22,34 @@ export const isGuest = (u: Pick<PresenceUser, "id"> | null | undefined) => !u ||
 export const displayName = (u: PresenceUser | null | undefined): string =>
   isGuest(u) ? "Guest" : (u!.name || "").trim() || "Someone";
 
-/** Two letters for the avatar, lowercase as the kit renders them. */
+/** One or two uppercase letters for the avatar: first and last word initials, or one letter for a single word. */
 export function initials(name: string): string {
   const p = name.trim().split(/[\s._@-]+/).filter(Boolean);
-  const s = p.length > 1 ? p[0][0] + p[1][0] : (p[0] || "?").slice(0, 2);
-  return s.toLowerCase();
+  const first = (w: string | undefined) => (w ? [...w][0] : "") ?? "";
+  const s = p.length > 1 ? first(p[0]) + first(p[p.length - 1]) : first(p[0]) || "?";
+  return s.toUpperCase();
+}
+
+/** A published view: the world-to-screen mapping plus the world point at the centre of the sender's viewport. */
+export interface SharedView extends View {
+  center?: Point;
+}
+
+const finitePoint = (c: unknown): c is Point => !!c && typeof c === "object" && Number.isFinite((c as Point).x) && Number.isFinite((c as Point).y);
+
+/** What we publish for view `v` in a `size` viewport (rounded, so tiny jitters do not republish). */
+export function sharedView(v: View, size: Size): SharedView {
+  const r = (n: number, k: number) => Math.round(n * k) / k;
+  const out: SharedView = { x: r(v.x, 10), y: r(v.y, 10), zoom: r(v.zoom, 1e4) };
+  if (size.w > 0 && size.h > 0) out.center = { x: r((size.w / 2 - v.x) / v.zoom, 10), y: r((size.h / 2 - v.y) / v.zoom, 10) };
+  return out;
+}
+
+/** The view that centres what `shared` centres in our `size` viewport, at the same zoom. */
+export function followView(shared: SharedView, size: Size): View {
+  const c = shared.center;
+  if (!finitePoint(c) || size.w <= 0 || size.h <= 0) return { x: shared.x, y: shared.y, zoom: shared.zoom }; // older sender: align corners
+  return { x: size.w / 2 - c.x * shared.zoom, y: size.h / 2 - c.y * shared.zoom, zoom: shared.zoom };
 }
 
 /** What this client is doing, before the share switch decides how much of it goes out. */
@@ -35,7 +58,7 @@ export interface LocalActivity {
   sel: string[];
   drag: { ids: string[] } | null;
   typing: string | null;
-  view: View | null;
+  view: SharedView | null;
 }
 
 export const emptyActivity = (): LocalActivity => ({ cursor: null, sel: [], drag: null, typing: null, view: null });
@@ -128,7 +151,7 @@ export interface Person {
   /** Another tab of the signed-in user. */
   self: boolean;
   /** The view of the most recent sharing client, for jump and follow. */
-  view: View | null;
+  view: SharedView | null;
   /** The client whose view `view` is. */
   viewClient: number | null;
 }
@@ -176,6 +199,7 @@ export function collapsePeople(states: ReadonlyMap<number, unknown>, selfClient:
       p.hidden = false;
       if (validView(s.view)) {
         p.view = { x: s.view.x, y: s.view.y, zoom: s.view.zoom };
+        if (finitePoint(s.view.center)) p.view.center = { x: s.view.center.x, y: s.view.center.y };
         p.viewClient = id;
       }
     }

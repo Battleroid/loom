@@ -63,6 +63,10 @@ export class Conn implements Peer {
     this.seTimer = setTimeout(() => this.close(4010, "session expired"), Math.max(0, Math.min(ms, 2 ** 31 - 1)));
   }
 
+  get guest(): boolean {
+    return this.ticket.l !== "";
+  }
+
   get canWrite(): boolean {
     return this.ticket.r === "editor" || this.ticket.r === "owner";
   }
@@ -112,13 +116,9 @@ export class Conn implements Peer {
   }
 
   private sendAwarenessStates(): void {
-    const aw = this.board.awareness;
-    const ids = [...aw.getStates().keys()];
+    const ids = [...this.board.awareness.getStates().keys()];
     if (ids.length === 0) return;
-    const enc = encoding.createEncoder();
-    encoding.writeVarUint(enc, MSG_AWARENESS);
-    encoding.writeVarUint8Array(enc, awarenessProtocol.encodeAwarenessUpdate(aw, ids));
-    this.send(encoding.toUint8Array(enc));
+    this.send(this.board.awarenessMessage(ids, this.guest));
   }
 
   /** Entry point for every incoming message. */
