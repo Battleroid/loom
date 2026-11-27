@@ -62,7 +62,8 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
   const world = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const role = useSignal(session.role);
-  const readOnly = role === "viewer";
+  const status = useSignal(session.status);
+  const readOnly = role === "viewer" || status === "forbidden";
   const selection = useSignal(ui.selection);
   const editing = useSignal(ui.editing);
   const autoFocus = useSignal(ui.autoFocus);
@@ -161,7 +162,7 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
       </div>
       {!readOnly && <Toolbar store={store} ui={ui} />}
       <div class="lc-corner">
-        {readOnly && <span class="lc-viewonly">view only</span>}
+        {role === "viewer" && <span class="lc-viewonly">view only</span>}
         <ConnStatus session={session} />
       </div>
       <ZoomControls ui={ui} />

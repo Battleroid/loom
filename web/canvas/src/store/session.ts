@@ -35,8 +35,9 @@ export class Session {
     this.user = new Signal(user, (a, b) => JSON.stringify(a) === JSON.stringify(b));
   }
 
+  /** Editors and owners can edit while the board is reachable; after 4003/4004 the canvas is read-only. */
   canEdit() {
-    return this.role.get() !== "viewer";
+    return this.role.get() !== "viewer" && this.status.get() !== "forbidden";
   }
 
   presenceUser(): PresenceUser {

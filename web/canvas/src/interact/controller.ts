@@ -82,6 +82,23 @@ export class Interaction {
     removeEventListener("blur", this.onBlur);
   }
 
+  /** Pointer capture throws for pointers the browser does not know (synthetic events); the gesture works without it. */
+  private capture(id: number) {
+    try {
+      this.el.setPointerCapture(id);
+    } catch {
+      /* not an active pointer */
+    }
+  }
+
+  private release(id: number) {
+    try {
+      if (this.el.hasPointerCapture(id)) this.el.releasePointerCapture(id);
+    } catch {
+      /* not an active pointer */
+    }
+  }
+
   private local(e: { clientX: number; clientY: number }): Point {
     const r = this.el.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -125,7 +142,7 @@ export class Interaction {
     if (panTrigger) {
       e.preventDefault();
       this.g = { kind: "pan", id: e.pointerId, last: s };
-      this.el.setPointerCapture(e.pointerId);
+      this.capture(e.pointerId);
       ui.panning.set(true);
       return;
     }
@@ -158,7 +175,7 @@ export class Interaction {
     }
     if (!g.moving && !g.panning) {
       if (Math.hypot(s.x - g.start.x, s.y - g.start.y) < DRAG_SLOP) return;
-      this.el.setPointerCapture(e.pointerId);
+      this.capture(e.pointerId);
       if (g.hit && this.c.store.canEdit() && g.orig.size) this.beginMove(g);
       else if (g.hit || !this.c.store.canEdit()) {
         // Viewers (and locked nodes) pan instead; empty-board drags are reserved for marquee select (M2).
@@ -210,7 +227,7 @@ export class Interaction {
     if (!g || g.id !== e.pointerId) return;
     this.g = null;
     const { ui, store } = this.c;
-    if (this.el.hasPointerCapture(e.pointerId)) this.el.releasePointerCapture(e.pointerId);
+    this.release(e.pointerId);
     ui.panning.set(this.space);
     if (g.kind === "pan") return;
     if (g.moving) {
