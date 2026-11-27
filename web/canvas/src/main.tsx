@@ -4,7 +4,7 @@ import "./nodes/builtin.ts";
 import { render } from "preact";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
-import { createStubPresence } from "./presence/presence.ts";
+import { createPresence } from "./presence/live.ts";
 import { Board } from "./render/Board.tsx";
 import { BoardStore } from "./store/board.ts";
 import { LoomProvider } from "./store/provider.ts";
@@ -21,7 +21,7 @@ function boot() {
   const awareness = new Awareness(doc);
   const store = new BoardStore(doc, session);
   const ui = new UIState();
-  const presence = createStubPresence(awareness, session);
+  const presence = createPresence(awareness, session, { store, ui });
   ui.selection.subscribe((s) => presence.setSelection([...s]));
   ui.editing.subscribe((id) => presence.setTyping(id));
   const provider = new LoomProvider({

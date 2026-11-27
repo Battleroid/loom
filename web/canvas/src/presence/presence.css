@@ -1,0 +1,175 @@
+/* Presence (M3): remote cursors, selection outlines and badges in .lc-overlay, and the avatar strip.
+   Kit tokens only. --lc-pr-color is each person's ticket colour (#rrggbb, validated), set through CSSOM;
+   --lc-pr-stack offsets outlines when several people select the same node; --lc-pr-right is the pill's width. */
+
+.lc-pr-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---- cursors ---- */
+.lc-pr-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  transition: opacity 600ms ease;
+}
+.lc-pr-cursor[hidden] { display: none; }
+.lc-pr-cursor.is-idle { opacity: 0; }
+.lc-pr-cursor__arrow {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--ink) 30%, transparent));
+}
+.lc-pr-cursor__arrow path {
+  fill: var(--lc-pr-color);
+  stroke: var(--surface);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.lc-pr-cursor__name,
+.lc-pr-sel__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 1px var(--space-2);
+  border: var(--stroke-1) solid var(--lc-pr-color);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--lc-pr-color) 16%, var(--surface));
+  color: var(--ink);
+  font: 500 var(--pb-text-11, 11px)/16px var(--font-mono);
+  white-space: nowrap;
+  box-shadow: var(--pb-shadow-sm, none);
+}
+.lc-pr-cursor__name {
+  position: absolute;
+  left: 13px;
+  top: 17px;
+}
+
+/* ---- selections, typing and drag ---- */
+.lc-pr-sel {
+  --lc-pr-gap: calc(3px + var(--lc-pr-stack, 0) * 3px);
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  outline: 2px solid var(--lc-pr-color);
+  outline-offset: var(--lc-pr-gap);
+  border-radius: var(--pb-r-sm, 4px);
+  will-change: transform;
+}
+.lc-pr-sel[hidden] { display: none; }
+.lc-pr-sel__tag {
+  position: absolute;
+  right: calc(-1 * var(--lc-pr-gap));
+  bottom: calc(100% + var(--lc-pr-gap) + 3px + var(--lc-pr-stack, 0) * 20px);
+}
+.lc-pr-sel__badge {
+  padding-inline-start: var(--space-1);
+  border-inline-start: var(--stroke-1) solid color-mix(in oklab, var(--lc-pr-color) 60%, transparent);
+  color: var(--ink-muted);
+  font-style: italic;
+}
+.lc-pr-sel__badge[hidden] { display: none; }
+.lc-pr-sel__badge[data-presence-badge="typing"] { animation: lc-pr-breathe 1.6s ease-in-out infinite; }
+@keyframes lc-pr-breathe { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .lc-pr-sel__badge[data-presence-badge="typing"] { animation: none; }
+  .lc-pr-cursor { transition: none; }
+}
+
+/* ---- avatar strip ---- */
+.lc-pr-host {
+  position: absolute;
+  top: var(--space-3);
+  right: calc(var(--space-4) + var(--lc-pr-right, 0px) + var(--space-2));
+  z-index: 2;
+}
+.lc-pr-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+
+.lc-pr-person {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-pill);
+}
+.lc-pr-people { gap: 6px; }
+.lc-pr-people > .pb-avatar--more { margin-inline-start: 0; }
+.lc-pr-person:disabled { cursor: default; }
+.lc-pr-person:focus-visible { outline: var(--pb-focus-width, 2px) solid var(--pb-focus-color, var(--accent)); outline-offset: 2px; }
+.lc-pr-avatar.pb-avatar {
+  --c: color-mix(in oklab, var(--lc-pr-color) 22%, var(--surface));
+  color: var(--ink);
+  box-shadow: 0 0 0 2px var(--lc-pr-color), 0 0 0 4px var(--surface);
+  transition: transform 120ms ease, opacity 200ms ease;
+}
+.lc-pr-person:not(:disabled):hover .lc-pr-avatar { transform: translateY(-1px); }
+.lc-pr-person[data-following] .lc-pr-avatar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--lc-pr-color); }
+.lc-pr-person[data-muted] .lc-pr-avatar {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--lc-pr-color) 45%, var(--line)), 0 0 0 4px var(--surface);
+}
+.lc-pr-person__role {
+  position: absolute;
+  top: calc(100% + 3px);
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  color: var(--ink-muted);
+  font: 400 10px/14px var(--font-mono);
+}
+.lc-pr-settings[data-quiet] { color: var(--ink-muted); }
+.lc-pr-following {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  color: var(--ink-muted);
+  font: 400 var(--pb-text-12, 12px)/24px var(--font-mono);
+}
+.lc-pr-following__stop {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.lc-pr-pop.pb-popover {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  width: 17rem;
+  z-index: 4;
+  --ax: calc(100% - 22px);
+}
+.lc-pr-choice.pb-choice {
+  justify-content: space-between;
+  align-items: center;
+  margin-top: var(--space-3);
+}
+.lc-pr-pop__note.lc-pr-pop__note {
+  margin-top: var(--space-3);
+  font-size: var(--pb-text-12, 12px);
+  line-height: 16px;
+}
