@@ -192,14 +192,19 @@ a.loom-wordmark:hover { color: var(--accent); }
 }
 .loom-chrome__spacer { flex: 1; }
 
+/* The stage gives #canvas-root a definite size by flex, not by positioning:
+   canvas.css sets the root's own position (relative) and overflow. */
 .loom-stage {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow: hidden;
 }
-#canvas-root {
-  position: absolute;
-  inset: 0;
+.loom-stage > #canvas-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
 }
 
 .loom-missing {
