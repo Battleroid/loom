@@ -57,6 +57,10 @@ It closes the socket at `se`.
 
 **Close codes.** The client reconnects with a fresh ticket on `4010` and on network errors. It doesn't reconnect on `4003` or `4004`; it shows a notice instead.
 
+Every other code is treated like a network error. That covers `4001`, `4012`, `1007`, `1011`, `1012`, `1013`, and `4008`, after which the client starts at a longer backoff and shows a toast. In each case the client reconnects with jittered backoff (0.5 s doubling to 15 s) and a fresh ticket. On `4010` and `4012` the first retry is immediate.
+
+A ticket answer of `403` or `404` stops the client, the same as `4003` and `4004`.
+
 | Code | Meaning |
 |---|---|
 | 4001 | Bad ticket |
@@ -162,6 +166,8 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 
 The board page renders `<div id="canvas-root" data-board="{id}" data-role="{role}" data-name="{board name}" data-user="{json}"></div>` and loads `/static/canvas/canvas.js` (an ES module) and `/static/canvas/canvas.css`.
 
+The page also gives `#canvas-root` a definite size, for example `flex: 1; min-height: 0` in a `100dvh` column under `#board-chrome`. `canvas.css` only sets it to `position: relative; overflow: hidden`. `data-user` is the JSON `{"id","name","color","avatar"}`; the ticket response's `user` and `role` replace it once connected.
+
 ## CSP
 
 - `default-src 'none'`
@@ -196,6 +202,14 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-note-editor]` | canvas | Editable text of a note (contenteditable or textarea) |
 | `[data-conn-status]` | canvas | Text `connecting`, `connected`, `offline` or `forbidden` |
 | `[data-tool=note]` | canvas | Toolbar "add note" |
+
+Canvas notes for e2e:
+- **`[data-conn-status]`.** It reads `forbidden` for both 4003 and 4004, and for a ticket `403`/`404`; only those four words are allowed. A kit `.pb-notice` says which case it was.
+- **Selecting and editing.** A click on a note selects it. A second click on a selected note, a double-click, or Enter puts it in edit mode.
+- **Typing.** Focusing `[data-note-editor]` by any means enters edit mode, so Playwright `fill()` and `focus()` + `type()` work directly.
+- **Leaving the editor.** Escape leaves the editor and keeps the selection, so Delete then removes the note.
+- **`[data-tool=note]`.** It adds a note in the middle of the view and focuses its editor.
+- **Viewers.** There is no toolbar and the editor is `readonly`.
 
 ## Ids and migrations
 
