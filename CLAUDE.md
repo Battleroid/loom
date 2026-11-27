@@ -41,3 +41,4 @@ make vendor-patchbay KIT=../patchbay-ui-kit REF=<commit>
 - **No network or published Docker ports in tests.** The real-network embed checks run only behind `LOOM_E2E_NET=1`.
 - **Mute** audio in automated browser tabs.
 - **PRs that change something visible** include images, hosted on the orphan `pr-media` branch under `pr-<n>/`.
+- **Releases are automatic.** Commit messages and PR titles use Conventional Commits, e.g. `feat(canvas): marquee select`, `fix(sync): …`, `docs: …`. PRs are squash-merged, so the title is what release-please reads. It keeps a "chore: release X.Y.Z" PR open with the semver bump and `CHANGELOG.md`. Merging that PR tags the release and pushes `ghcr.io/battleroid/loom` and `loom-sync` images (`.github/workflows/release.yml`). Never tag, edit `CHANGELOG.md` or bump versions by hand.

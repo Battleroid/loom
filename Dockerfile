@@ -15,6 +15,7 @@ RUN node build.mjs
 
 # Stage 2: the Go binary. Static files are embedded, so CGO stays off.
 FROM golang:1.27.4-alpine3.24 AS build
+ARG VERSION=dev
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false
 COPY go.mod go.sum ./
@@ -22,7 +23,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=web /src/internal/web/static/canvas ./internal/web/static/canvas
 RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod \
-    go build -trimpath -ldflags "-s -w" -o /out/loom-server ./cmd/loom-server
+    go build -trimpath -ldflags "-s -w -X github.com/Battleroid/loom/internal/version.Version=${VERSION}" -o /out/loom-server ./cmd/loom-server
 
 FROM alpine:3.24.4
 RUN apk add --no-cache ca-certificates tzdata \

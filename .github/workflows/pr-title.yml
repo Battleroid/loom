@@ -1,0 +1,34 @@
+# PRs are squash-merged, so the PR title becomes the commit message on main that release-please reads.
+# This check makes sure the title is a Conventional Commit, e.g. "feat(canvas): marquee select".
+name: pr-title
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  conventional:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            security
+            revert
+            deps
+            docs
+            refactor
+            test
+            ci
+            build
+            chore
+          requireScope: false

@@ -9,7 +9,6 @@ name: ci
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -17,7 +16,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: true
 
 defaults:
   run:
@@ -65,17 +64,4 @@ jobs:
           persist-credentials: false
       - name: Build the images
         run: make image IMAGE="loom:ci-$GITHUB_SHA" SYNC_IMAGE="loom-sync:ci-$GITHUB_SHA"
-      # Publishing to ghcr.io is not wired yet. When it is, push on a v* tag only:
-      #
-      # - name: Push to ghcr.io
-      #   if: startsWith(github.ref, 'refs/tags/v')
-      #   env:
-      #     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      #   run: |
-      #     tag=${GITHUB_REF#refs/tags/}
-      #     printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      #     for img in loom loom-sync; do
-      #       docker tag "$img:ci-$GITHUB_SHA" "ghcr.io/battleroid/$img:$tag"
-      #       docker push "ghcr.io/battleroid/$img:$tag"
-      #     done
-      #     docker logout ghcr.io
+      # Releases build and push multi-arch images from .github/workflows/release.yml.
