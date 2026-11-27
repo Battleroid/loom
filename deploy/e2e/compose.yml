@@ -19,7 +19,9 @@ services:
       LOOM_SYNC_SECRET: ${E2E_SYNC_SECRET:?}
       LOOM_SYNC_INTERNAL_URL: http://sync:1235
       LOOM_TRUSTED_PROXIES: 172.16.0.0/12
+      LOOM_UNFURL_FIXTURES: /fixtures/unfurl # link previews from test fixtures, never the network (M5)
     tmpfs: ["/data:mode=1777", "/tmp"]
+    volumes: ["../../internal/unfurl/testdata/fixtures:/fixtures/unfurl:ro"]
     networks: [edge, internal]
   sync:
     <<: *hardening

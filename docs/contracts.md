@@ -153,7 +153,9 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `POST /api/boards/{id}/media` → `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"\|""}` | editor | M4 |
 | `GET /m/{id}`, `GET /m/{id}/thumb` | board viewer or above | M4 |
 | `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
-| `POST /api/unfurl` `{"url","board"}` → `UnfurlJSON` | editor | M5 |
+| `POST /api/unfurl` `{"url","board","refresh"?}` → `UnfurlJSON` | editor on `board` | M5 |
+| `GET /api/unfurl/{id}[?board=]` → `UnfurlJSON` | viewer on a board that shows it (`board` narrows the check to that board) | M5 |
+| `GET /u/{assetId}` | viewer on a board that shows its unfurl; every refusal is `404` | M5 |
 | `GET /api/projects/{p}/export`, `POST /api/import` | owner / session | M6 |
 | `GET /healthz` | public | M0 |
 
@@ -172,8 +174,11 @@ Details the Go side settled in M0:
  "text":"<the post's own text as plain text (tweet body, Instagram caption); '' if none>",
  "media":[{"kind":"image|video","url":"/u/{assetId}","poster":"/u/{assetId}"|"","w":0,"h":0}],
  "thumb":"/u/{assetId}"|"",
+ "icon":"/u/{assetId}"|"",
  "embed":{"kind":"iframe","src":"https://…","aspect":1.778,"height":0}|null}
 ```
+
+`icon` is the favicon, or the author's avatar where the provider gives one (X posts without media, Instagram). `refresh: true` refetches even a fresh cached preview. Previews are cached by canonical URL for 7 days (a card built from the URL alone, after a failed fetch, for 1 hour) and refetched lazily on the next `POST`; a failed refresh keeps the last good preview. A board "shows" an unfurl when its snapshot's `doc_refs` (kind `unfurl`) list it, or when an editor `POST`ed it for that board (refs only catch up at the next snapshot). `POST` is rate-limited per user for cache misses (`429`).
 
 The server re-hosts all unfurl images (and small videos up to `LOOM_MAX_UNFURL_VIDEO`, default 25 MiB; larger ones keep only a poster and play through the live embed). They are stored as `unfurl_assets` rows (M5, migrations 05xx) under `files/unfurl/`, separate from uploaded media, and served from `GET /u/{assetId}` to anyone who can view a board that references the unfurl. Export (M6) includes them. A link node renders one of two ways, chosen per node by its editor in the node menu and stored as `data.show`:
 - **`"post"`** (the default): the media plus the source text, author and site.
@@ -257,4 +262,6 @@ Canvas notes for e2e:
 | `LOOM_PASSWORD_LOGIN` | loom | `true` | Set to `false` to allow SSO only |
 | `LOOM_MAX_UPLOAD`, `LOOM_MAX_BOARD_BYTES` | loom | `200MiB`, `2GiB` | M4 |
 | `LOOM_META_TOKEN` | loom | `` | M5, Instagram Graph oEmbed |
+| `LOOM_MAX_UNFURL_VIDEO` | loom | `25MiB` | M5, largest re-hosted `og:video` |
+| `LOOM_UNFURL_FIXTURES` | loom | `` | M5, **tests only**: canned provider responses instead of the network |
 | `LOOM_DEV_WS_PROXY` | loom | `` | Dev only |
