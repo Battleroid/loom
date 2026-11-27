@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-edge="soft">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}} · loom (dev)</title>
+<!-- Dev only: logs every securitypolicyviolation. Must stay first so it sees everything. -->
+<script src="/static/dev/csp-log.js"></script>
+<script src="/static/vendor/patchbay/pb-theme-boot.js"></script>
+<link rel="stylesheet" href="/static/vendor/patchbay/patchbay.css">
+<link rel="stylesheet" href="/static/dev/dev.css">
+<link rel="stylesheet" href="/static/canvas/canvas.css">
+</head>
+<body class="pb">
+<div class="dev-board">
+  <header id="board-chrome" class="dev-chrome">
+    <a href="/" class="pb-link">Boards</a>
+    <span class="dev-chrome__sep" aria-hidden="true">/</span>
+    <h1 class="dev-chrome__title">{{name}}</h1>
+    <span class="dev-chrome__spacer"></span>
+    <span class="dev-chrome__who">{{username}} · {{role}}</span>
+    <button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-dev-theme>Theme</button>
+  </header>
+  <div id="canvas-root" data-board="{{board}}" data-role="{{role}}" data-name="{{name}}" data-user="{{user}}"></div>
+</div>
+<script type="module" src="/static/dev/boot.mjs"></script>
+<script type="module" src="/static/dev/shot.mjs"></script>
+<script type="module" src="/static/canvas/canvas.js"></script>
+</body>
+</html>

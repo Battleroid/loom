@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CSP spike · loom (dev)</title>
+<script src="/static/dev/csp-log.js"></script>
+<link rel="stylesheet" href="/static/vendor/patchbay/patchbay.css">
+</head>
+<body class="pb">
+<main class="pb-prose">
+  <h1>Strict CSP spike</h1>
+  <p>Each probe applies a style one way, waits, then reads the computed style and counts the <code>securitypolicyviolation</code> events it caused. Results are in <code>window.__spike</code>.</p>
+  <table class="pb-table"><thead><tr><th>probe</th><th>applied</th><th>violations</th><th>directive</th></tr></thead><tbody id="out"></tbody></table>
+  <div id="stage"></div>
+</main>
+<script type="module" src="/static/dev/spike.js"></script>
+</body>
+</html>
