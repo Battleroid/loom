@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { addNodeAtCenter } from "../store/actions.ts";
 import type { BoardStore } from "../store/board.ts";
 import { useSignal } from "../store/hooks.ts";
@@ -10,6 +11,8 @@ export interface ToolbarProps {
   ui: UIState;
   session: Session;
   readOnly: boolean;
+  /** The board background menu (editors). */
+  boardMenu?: ComponentChildren;
 }
 
 function ToolButton({ def, ctx }: { def: ToolDef; ctx: ChromeContext }) {
@@ -25,7 +28,7 @@ function ToolButton({ def, ctx }: { def: ToolDef; ctx: ChromeContext }) {
  * Floating toolbar. Editors get select/pan, Note ([data-tool=note]), registered tools and undo/redo. Viewers only see
  * it when a registered tool has editorsOnly: false.
  */
-export function Toolbar({ store, ui, session, readOnly }: ToolbarProps) {
+export function Toolbar({ store, ui, session, readOnly, boardMenu }: ToolbarProps) {
   const tool = useSignal(ui.tool);
   const registered = useSignal(tools);
   const ctx: ChromeContext = { store, ui, session, readOnly };
@@ -74,6 +77,7 @@ export function Toolbar({ store, ui, session, readOnly }: ToolbarProps) {
           ))}
         </div>
         <span class="lc-toolbar__sep" aria-hidden="true"></span>
+        {boardMenu}
         <button type="button" class="pb-btn pb-btn--sm pb-btn--ghost" onClick={() => store.undoLast()} title="Undo (Ctrl+Z)">
           Undo
         </button>

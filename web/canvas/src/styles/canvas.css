@@ -14,6 +14,9 @@
   inset: 0;
   color: var(--ink);
   font-family: var(--font-serif);
+  /* The kit ships a serif and a mono; sans and hand come from the system (nothing is fetched). */
+  --lc-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --lc-font-hand: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Marker Felt", "Comic Neue", "Comic Sans MS", cursive;
   --lc-dot: color-mix(in oklab, var(--line-strong) 55%, transparent);
   --lc-ground: var(--bg);
 }
@@ -118,6 +121,7 @@
 .lc-paper--mint { --lc-paper: color-mix(in oklab, var(--pop-mint) 30%, var(--paper)); }
 .lc-paper--red { --lc-paper: color-mix(in oklab, var(--pop-red) 22%, var(--paper)); }
 .lc-paper--blue { --lc-paper: color-mix(in oklab, var(--accent) 16%, var(--paper)); }
+.lc-paper--slate { --lc-paper: color-mix(in oklab, var(--ink) 14%, var(--paper)); }
 
 .lc-note {
   position: absolute;
@@ -178,8 +182,9 @@
   -webkit-user-select: none;
   caret-color: var(--accent);
 }
-.lc-note[data-font="mono"] .lc-note__text { font-family: var(--font-mono); font-size: var(--pb-text-15); }
-.lc-note[data-font="sans"] .lc-note__text { font-family: system-ui, sans-serif; }
+.lc-note[data-font="mono"] :is(.lc-note__text, .lc-note__view, .lc-note__card) { font-family: var(--font-mono); }
+.lc-note[data-font="sans"] :is(.lc-note__text, .lc-note__view, .lc-note__card) { font-family: var(--lc-font-sans); }
+.lc-note[data-font="hand"] :is(.lc-note__text, .lc-note__view, .lc-note__card) { font-family: var(--lc-font-hand); }
 .lc-note__text::placeholder {
   color: color-mix(in oklab, var(--paper-ink) 42%, transparent);
   font-style: italic;
@@ -286,10 +291,17 @@
   outline-offset: 2px;
 }
 
-.lc-zoom {
+.lc-navdock {
   position: absolute;
   right: var(--space-4);
   bottom: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  z-index: 2;
+}
+.lc-zoom {
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -300,7 +312,7 @@
   z-index: 2;
 }
 @media (max-width: 720px) {
-  .lc-zoom {
+  .lc-navdock {
     right: auto;
     bottom: auto;
     left: var(--space-4);
@@ -363,3 +375,320 @@
     transition: box-shadow var(--pb-dur-1) var(--pb-ease);
   }
 }
+
+/* ---- board backgrounds (meta.bg) ------------------------------------------------------------ */
+
+.lc-board {
+  --lc-rule: color-mix(in oklab, var(--line-strong) 38%, transparent);
+}
+.lc-viewport[data-bg="grid"] {
+  background-image:
+    linear-gradient(var(--lc-rule) var(--stroke-1), transparent var(--stroke-1)),
+    linear-gradient(90deg, var(--lc-rule) var(--stroke-1), transparent var(--stroke-1));
+}
+.lc-viewport[data-bg="lines"] {
+  background-image: linear-gradient(var(--lc-rule) var(--stroke-1), transparent var(--stroke-1));
+}
+.lc-viewport[data-bg="paper"] {
+  --lc-ground: color-mix(in oklab, var(--paper) 72%, var(--bg));
+  background-image: none;
+}
+.lc-board[data-bg="slate"] {
+  --lc-ground: var(--night);
+  --lc-dot: color-mix(in oklab, var(--on-night) 22%, transparent);
+}
+.lc-viewport[data-bg="slate"]::before {
+  background: radial-gradient(ellipse at 50% 40%, transparent 50%, color-mix(in oklab, var(--night) 60%, black 40%));
+  opacity: 0.6;
+}
+.lc-board[data-bg="slate"] .lc-empty {
+  color: color-mix(in oklab, var(--on-night) 70%, transparent);
+}
+
+/* ---- notes: rendered text, card level of detail ---------------------------------------------- */
+
+/* Out of edit mode the note shows its markdown-lite rendering over the (transparent) textarea, which stays the
+   pointer target and the [data-note-editor] hook. Links are the only live part of the rendering. */
+.lc-note__view {
+  position: absolute;
+  inset: 0;
+  padding: var(--space-4) var(--space-4) var(--space-6);
+  overflow: hidden;
+  pointer-events: none;
+  font-family: var(--font-serif);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.lc-node:not(.is-editing) .lc-note:has(.lc-note__md:not(:empty)) .lc-note__text {
+  opacity: 0;
+}
+.lc-note__md > :first-child { margin-top: 0; }
+.lc-note__md :is(h1, h2, h3) {
+  margin: 0.4em 0 0.25em;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.lc-note__md h1 { font-size: 1.5em; }
+.lc-note__md h2 { font-size: 1.25em; }
+.lc-note__md h3 { font-size: 1.08em; font-style: italic; }
+.lc-note__md p { margin: 0 0 0.5em; }
+.lc-note__md :is(ul, ol) { margin: 0 0 0.5em; padding-inline-start: 1.25em; }
+.lc-note__md li { margin: 0.1em 0; }
+.lc-note__md li::marker { color: color-mix(in oklab, var(--paper-ink) 55%, transparent); }
+.lc-note__md code {
+  padding: 0 0.25em;
+  border-radius: var(--pb-r-sm);
+  background: color-mix(in oklab, var(--paper-ink) 9%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+.lc-note__md a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--accent) 70%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.lc-note__md a:hover { text-decoration-color: var(--accent); }
+
+.lc-note--card { box-shadow: var(--shadow-soft-sm); }
+.lc-note--card::before { display: none; }
+.lc-note__card {
+  flex: 1;
+  padding: var(--space-4);
+  overflow: hidden;
+  color: color-mix(in oklab, var(--paper-ink) 75%, transparent);
+  font-family: var(--font-serif);
+  line-height: 1.35;
+  white-space: pre-line;
+}
+
+.lc-node__lock {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 20px;
+  height: 20px;
+  border: var(--stroke-1) solid var(--line);
+  border-radius: 50%;
+  background-color: var(--surface);
+  box-shadow: var(--pb-shadow-sm);
+  pointer-events: none;
+}
+
+/* ---- selection frame, handles, marquee (screen space) ----------------------------------------- */
+
+.lc-interact {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.lc-frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  transform-origin: 50% 50%;
+  --lc-pad: 0px;
+  --lc-hs: 10px;
+}
+.lc-frame--single { --lc-pad: 5px; }
+.lc-frame:not(.lc-frame--single) {
+  border: var(--stroke-1) dashed color-mix(in oklab, var(--accent) 80%, transparent);
+  border-radius: var(--pb-r-sm);
+  outline: 4px solid color-mix(in oklab, var(--accent) 8%, transparent);
+}
+.lc-handle {
+  position: absolute;
+  width: var(--lc-hs);
+  height: var(--lc-hs);
+  box-sizing: border-box;
+  border: var(--stroke-2) solid var(--accent);
+  border-radius: 3px;
+  background: var(--surface);
+  box-shadow: var(--pb-shadow-sm);
+  pointer-events: auto;
+  touch-action: none;
+}
+/* A bigger invisible hit area than the visible square. */
+.lc-handle::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.lc-handle:hover { background: var(--accent); }
+.lc-handle[data-handle="nw"], .lc-handle[data-handle="w"], .lc-handle[data-handle="sw"] { left: calc(-1 * var(--lc-pad) - var(--lc-hs) / 2); }
+.lc-handle[data-handle="ne"], .lc-handle[data-handle="e"], .lc-handle[data-handle="se"] { right: calc(-1 * var(--lc-pad) - var(--lc-hs) / 2); }
+.lc-handle[data-handle="nw"], .lc-handle[data-handle="n"], .lc-handle[data-handle="ne"] { top: calc(-1 * var(--lc-pad) - var(--lc-hs) / 2); }
+.lc-handle[data-handle="sw"], .lc-handle[data-handle="s"], .lc-handle[data-handle="se"] { bottom: calc(-1 * var(--lc-pad) - var(--lc-hs) / 2); }
+.lc-handle[data-handle="n"], .lc-handle[data-handle="s"] { left: calc(50% - 8px); width: 16px; height: 7px; border-radius: var(--radius-pill); }
+.lc-handle[data-handle="n"] { top: calc(-1 * var(--lc-pad) - 3.5px); }
+.lc-handle[data-handle="s"] { bottom: calc(-1 * var(--lc-pad) - 3.5px); }
+.lc-handle[data-handle="e"], .lc-handle[data-handle="w"] { top: calc(50% - 8px); width: 7px; height: 16px; border-radius: var(--radius-pill); }
+.lc-handle[data-handle="e"] { right: calc(-1 * var(--lc-pad) - 3.5px); }
+.lc-handle[data-handle="w"] { left: calc(-1 * var(--lc-pad) - 3.5px); }
+.lc-handle[data-handle="nw"], .lc-handle[data-handle="se"] { cursor: nwse-resize; }
+.lc-handle[data-handle="ne"], .lc-handle[data-handle="sw"] { cursor: nesw-resize; }
+.lc-handle[data-handle="n"], .lc-handle[data-handle="s"] { cursor: ns-resize; }
+.lc-handle[data-handle="e"], .lc-handle[data-handle="w"] { cursor: ew-resize; }
+.lc-handle--rot {
+  left: calc(50% - 6px);
+  top: calc(-1 * var(--lc-pad) - 30px);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  cursor: grab;
+}
+.lc-handle__stem {
+  position: absolute;
+  left: 50%;
+  top: calc(-1 * var(--lc-pad) - 18px);
+  width: var(--stroke-1);
+  height: 18px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.lc-viewport.is-rotate { cursor: grabbing; }
+.lc-frame.is-active .lc-handle:not(:hover) { opacity: 0.6; }
+
+.lc-marquee {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: var(--stroke-1) solid color-mix(in oklab, var(--accent) 80%, transparent);
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
+}
+
+/* ---- node menu, context menu, board menu -------------------------------------------------------- */
+
+.lc-nodemenu {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--pb-r-lg);
+  background: var(--surface);
+  box-shadow: var(--pb-shadow-lg);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.lc-nodemenu__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.lc-nodemenu__row--text {
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-1);
+  border-top: var(--stroke-1) solid var(--line);
+}
+.lc-nodemenu__sep {
+  align-self: stretch;
+  width: var(--stroke-1);
+  margin: var(--space-1) var(--space-1);
+  background: var(--line);
+}
+.lc-nodemenu .lc-palette {
+  gap: 6px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.lc-nodemenu .lc-swatch { width: 20px; height: 20px; }
+.lc-aa {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--pb-text-15);
+}
+.lc-danger .pb-icon { color: var(--down); }
+.lc-fontlabel[data-font="sans"] { font-family: var(--lc-font-sans); }
+.lc-fontlabel[data-font="serif"] { font-family: var(--font-serif); }
+.lc-fontlabel[data-font="mono"] { font-family: var(--font-mono); }
+.lc-fontlabel[data-font="hand"] { font-family: var(--lc-font-hand); }
+/* Three bars drawn with gradients, shifted to the alignment they stand for. */
+.lc-align {
+  display: inline-block;
+  width: 14px;
+  height: 11px;
+  --lc-bar: linear-gradient(currentColor, currentColor);
+  background: var(--lc-bar) 0 0 / 100% 1.5px no-repeat, var(--lc-bar) 0 4.5px / 64% 1.5px no-repeat, var(--lc-bar) 0 9px / 84% 1.5px no-repeat;
+}
+.lc-align[data-align="center"] { background-position: 50% 0, 50% 4.5px, 50% 9px; }
+.lc-align[data-align="right"] { background-position: 100% 0, 100% 4.5px, 100% 9px; }
+
+.lc-ctxmenu {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+}
+.lc-ctxmenu .pb-menu__item > span:first-of-type:not(.pb-icon) { flex: 1; }
+
+.lc-boardmenu { position: relative; }
+.lc-boardmenu__menu {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--space-3));
+  transform: translateX(-50%);
+  min-width: 200px;
+  z-index: 4;
+}
+.lc-bgswatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  box-sizing: border-box;
+  border: var(--stroke-1) solid var(--line-strong);
+  border-radius: 4px;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 2px 2px, var(--line-strong) 1px, transparent 1.4px);
+  background-size: 5px 5px;
+}
+.lc-bgswatch[data-bg="grid"] {
+  background-image: linear-gradient(var(--line-strong) 1px, transparent 1px), linear-gradient(90deg, var(--line-strong) 1px, transparent 1px);
+  background-size: 5px 5px;
+}
+.lc-bgswatch[data-bg="lines"] {
+  background-image: linear-gradient(var(--line-strong) 1px, transparent 1px);
+  background-size: 5px 4px;
+}
+.lc-bgswatch[data-bg="paper"] { background-image: none; background-color: color-mix(in oklab, var(--paper) 72%, var(--bg)); }
+.lc-bgswatch[data-bg="slate"] {
+  background-color: var(--night);
+  background-image: radial-gradient(circle at 2px 2px, color-mix(in oklab, var(--on-night) 40%, transparent) 1px, transparent 1.4px);
+}
+
+/* ---- zoom dock: minimap, shortcut sheet ------------------------------------------------------- */
+
+.lc-zoom__sep {
+  align-self: stretch;
+  width: var(--stroke-1);
+  margin: var(--space-1) 2px;
+  background: var(--line);
+}
+.lc-minimap {
+  width: 184px;
+  height: 124px;
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--pb-r-md);
+  background: color-mix(in oklab, var(--surface) 92%, transparent);
+  box-shadow: var(--pb-shadow-md);
+  cursor: pointer;
+  touch-action: none;
+  --lc-mm-node: color-mix(in oklab, var(--ink) 32%, transparent);
+  --lc-mm-sel: var(--accent);
+}
+.lc-help .pb-dialog__body { padding-bottom: var(--space-6); }
+.lc-keys__alt { display: inline-flex; align-items: center; gap: 3px; }
+.lc-keys__or { margin: 0 4px 0 2px; }

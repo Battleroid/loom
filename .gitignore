@@ -12,3 +12,4 @@ node_modules/
 .env
 !deploy/.env.example
 /.claude/settings.local.json
+/.shots/

@@ -1,9 +1,12 @@
-// Edits that combine the doc store and local UI state (used by the toolbar, pointer and keyboard handlers).
-import type { NodeType } from "@loom/docschema";
+// Edits that combine the doc store and local UI state, shared by the toolbar, node menu, context menu, pointer and
+// keyboard handlers. Every function here is one undo step (store.action), except nudges, which merge while the key
+// is held.
+import type { NodeStyle, NodeType } from "@loom/docschema";
 import { createNodeJSON } from "../nodes/registry.ts";
-import { screenToWorld } from "../geom/viewport.ts";
+import { screenToWorld, centerOn } from "../geom/viewport.ts";
 import type { Point } from "../geom/rect.ts";
-import type { BoardStore } from "./board.ts";
+import { boundsOf, fitView } from "../geom/transform.ts";
+import { CAPTURE_MS, type BoardStore, type NodeRec } from "./board.ts";
 import type { UIState } from "./ui.ts";
 
 export interface Canvas {
@@ -11,12 +14,22 @@ export interface Canvas {
   ui: UIState;
 }
 
+/** Offset of a duplicate (and of a paste on the same board) from its original. */
+export const DUP_STEP = 24;
+
+export const selectedRecs = ({ store, ui }: Canvas): NodeRec[] =>
+  [...ui.selection.get()].map((id) => store.records.get(id)).filter((r): r is NodeRec => !!r);
+
 /** Adds a node centred on a world point, selects it and focuses its editor. */
 export function addNodeAt({ store, ui }: Canvas, type: NodeType, at: Point): string | null {
+  store.stopCapturing();
   const id = store.addNode(createNodeJSON(type, at.x, at.y, store.maxZ() + 1, store.session.user.get().id));
+  store.stopCapturing();
   if (!id) return null;
   ui.select([id]);
   ui.autoFocus.set(id);
+  // If the editor never mounts (scrolled away, a type without one), stop waiting for it.
+  setTimeout(() => ui.autoFocus.get() === id && ui.autoFocus.set(null), 1500);
   return id;
 }
 
@@ -36,8 +49,109 @@ export function addNodeAtCenter(c: Canvas, type: NodeType): string | null {
 export function deleteSelection({ store, ui }: Canvas) {
   const ids = [...ui.selection.get()];
   if (!ids.length || !store.canEdit()) return;
-  store.stopCapturing();
-  store.deleteNodes(ids);
-  store.stopCapturing();
+  store.action(() => store.deleteNodes(ids));
   ui.select([]);
+}
+
+export function selectAll({ store, ui }: Canvas) {
+  ui.select(store.records.keys());
+}
+
+/** Duplicates the selection 24 px down-right, on top, and selects the copies. */
+export function duplicateSelection({ store, ui }: Canvas): string[] {
+  const recs = selectedRecs({ store, ui }).sort((a, b) => a.z - b.z);
+  if (!recs.length || !store.canEdit()) return [];
+  const ids = new Set(recs.map((r) => r.id));
+  const top = store.maxZ();
+  const list = recs.map((r, i) => ({ ...store.nodeJSON(r.id)!, x: r.x + DUP_STEP, y: r.y + DUP_STEP, z: top + 1 + i, locked: false, by: store.session.user.get().id, at: Date.now() }));
+  const index = new Map(recs.map((r, i) => [r.id, i]));
+  const links = edgesAmong(store, ids, index);
+  let out: string[] = [];
+  store.action(() => (out = store.addNodes(list, links)));
+  if (out.length) ui.select(out);
+  return out;
+}
+
+/** Edges whose two ends are both in `ids`, as ClipEdges indexed by `index`. */
+export function edgesAmong(store: BoardStore, ids: ReadonlySet<string>, index: ReadonlyMap<string, number>) {
+  const out: import("../interact/clipformat.ts").ClipEdge[] = [];
+  store.edges.forEach((m) => {
+    const from = m.get("from") as { node: string; anchor: "auto" } | undefined;
+    const to = m.get("to") as { node: string; anchor: "auto" } | undefined;
+    if (!from || !to || !ids.has(from.node) || !ids.has(to.node)) return;
+    const label = m.get("label");
+    out.push({
+      from: index.get(from.node)!,
+      to: index.get(to.node)!,
+      edge: {
+        fromAnchor: from.anchor ?? "auto",
+        toAnchor: to.anchor ?? "auto",
+        style: { ...((m.get("style") as object) ?? {}) },
+        label: label ? String(label) : "",
+        by: store.session.user.get().id,
+        at: Date.now(),
+      },
+    });
+  });
+  return out;
+}
+
+export function bringSelectionToFront(c: Canvas) {
+  const ids = [...c.ui.selection.get()];
+  c.store.action(() => c.store.bringToFront(ids));
+}
+
+export function sendSelectionToBack(c: Canvas) {
+  const ids = [...c.ui.selection.get()];
+  c.store.action(() => c.store.sendToBack(ids));
+}
+
+/** Locks the selection, or unlocks it when every selected node is already locked. */
+export function toggleLock(c: Canvas) {
+  const recs = selectedRecs(c);
+  if (!recs.length) return;
+  const lock = !recs.every((r) => r.locked);
+  c.store.action(() => c.store.setLocked(recs.map((r) => r.id), lock));
+}
+
+/** Style patch for the selection (one undo step). Font and size changes ask notes to re-fit their height. */
+export function styleSelection(c: Canvas, patch: Partial<NodeStyle>, types: readonly string[] = ["note"]) {
+  const ids = selectedRecs(c)
+    .filter((r) => types.includes(r.type))
+    .map((r) => r.id);
+  if (!ids.length) return;
+  c.store.action(() => c.store.setStyle(ids, patch));
+  if ("font" in patch || "size" in patch) c.ui.grow.set({ ids: new Set(ids) });
+}
+
+let lastNudge = 0;
+/** Moves the selection by (dx, dy) world px. A burst of key repeats is one undo step. */
+export function nudgeSelection(c: Canvas, dx: number, dy: number) {
+  const recs = selectedRecs(c).filter((r) => !r.locked);
+  if (!recs.length || !c.store.canEdit()) return;
+  const now = performance.now();
+  if (now - lastNudge > CAPTURE_MS) c.store.stopCapturing();
+  lastNudge = now;
+  c.store.moveNodes(new Map(recs.map((r) => [r.id, { x: r.x + dx, y: r.y + dy }])));
+}
+
+/** Fits every node (or nothing, on an empty board) into the viewport. */
+export function zoomToFit(c: Canvas) {
+  const b = boundsOf(c.store.records.values());
+  if (!b) return;
+  const { w, h } = c.ui.size.get();
+  c.ui.view.set(fitView(b, w, h, 72, 1));
+}
+
+export function zoomToSelection(c: Canvas) {
+  const b = boundsOf(selectedRecs(c));
+  if (!b) return;
+  const { w, h } = c.ui.size.get();
+  c.ui.view.set(fitView(b, w, h, 96, 2));
+}
+
+/** 100 % about the viewport centre. */
+export function resetZoom(c: Canvas) {
+  const { w, h } = c.ui.size.get();
+  c.ui.view.set(centerOn(screenToWorld(c.ui.view.get(), { x: w / 2, y: h / 2 }), w, h, 1));
 }

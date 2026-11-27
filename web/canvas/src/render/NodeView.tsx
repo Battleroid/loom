@@ -6,9 +6,12 @@ import type { UIState } from "../store/ui.ts";
 
 export interface NodeViewProps {
   rec: NodeRec;
-  /** Displayed world position (the drag preview while dragging, else rec.x/rec.y). */
+  /** Displayed world geometry (the gesture preview while one runs, else the record's). */
   x: number;
   y: number;
+  w: number;
+  h: number;
+  rot: number;
   selected: boolean;
   editing: boolean;
   autoFocus: boolean;
@@ -19,7 +22,7 @@ export interface NodeViewProps {
 }
 
 /** One absolutely positioned node. Position, size and stacking go through Preact's object style (CSSOM). */
-function NodeViewImpl({ rec, x, y, selected, editing, autoFocus, readOnly, lod, store, ui }: NodeViewProps) {
+function NodeViewImpl({ rec, x, y, w, h, rot, selected, editing, autoFocus, readOnly, lod, store, ui }: NodeViewProps) {
   const def = getNodeDef(rec.type);
   const id = rec.id;
   const setEditing = useCallback(
@@ -36,8 +39,10 @@ function NodeViewImpl({ rec, x, y, selected, editing, autoFocus, readOnly, lod, 
     () => ({ store, readOnly, selected, editing, autoFocus, setEditing, view: ui.view }),
     [store, readOnly, selected, editing, autoFocus, setEditing, ui],
   );
-  const rot = rec.rot ? ` rotate(${rec.rot}deg)` : "";
-  const cls = `lc-node lc-node--${rec.type}${selected ? " is-selected" : ""}${editing ? " is-editing" : ""}`;
+  const r = rot ? ` rotate(${rot}deg)` : "";
+  const cls = `lc-node lc-node--${rec.type}${selected ? " is-selected" : ""}${editing ? " is-editing" : ""}${rec.locked ? " is-locked" : ""}${lod === "card" ? " is-card" : ""}`;
+  // Show the gesture preview size to the component without waiting for the doc write.
+  const shown = w === rec.w && h === rec.h ? rec : { ...rec, w, h };
   return (
     <div
       class={cls}
@@ -45,11 +50,14 @@ function NodeViewImpl({ rec, x, y, selected, editing, autoFocus, readOnly, lod, 
       data-node-type={rec.type}
       data-x={String(Math.round(x))}
       data-y={String(Math.round(y))}
-      data-w={String(Math.round(rec.w))}
-      data-h={String(Math.round(rec.h))}
-      style={{ transform: `translate(${x}px, ${y}px)${rot}`, width: `${rec.w}px`, height: `${rec.h}px`, zIndex: String(Math.round(rec.z)) }}
+      data-w={String(Math.round(w))}
+      data-h={String(Math.round(h))}
+      data-rot={rot ? String(Math.round(rot)) : undefined}
+      data-locked={rec.locked ? "" : undefined}
+      style={{ transform: `translate(${x}px, ${y}px)${r}`, width: `${w}px`, height: `${h}px`, zIndex: String(Math.round(rec.z)) }}
     >
-      <def.Component rec={rec} ctx={ctx} lod={lod} />
+      <def.Component rec={shown} ctx={ctx} lod={lod} />
+      {rec.locked && selected && <span class="lc-node__lock pb-icon pb-icon--lock" aria-label="Locked"></span>}
     </div>
   );
 }

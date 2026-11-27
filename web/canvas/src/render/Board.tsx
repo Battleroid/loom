@@ -1,21 +1,30 @@
 // The canvas tree:
 //
 //   .lc-board
-//     .lc-viewport                pointer/wheel surface, dotted grid background (CSS vars set through CSSOM)
+//     .lc-viewport[data-bg]       pointer/wheel surface and background (CSS vars set through CSSOM)
 //       .lc-world                 transform: translate(x,y) scale(z), set with style.setProperty on view change
-//         svg.lc-edges            world-space edge layer (M3 draws edges here)
+//         svg.lc-edges            world-space edge layer (M7 draws edges here)
 //         .lc-nodes               culled nodes, each .lc-node absolutely positioned by transform
 //       .lc-overlay               screen-space layer for remote presence (M3), pointer-events: none
-//     toolbar, zoom, connection status, notice
+//       .lc-interact              selection frame, handles and marquee (screen space; handles take pointer events)
+//     node menu, context menu, toolbar, zoom and minimap, status, notice, help, registered overlays
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Awareness } from "y-protocols/awareness";
 import { gridStep, visibleWorldRect, worldTransform } from "../geom/viewport.ts";
 import { Interaction } from "../interact/controller.ts";
+import { mountClipboard } from "../interact/clipboard.ts";
+import { growListeners } from "../nodes/note.tsx";
 import type { Presence } from "../presence/presence.ts";
 import type { BoardStore, NodeRec } from "../store/board.ts";
 import { useSignal } from "../store/hooks.ts";
 import type { Session } from "../store/session.ts";
 import type { UIState } from "../store/ui.ts";
+import { rememberView } from "../store/viewmemory.ts";
+import { BoardMenu, useBoardBg } from "../ui/BoardMenu.tsx";
+import { ContextMenu } from "../ui/ContextMenu.tsx";
+import { HelpSheet } from "../ui/Help.tsx";
+import { NodeMenu } from "../ui/NodeMenu.tsx";
+import { SelectionLayer } from "../ui/SelectionFrame.tsx";
 import { ConnStatus, BoardNoticeView } from "../ui/Status.tsx";
 import { Toolbar } from "../ui/Toolbar.tsx";
 import { ZoomControls } from "../ui/Zoom.tsx";
@@ -41,19 +50,29 @@ function useVisible(store: BoardStore, ui: UIState): NodeRec[] {
     const ed = ui.editing.get();
     if (ed) ids.add(ed);
     const out: NodeRec[] = [];
+    // Iterating records keeps a stable (insertion) order, so Preact never reorders DOM nodes on pan.
     for (const r of store.records.values()) if (ids.has(r.id)) out.push(r);
     return out;
   };
   const [list, setList] = useState(compute);
   useEffect(() => {
     let prev = list;
+    let raf = 0;
     const run = () => {
+      raf = 0;
       const next = compute();
       if (next.length !== prev.length || next.some((r, i) => r !== prev[i])) setList((prev = next));
     };
-    const offs = [store.version.subscribe(run), ui.view.subscribe(run), ui.size.subscribe(run), ui.selection.subscribe(run), ui.editing.subscribe(run)];
+    // View changes arrive per pointer move; recompute the culled set at most once per frame.
+    const soon = () => {
+      if (!raf) raf = requestAnimationFrame(run);
+    };
+    const offs = [store.version.subscribe(run), ui.view.subscribe(soon), ui.size.subscribe(run), ui.selection.subscribe(run), ui.editing.subscribe(run)];
     run();
-    return () => offs.forEach((f) => f());
+    return () => {
+      offs.forEach((f) => f());
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [store, ui]);
   return list;
 }
@@ -69,13 +88,15 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
   const editing = useSignal(ui.editing);
   const autoFocus = useSignal(ui.autoFocus);
   const drag = useSignal(ui.drag);
+  const gesture = useSignal(ui.gesture);
   const panning = useSignal(ui.panning);
   const tool = useSignal(ui.tool);
   const lod = useSignal(ui.lod);
   const extraOverlays = useSignal(overlays);
+  const bg = useBoardBg(store);
   const visible = useVisible(store, ui);
 
-  // World transform and grid follow the view without re-rendering the tree.
+  // World transform and background grid follow the view without re-rendering the tree.
   useLayoutEffect(() => {
     const vp = viewport.current!;
     const wl = world.current!;
@@ -86,6 +107,7 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
       vp.style.setProperty("--lc-grid-step", `${step}px`);
       vp.style.setProperty("--lc-grid-x", `${((v.x % step) + step) % step}px`);
       vp.style.setProperty("--lc-grid-y", `${((v.y % step) + step) % step}px`);
+      vp.style.setProperty("--lc-zoom", String(v.zoom));
     };
     apply();
     return ui.view.subscribe(apply);
@@ -100,14 +122,20 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
     return () => ro.disconnect();
   }, [ui]);
 
+  useLayoutEffect(() => rememberView(session.boardId, ui), [session, ui]);
+
   useEffect(() => {
     const it = new Interaction(viewport.current!, { store, ui }, presence);
     const unmount = presence.mount({ overlay: overlay.current!, view: ui.view, awareness, selfId: awareness.clientID });
+    const unclip = mountClipboard(store, ui, session);
+    const offGrow = ui.grow.subscribe((g) => g && growListeners.run(g.ids));
     return () => {
       it.destroy();
       unmount();
+      unclip();
+      offGrow();
     };
-  }, [store, ui, presence, awareness]);
+  }, [store, ui, presence, awareness, session]);
 
   // Drop selection entries whose nodes were deleted (here or remotely).
   useEffect(
@@ -126,14 +154,15 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
     if (readOnly) {
       ui.tool.set("select");
       ui.drag.set(null);
+      ui.contextMenu.set(null);
     }
   }, [readOnly, ui]);
 
   const empty = store.records.size === 0;
-  const vpClass = `lc-viewport${panning ? " is-panning" : ""}${tool === "hand" ? " is-hand" : ""}${drag ? " is-dragging" : ""}`;
+  const vpClass = `lc-viewport${panning ? " is-panning" : ""}${tool === "hand" ? " is-hand" : ""}${gesture ? ` is-${gesture}` : ""}${gesture === "move" ? " is-dragging" : ""}`;
   return (
-    <div class="lc-board" data-readonly={readOnly ? "" : undefined}>
-      <div ref={viewport} class={vpClass} aria-label="Board" role="application">
+    <div class="lc-board" data-readonly={readOnly ? "" : undefined} data-bg={bg}>
+      <div ref={viewport} class={vpClass} aria-label="Board" role="application" data-bg={bg}>
         <div ref={world} class="lc-world">
           <svg class="lc-edges" aria-hidden="true" width="1" height="1">
             <g data-edges=""></g>
@@ -147,6 +176,9 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
                   rec={r}
                   x={p ? p.x : r.x}
                   y={p ? p.y : r.y}
+                  w={p ? p.w : r.w}
+                  h={p ? p.h : r.h}
+                  rot={p ? p.rot : r.rot}
                   selected={selection.has(r.id)}
                   editing={editing === r.id}
                   autoFocus={autoFocus === r.id}
@@ -160,20 +192,24 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
           </div>
         </div>
         <div ref={overlay} class="lc-overlay" aria-hidden="true"></div>
+        <SelectionLayer store={store} ui={ui} readOnly={readOnly} />
         {empty && (
           <p class="lc-empty">{readOnly ? "Nothing on this board yet." : "Double-click anywhere to add a note."}</p>
         )}
       </div>
-      <Toolbar store={store} ui={ui} session={session} readOnly={readOnly} />
-      {extraOverlays.map((O, i) => (
-        <O key={i} store={store} ui={ui} session={session} readOnly={readOnly} />
-      ))}
+      <NodeMenu store={store} ui={ui} readOnly={readOnly} />
+      <ContextMenu store={store} ui={ui} readOnly={readOnly} />
+      <Toolbar store={store} ui={ui} session={session} readOnly={readOnly} boardMenu={!readOnly && <BoardMenu store={store} />} />
       <div class="lc-corner">
         {role === "viewer" && <span class="lc-viewonly">view only</span>}
         <ConnStatus session={session} />
       </div>
-      <ZoomControls ui={ui} />
+      <ZoomControls ui={ui} store={store} />
       <BoardNoticeView session={session} />
+      <HelpSheet ui={ui} readOnly={readOnly} />
+      {extraOverlays.map((O, i) => (
+        <O key={i} store={store} ui={ui} session={session} readOnly={readOnly} />
+      ))}
     </div>
   );
 }

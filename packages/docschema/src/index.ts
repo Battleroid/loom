@@ -15,6 +15,7 @@ export interface NodeStyle {
   font?: "sans" | "serif" | "mono" | "hand";
   size?: number; // font px at zoom 1
   align?: "left" | "center" | "right";
+  sized?: boolean; // notes: true once resized by hand; until then the editing client grows h to fit the text
 }
 
 export interface MediaData {
