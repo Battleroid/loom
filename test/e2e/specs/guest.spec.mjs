@@ -96,7 +96,7 @@ test("a view-link guest sees cursors as Collaborator; an editor sees real names"
       await guest.locator("[data-presence-strip]").screenshot({ path: path.join(SHOTS, `avatar-strip-guest-${scheme}.png`) });
       // bob's strip: two-letter initials ("EA" for e2e-admin) clear of the status dot.
       await bob.emulateMedia({ colorScheme: scheme });
-      await expect(bob.locator(".lc-pr-avatar__letters").first()).toHaveText("EA");
+      await expect(bob.locator(".lc-pr-avatar__letters").filter({ hasText: /^EA$/ })).toHaveCount(1);
       await bob.locator("[data-presence-strip]").screenshot({ path: path.join(SHOTS, `avatar-strip-${scheme}.png`) });
     }
   });
