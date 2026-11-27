@@ -1,0 +1,25 @@
+{
+  "name": "@loom/sync",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs --tests && node --test --test-concurrency=1 \"dist-test/*.test.mjs\""
+  },
+  "dependencies": {
+    "lib0": "0.2.120",
+    "ws": "8.23.1",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
