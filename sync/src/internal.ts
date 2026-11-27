@@ -68,9 +68,14 @@ export function projectState(state: Uint8Array) {
 
 export function internalHandler(store: DocStore, verifier: TicketVerifier) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const path = new URL(req.url ?? "/", "http://internal").pathname;
     const method = req.method ?? "GET";
+    let path = "";
     try {
+      try {
+        path = new URL(req.url ?? "/", "http://internal").pathname;
+      } catch {
+        throw new HttpError(400, "Bad request.");
+      }
       if (path === "/healthz") {
         if (method !== "GET" && method !== "HEAD") throw new HttpError(405, "Method not allowed.");
         send(res, 200, { ok: true });

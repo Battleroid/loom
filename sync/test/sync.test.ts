@@ -233,6 +233,32 @@ test("kick: newRole closes 4012, without it 4003, selectors match user, link and
   }
 });
 
+test("nothing a socket sends after a server-side close is applied", async () => {
+  const h = await startHarness();
+  h.go.addBoard(BOARD);
+  try {
+    const c = await connectSynced(h, BOARD, mint({ b: BOARD, u: "user1111user1111" }));
+    addNote(c, "before");
+    await waitFor(() => h.go.postedCount === 1, "positive control posted");
+    const board = h.sync.store.boards.get(BOARD)!;
+    const conn = [...board.conns][0] as unknown as { close(code: number, r: string): void; receive(d: Uint8Array): void };
+    // A peer that ignores the close frame keeps talking: simulate its frames arriving after the kick.
+    conn.close(4003, "access revoked");
+    const late = new Y.Doc();
+    nodes(late).set("latenode0001", nodeToY({ type: "note", x: 0, y: 0, w: 10, h: 10, z: 0, rot: 0, locked: false, style: {}, by: "", at: 0, text: "after" }));
+    const enc = encoding.createEncoder();
+    encoding.writeVarUint(enc, 0);
+    syncProtocol.writeUpdate(enc, Y.encodeStateAsUpdate(late));
+    conn.receive(encoding.toUint8Array(enc));
+    assert.equal((await c.closed).code, 4003);
+    await sleep(150);
+    assert.deepEqual(noteTexts(board.doc), ["before"]);
+    assert.equal(h.go.postedCount, 1);
+  } finally {
+    await h.stop();
+  }
+});
+
 test("se expiry closes the socket with 4010", async () => {
   const h = await startHarness();
   h.go.addBoard(BOARD);

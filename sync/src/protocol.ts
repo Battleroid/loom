@@ -39,9 +39,17 @@ const sameIdentity = (a: TicketPayload, b: TicketPayload) => a.u !== "" && a.u =
 export class Conn implements Peer {
   ownedClientId: number | null = null;
   droppedWrites = 0;
+  /** The socket is gone or going (either side); no more sends. */
   closing = false;
+  /**
+   * The server closed this socket (kick, role change, se, caps). ws keeps
+   * emitting messages until the peer answers the close frame, so everything
+   * after this point is dropped: a kicked editor must not keep writing.
+   */
+  revoked = false;
   alive = true;
   private seTimer: NodeJS.Timeout | null = null;
+  private killTimer: NodeJS.Timeout | null = null;
 
   constructor(
     readonly ws: WebSocket,
@@ -69,7 +77,10 @@ export class Conn implements Peer {
   close(code: number, reason: string): void {
     if (this.closing) return;
     this.closing = true;
+    this.revoked = true;
     this.clearTimers();
+    // A peer that never answers the close frame is cut off.
+    this.killTimer = setTimeout(() => this.ws.terminate(), 5000);
     log.info("socket closed by server", { board: this.board.id, user: this.ticket.u, link: this.ticket.l, code, reason });
     this.ws.close(code, reason);
   }
@@ -77,6 +88,14 @@ export class Conn implements Peer {
   clearTimers(): void {
     if (this.seTimer) clearTimeout(this.seTimer);
     this.seTimer = null;
+  }
+
+  /** The socket has fully closed. */
+  closed(): void {
+    this.closing = true;
+    this.clearTimers();
+    if (this.killTimer) clearTimeout(this.killTimer);
+    this.killTimer = null;
   }
 
   /** The board is loaded: start the sync handshake. */
@@ -104,6 +123,7 @@ export class Conn implements Peer {
 
   /** Entry point for every incoming message. */
   receive(data: Uint8Array): void {
+    if (this.revoked) return;
     if (this.board.state === "loading") {
       this.store.enqueue(this.board, this, data);
       return;
@@ -112,7 +132,7 @@ export class Conn implements Peer {
   }
 
   handle(data: Uint8Array): void {
-    if (this.board.state !== "ready") return;
+    if (this.board.state !== "ready" || this.revoked) return;
     // Messages replayed after a load can belong to a socket that has since
     // gone; its document updates still count, its presence does not.
     try {

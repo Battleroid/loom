@@ -85,7 +85,12 @@ export function createSyncServer(cfg: SyncConfig): SyncServer {
 
   publicServer.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on("error", () => socket.destroy());
-    const url = new URL(req.url ?? "/", "http://sync");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://sync");
+    } catch {
+      return reject(socket, 400, "Bad Request");
+    }
     const m = BOARD_PATH.exec(url.pathname);
     if (!m) return reject(socket, 404, "Not Found");
     if (shuttingDown) return reject(socket, 503, "Service Unavailable");
@@ -113,8 +118,7 @@ export function createSyncServer(cfg: SyncConfig): SyncServer {
     ws.on("error", (err) => log.debug("socket error", { board: boardId, err }));
     ws.on("close", (code) => {
       conns.delete(conn);
-      conn.closing = true;
-      conn.clearTimers();
+      conn.closed();
       store.detach(board, conn);
       log.debug("socket closed", { board: boardId, user: ticket.u, link: ticket.l, code });
     });
