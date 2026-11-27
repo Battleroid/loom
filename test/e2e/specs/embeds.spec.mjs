@@ -89,10 +89,10 @@ test("Instagram, YouTube and a page with no preview", async ({ page }) => {
   await expect(ig.locator(".lc-link")).toHaveAttribute("data-provider", "instagram");
   await expect.poll(() => imagesLoaded(ig)).toBe(true);
 
-  // Only the card is tested here. The live player for this video says "This video is unavailable" in any
-  // third-party embed (checked 2026-11: youtube-nocookie.com and youtube.com/embed, with and without origin=,
-  // sandbox or autoplay, while "Me at the zoo" plays in the same page). Label music videos restrict embedded
-  // playback themselves, so it is not a loom bug; the real-providers check below uses an unrestricted video.
+  // Only the card is tested here. The live player for this video (and other label music videos) shows "This video
+  // is unavailable" when the board is served from an IP address or localhost origin. It plays with the same src and
+  // iframe attributes from a hostname origin; checked 2026-11 in Chrome, while "Me at the zoo" played from both.
+  // YouTube restricts these videos by embedding origin, so loom changes nothing. Use a real hostname to see them play.
   await paste(page, "https://youtu.be/dQw4w9WgXcQ?t=43");
   const yt = page.locator("[data-node-type=link]").nth(1);
   await expect(yt.locator("[data-link-text]")).toContainText("Never Gonna Give You Up", { timeout: 15_000 });
