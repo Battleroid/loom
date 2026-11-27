@@ -131,8 +131,13 @@ export function membersSection(root, base, { describe, what, canRemove }) {
 
   async function change(m, sel) {
     try {
-      render((await api('PUT', `${B()}/${encodeURIComponent(m.id)}`, { role: sel.value })).members);
-      done('Role changed', `${m.name || m.username} ${roleWord(sel.value)} now.`);
+      const members = (await api('PUT', `${B()}/${encodeURIComponent(m.id)}`, { role: sel.value })).members;
+      render(members);
+      // Say what is true now: a role through the project can be higher than the one just set here.
+      const now = members.find((x) => x.id === m.id);
+      const name = m.name || m.username;
+      if (now && now.role !== sel.value) done('Role set', `${name} still ${roleWord(now.role)} through the project.`);
+      else done('Role changed', `${name} ${roleWord(sel.value)} now.`);
     } catch (e) {
       sel.value = m.role;
       fail('Role not changed', e);
@@ -212,4 +217,20 @@ export function membersSection(root, base, { describe, what, canRemove }) {
   addBtn.addEventListener('click', add);
   bindEnter();
   return { load };
+}
+
+/**
+ * enterClicks fixes Enter in a form[method=dialog]: implicit submission would click the form's first submit button,
+ * which is the head's Close. Enter in a text field instead clicks pick(input) (null: nothing). Fields that handle Enter
+ * themselves (the member picker, an open combobox) call preventDefault first and are left alone.
+ */
+export function enterClicks(dlg, pick) {
+  dlg.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing) return;
+    const t = e.target;
+    if (!(t instanceof HTMLInputElement) || ['checkbox', 'radio', 'button', 'submit', 'reset'].includes(t.type)) return;
+    e.preventDefault();
+    const b = pick(t);
+    if (b && !b.disabled) b.click();
+  });
 }

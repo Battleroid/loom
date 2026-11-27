@@ -2,7 +2,7 @@
 // accounts (PATCH /api/admin/users/{id}). The page reloads after a change
 // so the table is always the server's view.
 import { pbConfirm } from '/static/vendor/patchbay/patchbay.mjs';
-import { api, fail } from './lib.js';
+import { api, enterClicks, fail } from './lib.js';
 
 const dlg = document.getElementById('new-user-dialog');
 const form = dlg?.querySelector('[data-user-form]');
@@ -57,3 +57,5 @@ document.addEventListener('click', async (e) => {
     fail('Not changed', x);
   }
 });
+
+if (dlg) enterClicks(dlg, () => dlg.querySelector('[data-user-create]'));

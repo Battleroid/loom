@@ -27,7 +27,7 @@
 <dialog class="pb-dialog" id="new-user-dialog">
 <form method="dialog" data-user-form>
   <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New user</h3><p class="pb-dialog__sub">Give them the password yourself; they can change it in Settings.</p></div>
-    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
   <div class="pb-dialog__body pb-form">
     <div class="pb-field"><label class="pb-field__label" for="nu-username">Username</label><span class="pb-input"><input id="nu-username" name="username" required maxlength="32" autocomplete="off" autofocus></span></div>
     <div class="pb-field"><label class="pb-field__label" for="nu-email">Email <span class="pb-field__opt">optional</span></label><span class="pb-input"><input id="nu-email" name="email" type="email" autocomplete="off"></span></div>
@@ -35,6 +35,6 @@
     <label class="pb-check"><input type="checkbox" name="admin"> Site admin (owner of every board)</label>
     <p class="pb-field__help loom-share__err" data-user-err role="alert" hidden></p>
   </div>
-  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel">Cancel</button><button class="pb-btn pb-btn--primary" value="create" data-user-create>Create user</button></div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="create" data-user-create>Create user</button></div>
 </form>
 </dialog>{{end}}

@@ -652,3 +652,28 @@ func mustURL(s string) *url.URL {
 	}
 	return u
 }
+
+// /s/ lookups are rate-limited per client address; only misses count.
+func TestRedeemRateLimit(t *testing.T) {
+	e := newEnv(t)
+	s := e.s
+	oc := s.SignIn(t, s.CreateUser(t, "ann", auth.RoleUser).ID)
+	board := e.board(oc, e.project(oc, "P"), "B")
+	l := e.link(oc, board, "view", 0)
+	for i := range 40 {
+		if st, _ := e.open(s.Client(), l.URL); st != 303 {
+			t.Fatalf("live link open %d: %d", i, st)
+		}
+	}
+	res, _ := testutil.Do(t, s.Client(), s.Request(t, "GET", "/s/"+strings.Repeat("A", 43), nil))
+	if res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("Referrer-Policy") != "no-referrer" {
+		t.Errorf("headers %v", res.Header)
+	}
+	for range 29 {
+		e.open(s.Client(), "/s/"+strings.Repeat("B", 43))
+	}
+	res, _ = testutil.Do(t, s.Client(), s.Request(t, "GET", "/s/"+strings.Repeat("C", 43), nil))
+	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") == "" {
+		t.Errorf("after 30 misses: %d %q", res.StatusCode, res.Header.Get("Retry-After"))
+	}
+}

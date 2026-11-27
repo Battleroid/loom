@@ -167,7 +167,11 @@ func (s *Service) redeem(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
-	if ok, wait := s.lookup.Allow(clientip.LimitKey(clientip.From(r.Context()))); !ok {
+	// Only misses count: a token is 256 bits, so the limit is against
+	// guessing, and a live link opened by many people behind one address
+	// (or one proxy) never runs out.
+	key := clientip.LimitKey(clientip.From(r.Context()))
+	if ok, wait := s.lookup.Allow(key); !ok {
 		h.Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
 		s.d.Errors.Error(w, r, http.StatusTooManyRequests, "Too many link lookups. Try again in a minute.")
 		return
@@ -182,6 +186,7 @@ func (s *Service) redeem(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	s.lookup.Refund(key)
 	p := auth.FromContext(ctx)
 	switch l.Kind {
 	case KindView:

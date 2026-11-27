@@ -35,18 +35,18 @@
 <dialog class="pb-dialog pb-dialog--sm" id="rename-dialog">
 <form method="dialog" data-rename-form>
   <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" data-rename-title>Rename</h3></div>
-    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
   <div class="pb-dialog__body">
     <div class="pb-field"><label class="pb-field__label" for="rename-name">Name</label><span class="pb-input"><input id="rename-name" name="name" required maxlength="80" autocomplete="off" autofocus data-rename-input></span></div>
   </div>
-  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel">Cancel</button><button class="pb-btn pb-btn--primary" value="save" data-rename-save>Rename</button></div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="save" data-rename-save>Rename</button></div>
 </form>
 </dialog>
 
 <dialog class="pb-dialog pb-dialog--lg pb-dialog--scroll pb-share loom-share" id="members-dialog">
 <form method="dialog">
   <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" data-members-title>Project members</h3><p class="pb-dialog__sub">Members have their role on every board in the project.</p></div>
-    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
   <div class="pb-dialog__body loom-share__body">
     <section class="pb-share__sec" aria-labelledby="members-people-h"><h4 id="members-people-h">people with access</h4>
       <div class="pb-share__invite loom-share__invite">

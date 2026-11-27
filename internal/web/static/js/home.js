@@ -2,7 +2,7 @@
 // and project members (the same people section as the board share dialog).
 // app.js has already run pbInit on the page.
 import { pbConfirm } from '/static/vendor/patchbay/patchbay.mjs';
-import { api, done, fail, membersSection, roleWord } from './lib.js';
+import { api, done, enterClicks, fail, membersSection, roleWord } from './lib.js';
 
 const renameDlg = document.getElementById('rename-dialog');
 const membersDlg = document.getElementById('members-dialog');
@@ -65,7 +65,7 @@ async function deleteBoard(item) {
 async function archiveProject(p) {
   const ok = await pbConfirm({
     title: `Archive “${p.name}”?`,
-    body: 'The project and all its boards leave everyone’s list and stop opening, including through share links. Anyone with a board open is shut out. Restoring an archived project needs the server’s admin.',
+    body: 'The project and all its boards leave everyone’s list and stop opening, including through share links. Anyone with a board open is shut out. loom has no way to bring it back yet.',
     confirm: 'Archive project', danger: true,
   });
   if (!ok) return;
@@ -110,3 +110,6 @@ document.addEventListener('click', (e) => {
     people.load();
   }
 });
+
+if (renameDlg) enterClicks(renameDlg, () => renameDlg.querySelector('[data-rename-save]'));
+if (membersDlg) enterClicks(membersDlg, () => null);

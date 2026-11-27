@@ -3,7 +3,7 @@
 // and links and talks to /api/boards/{id}/members and /links
 // (docs/contracts.md, "Members and links API").
 import { pbConfirm, pbInit } from '/static/vendor/patchbay/patchbay.mjs';
-import { api, done, fail, h, icon, membersSection, roleWord, when } from './lib.js';
+import { api, done, enterClicks, fail, h, icon, membersSection, roleWord, when } from './lib.js';
 
 const dlg = document.getElementById('share-dialog');
 if (dlg) setup(dlg);
@@ -122,5 +122,6 @@ function setup(dlg) {
     people.load();
     loadLinks();
   });
+  enterClicks(dlg, (input) => (input === label ? make : null));
   pbInit(dlg);
 }

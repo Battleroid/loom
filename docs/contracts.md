@@ -42,7 +42,7 @@ Every internal HTTP call, in either direction, carries `Authorization: Bearer <l
  "n":"<display name>","c":"#rrggbb","a":"<avatar url or ''>","exp":<unix s, now+60>,"se":<unix s, now+12h or link expiry if sooner>,"j":"<16-byte random hex>"}
 ```
 
-- Exactly one of `u` and `l` is non-empty. `l` means an anonymous view-link viewer, whose `r` is always `viewer`.
+- Exactly one of `u` and `l` is non-empty. `l` means a view-link guest, whose `r` is always `viewer`: anonymous, or (M1) signed in with no role of their own on the board (see Share links).
 
 **Connecting.** The client opens `wss://<host>/ws/{boardId}?t=<ticket>`. Caddy strips `t` from its access logs.
 
