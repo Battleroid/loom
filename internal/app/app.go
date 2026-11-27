@@ -21,6 +21,7 @@ import (
 	"github.com/Battleroid/loom/internal/syncapi"
 	"github.com/Battleroid/loom/internal/syncclient"
 	"github.com/Battleroid/loom/internal/synckey"
+	"github.com/Battleroid/loom/internal/unfurl"
 	"github.com/Battleroid/loom/internal/web"
 )
 
@@ -98,6 +99,7 @@ func (a *App) build(opts Options) error {
 	rt.HandleFunc("GET /healthz", a.healthz, web.Public())
 	a.Accounts.Register(rt)
 	a.Boards.Register(rt)
+	unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg}).Register(rt)
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())
 		a.Log.Warn("LOOM_DEV_WS_PROXY is set: proxying /ws/* to the sync sidecar (dev only)", "target", cfg.DevWSProxy.Host)
