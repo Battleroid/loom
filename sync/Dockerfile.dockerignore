@@ -1,0 +1,8 @@
+**/node_modules
+**/.git
+.worktrees
+sync/dist
+sync/dist-test
+bin
+test
+web

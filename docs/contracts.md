@@ -16,7 +16,7 @@ For dev runs without Caddy, if `LOOM_DEV_WS_PROXY=http://127.0.0.1:1234` is set,
 
 ## Shared secret
 
-`LOOM_SYNC_SECRET` must be at least 32 bytes and is set on both services. Each purpose gets its own key, derived as:
+`LOOM_SYNC_SECRET` must be at least 32 bytes and is set on both services. When it comes from `LOOM_SYNC_SECRET_FILE`, surrounding whitespace (such as a trailing newline) is trimmed before use. Each purpose gets its own key, derived as:
 
 - `ticketKey = HMAC-SHA256(LOOM_SYNC_SECRET, "loom ticket v1")`
 - `internalKey = HMAC-SHA256(LOOM_SYNC_SECRET, "loom internal v1")`
@@ -73,12 +73,12 @@ The protocol is y-websocket's framing, with lib0 varint message types:
 - `1` awareness (y-protocols/awareness)
 
 **Viewer enforcement in the sidecar:**
-- A viewer's SyncStep1 is answered.
+- A viewer's SyncStep1 is answered. The sidecar sends its own SyncStep1 only to editors and owners, after the doc has loaded, so a well-behaved viewer never sends a SyncStep2.
 - A viewer's SyncStep2 and Update messages are dropped without a reply. They are also counted, and the socket is closed with `4003` after 50.
 
 **Awareness handling.** For every awareness update from a socket, the sidecar:
 - accepts only client ids that socket owns (a socket owns the first client id it sends);
-- overwrites `state.user` with the identity from the ticket. An anonymous viewer gets `{id:"anon:<l>:<clientID>", name:"Guest", role:"viewer"}`.
+- overwrites `state.user` with the identity from the ticket. An anonymous viewer gets `{id:"anon:<l>:<clientID>", name:"Guest", role:"viewer"}`, plus `color` from the ticket and `avatar:""` so the value still fits `PresenceUser`.
 
 **Size limits.** A message is capped at 1 MiB and a document at 50 MiB of encoded state. Either overflow closes the socket with `4008`.
 
@@ -102,7 +102,7 @@ The snapshot write is one transaction. It:
 
 | Method and path | Body | Effect |
 |---|---|---|
-| `POST /internal/docs/{id}/flush` | | Persists all pending updates and a fresh snapshot, then answers `204`. If the doc isn't loaded, it answers `204` without doing anything. |
+| `POST /internal/docs/{id}/flush` | | Persists all pending updates and a fresh snapshot, then answers `204`. If the doc isn't loaded, it answers `204` without doing anything. If Go rejects the snapshot with `409` it answers `409`; if posting or the snapshot write fails it answers `502`. |
 | `POST /internal/docs/{id}/kick` | `{"userId"?:s,"linkId"?:s,"all"?:bool,"newRole"?:"viewer\|editor\|owner"}` | Applies to matching sockets. With `newRole` they close with `4012`; without it they close with `4003`. Then `204`. |
 | `POST /internal/encode` | `{"projection":{…}}` | `200 {"state":b64}`, built with `docschema.fromJSON`. Used by import. |
 | `POST /internal/project` | `{"state":b64}` | `200 {"projection":{…},"refs":{…}}`. Used by export when `projection_json` is missing. |
