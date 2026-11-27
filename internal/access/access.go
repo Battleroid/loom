@@ -254,6 +254,14 @@ func userRole(p *auth.Principal, projectOwner string) Role {
 	return None
 }
 
+// BoardMemberRoleSQL is the role a board_members row (aliased bm, with
+// LEFT JOIN share_links l ON l.id = bm.via_link_id) grants now, its one
+// argument the current unix ms: the row's role, or once the edit link that
+// made it has expired, its prior_role (or none). Access resolution and the
+// home page's board list both use it, so neither waits for the share
+// sweeper to rewrite the row.
+const BoardMemberRoleSQL = `CASE WHEN l.expires_at IS NOT NULL AND l.expires_at <= ? THEN coalesce(bm.prior_role, '') ELSE bm.role END`
+
 // memberRole is the higher of the user's board_members and project_members
 // roles. A board row an edit link made stops counting once that link has
 // expired, even before the share sweeper rewrites it (docs/contracts.md,
@@ -262,7 +270,7 @@ func userRole(p *auth.Principal, projectOwner string) Role {
 // that expiry, so tickets end there.
 func (rs *Resolver) memberRole(ctx context.Context, userID string, b *Board) (Role, error) {
 	now := db.Millis(rs.now())
-	rows, err := rs.db.R.QueryContext(ctx, `SELECT CASE WHEN l.expires_at IS NOT NULL AND l.expires_at <= ? THEN coalesce(bm.prior_role, '') ELSE bm.role END,
+	rows, err := rs.db.R.QueryContext(ctx, `SELECT `+BoardMemberRoleSQL+`,
 			CASE WHEN l.expires_at IS NOT NULL AND l.expires_at > ? THEN l.expires_at ELSE 0 END, coalesce(bm.prior_role, '')
 		FROM board_members bm LEFT JOIN share_links l ON l.id = bm.via_link_id WHERE bm.board_id = ? AND bm.user_id = ?
 		UNION ALL SELECT role, 0, '' FROM project_members WHERE project_id = ? AND user_id = ?`, now, now, b.ID, userID, b.ProjectID, userID)

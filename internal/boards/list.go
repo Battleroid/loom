@@ -58,15 +58,19 @@ func NewStore(d *db.DB) *Store { return &Store{db: d, now: time.Now} }
 // live boards (most recently changed first): projects they own or are a
 // member of (every board), and projects where only some boards are shared
 // with them (those boards). Site admins see their own and shared projects
-// here like anyone else, as owners.
+// here like anyone else, as owners. A board role an edit link gave counts
+// only until that link expires, as in access resolution
+// (access.BoardMemberRoleSQL), not until the share sweeper catches up.
 func (s *Store) Projects(ctx context.Context, p *auth.Principal) ([]Project, error) {
 	uid := p.UserID
+	now := db.Millis(s.now())
 	rows, err := s.db.R.QueryContext(ctx, `SELECT p.id, p.slug, p.name, p.owner_id, coalesce(nullif(u.display_name, ''), u.username), p.created_at, coalesce(pm.role, '')
 		FROM projects p JOIN users u ON u.id = p.owner_id
 		LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = ?
 		WHERE p.archived_at IS NULL AND (p.owner_id = ? OR pm.user_id IS NOT NULL OR EXISTS (
-			SELECT 1 FROM board_members bm JOIN boards b ON b.id = bm.board_id WHERE b.project_id = p.id AND b.deleted_at IS NULL AND bm.user_id = ?))
-		ORDER BY p.created_at, p.id`, uid, uid, uid)
+			SELECT 1 FROM board_members bm JOIN boards b ON b.id = bm.board_id LEFT JOIN share_links l ON l.id = bm.via_link_id
+			WHERE b.project_id = p.id AND b.deleted_at IS NULL AND bm.user_id = ? AND `+access.BoardMemberRoleSQL+` != ''))
+		ORDER BY p.created_at, p.id`, uid, uid, uid, now)
 	if err != nil {
 		return nil, err
 	}
@@ -93,10 +97,11 @@ func (s *Store) Projects(ctx context.Context, p *auth.Principal) ([]Project, err
 	if err := rows.Err(); err != nil || len(out) == 0 {
 		return out, err
 	}
-	brows, err := s.db.R.QueryContext(ctx, `SELECT b.id, b.project_id, b.name, b.slug, b.created_at, b.updated_at, coalesce(bm.role, '')
+	brows, err := s.db.R.QueryContext(ctx, `SELECT b.id, b.project_id, b.name, b.slug, b.created_at, b.updated_at, coalesce(`+access.BoardMemberRoleSQL+`, '')
 		FROM boards b LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = ?
+		LEFT JOIN share_links l ON l.id = bm.via_link_id
 		JOIN projects p ON p.id = b.project_id
-		WHERE b.deleted_at IS NULL AND p.archived_at IS NULL ORDER BY b.updated_at DESC, b.id`, uid)
+		WHERE b.deleted_at IS NULL AND p.archived_at IS NULL ORDER BY b.updated_at DESC, b.id`, now, uid)
 	if err != nil {
 		return nil, err
 	}
