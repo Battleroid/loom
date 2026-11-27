@@ -58,7 +58,7 @@ const WRITE_MS = 33; // ~30 Hz doc writes while dragging
 const GROUP_MIN = { w: 8, h: 8 };
 const SNAP_PX = 6; // screen px within which moves and resizes snap
 const EDGE_HIT_PX = 7; // screen px from a curve that still hits it
-const HOVER_PX = 26; // screen px around a node that still counts as hovering it (the connectors sit out there)
+const HOVER_PX = 42; // screen px around a node that still counts as hovering it (the connectors sit out there)
 const ANCHOR_PX = 20; // dropping within this of a side's connector pins the edge to that side
 const NEW_NOTE_PX = 56; // a connector dragged at least this far onto empty board makes a new note there
 

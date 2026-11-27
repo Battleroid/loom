@@ -134,9 +134,10 @@ export function SelectionLayer({ store, ui, readOnly }: { store: BoardStore; ui:
   return (
     <div class="lc-interact">
       {lines}
+      {/* Connectors before the frame, so a resize handle wins wherever the two hit areas meet. */}
+      {connectors}
       {frame}
       {box}
-      {connectors}
       {ends}
     </div>
   );

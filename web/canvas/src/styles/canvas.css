@@ -938,7 +938,8 @@
 .lc-board[data-theme="darkroom"] .lc-note {
   --paper-ink: oklch(0.24 0.02 60);
   --paper-line: oklch(0.7 0.03 70);
-  box-shadow: 0 2px 3px oklch(0 0 0 / 0.45), 0 14px 34px oklch(0 0 0 / 0.5);
+  /* Darker than the kit shadow but no wider: a wide blur on every note costs frames while panning. */
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.5), 0 6px 18px oklch(0 0 0 / 0.42);
 }
 
 /* Blueprint: indigo board, a cyan grid, notes drawn as outlines. */

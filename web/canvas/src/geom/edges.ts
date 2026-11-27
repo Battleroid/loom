@@ -14,8 +14,8 @@ export interface Box extends Rect {
   rot?: number;
 }
 
-/** Screen px from a node's side midpoint to its connector dot (outside the resize pills). */
-export const CONNECTOR_OUT = 18;
+/** Screen px from a node's side midpoint to its connector dot: clear of the resize pills and their hit areas. */
+export const CONNECTOR_OUT = 28;
 
 /** World px between a node's edge and the end of a line attached to it. */
 export const GAP = 6;
