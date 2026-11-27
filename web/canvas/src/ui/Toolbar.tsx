@@ -15,9 +15,10 @@ export interface ToolbarProps {
   boardMenu?: ComponentChildren;
 }
 
-function ToolButton({ def, ctx }: { def: ToolDef; ctx: ChromeContext }) {
+/** A registered tool. It reads as pressed while ui.tool is its id (tools that are modes, such as Arrow). */
+function ToolButton({ def, ctx, pressed }: { def: ToolDef; ctx: ChromeContext; pressed?: boolean }) {
   return (
-    <button type="button" class="pb-btn pb-btn--sm" data-tool={def.id} title={def.label} onClick={() => def.run(ctx)}>
+    <button type="button" class="pb-btn pb-btn--sm" data-tool={def.id} title={def.label} aria-pressed={pressed || undefined} onClick={() => def.run(ctx)}>
       {def.icon && <span class={`pb-icon pb-icon--${def.icon}`} aria-hidden="true"></span>}
       {def.label}
     </button>
@@ -39,7 +40,7 @@ export function Toolbar({ store, ui, session, readOnly, boardMenu }: ToolbarProp
       <div class="lc-dock">
         <div class="lc-toolbar" role="toolbar" aria-label="Board tools">
           {extra.map((t) => (
-            <ToolButton key={t.id} def={t} ctx={ctx} />
+            <ToolButton key={t.id} def={t} ctx={ctx} pressed={tool === t.id} />
           ))}
         </div>
       </div>
@@ -73,7 +74,7 @@ export function Toolbar({ store, ui, session, readOnly, boardMenu }: ToolbarProp
             Note
           </button>
           {extra.map((t) => (
-            <ToolButton key={t.id} def={t} ctx={ctx} />
+            <ToolButton key={t.id} def={t} ctx={ctx} pressed={tool === t.id} />
           ))}
         </div>
         <span class="lc-toolbar__sep" aria-hidden="true"></span>

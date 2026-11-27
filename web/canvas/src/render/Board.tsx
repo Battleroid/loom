@@ -3,7 +3,8 @@
 //   .lc-board
 //     .lc-viewport[data-bg]       pointer/wheel surface and background (CSS vars set through CSSOM)
 //       .lc-world                 transform: translate(x,y) scale(z), set with style.setProperty on view change
-//         svg.lc-edges            world-space edge layer (M7 draws edges here)
+//         svg.lc-edges            world-space edges (Edges.tsx), under the nodes
+//         .lc-edge-labels         edge labels at each curve's midpoint
 //         .lc-nodes               culled nodes, each .lc-node absolutely positioned by transform
 //       .lc-overlay               screen-space layer for remote presence (M3), pointer-events: none
 //       .lc-interact              selection frame, handles and marquee (screen space; handles take pointer events)
@@ -20,16 +21,20 @@ import { useSignal } from "../store/hooks.ts";
 import type { Session } from "../store/session.ts";
 import type { UIState } from "../store/ui.ts";
 import { rememberView } from "../store/viewmemory.ts";
-import { BoardMenu, useBoardBg } from "../ui/BoardMenu.tsx";
+import { BoardMenu, useBoardBg, useBoardTheme } from "../ui/BoardMenu.tsx";
+import "../ui/arrowtool.ts"; // toolbar "Arrow" tool
 import { ContextMenu } from "../ui/ContextMenu.tsx";
 import { HelpSheet } from "../ui/Help.tsx";
 import { NodeMenu } from "../ui/NodeMenu.tsx";
+import { EdgeMenu } from "../ui/EdgeMenu.tsx";
 import { SelectionLayer } from "../ui/SelectionFrame.tsx";
 import { ConnStatus, BoardNoticeView } from "../ui/Status.tsx";
 import { Toolbar } from "../ui/Toolbar.tsx";
 import { ZoomControls } from "../ui/Zoom.tsx";
 import { overlays } from "../ui/registry.ts";
 import { NodeView } from "./NodeView.tsx";
+import { EdgeLayer } from "./Edges.tsx";
+import { themePattern } from "./themes.ts";
 
 export interface BoardProps {
   store: BoardStore;
@@ -94,6 +99,7 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
   const lod = useSignal(ui.lod);
   const extraOverlays = useSignal(overlays);
   const bg = useBoardBg(store);
+  const theme = useBoardTheme(store);
   const visible = useVisible(store, ui);
 
   // World transform and background grid follow the view without re-rendering the tree.
@@ -162,6 +168,19 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
         if ([...sel].some((id) => !store.records.has(id))) ui.select([...sel].filter((id) => store.records.has(id)));
         const ed = ui.editing.get();
         if (ed && !store.records.has(ed)) ui.editing.set(null);
+        const hv = ui.hover.get();
+        if (hv && !store.records.has(hv)) ui.hover.set(null);
+      }),
+    [store, ui],
+  );
+  // The same for the selected edge and the label being edited.
+  useEffect(
+    () =>
+      store.edgeVersion.subscribe(() => {
+        const sel = ui.edgeSel.get();
+        if (sel && !store.edgeRecords.has(sel)) ui.edgeSel.set(null);
+        const ed = ui.editingEdge.get();
+        if (ed && !store.edgeRecords.has(ed)) ui.editingEdge.set(null);
       }),
     [store, ui],
   );
@@ -172,18 +191,19 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
       ui.tool.set("select");
       ui.drag.set(null);
       ui.contextMenu.set(null);
+      ui.wire.set(null);
+      ui.hover.set(null);
+      ui.editingEdge.set(null);
     }
   }, [readOnly, ui]);
 
   const empty = store.records.size === 0;
-  const vpClass = `lc-viewport${panning ? " is-panning" : ""}${tool === "hand" ? " is-hand" : ""}${gesture ? ` is-${gesture}` : ""}${gesture === "move" ? " is-dragging" : ""}`;
+  const vpClass = `lc-viewport${panning ? " is-panning" : ""}${tool === "hand" ? " is-hand" : ""}${tool === "arrow" ? " is-arrow" : ""}${gesture ? ` is-${gesture}` : ""}${gesture === "move" ? " is-dragging" : ""}`;
   return (
-    <div class="lc-board" data-readonly={readOnly ? "" : undefined} data-bg={bg}>
-      <div ref={viewport} class={vpClass} aria-label="Board" role="application" data-bg={bg}>
+    <div class="lc-board" data-readonly={readOnly ? "" : undefined} data-bg={bg} data-theme={theme}>
+      <div ref={viewport} class={vpClass} aria-label="Board" role="application" data-bg={bg} data-pattern={themePattern(theme, bg)}>
         <div ref={world} class="lc-world">
-          <svg class="lc-edges" aria-hidden="true" width="1" height="1">
-            <g data-edges=""></g>
-          </svg>
+          <EdgeLayer store={store} ui={ui} />
           <div class="lc-nodes">
             {visible.map((r) => {
               const p = drag?.get(r.id);
@@ -215,6 +235,7 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
         )}
       </div>
       <NodeMenu store={store} ui={ui} readOnly={readOnly} />
+      <EdgeMenu store={store} ui={ui} readOnly={readOnly} />
       <ContextMenu store={store} ui={ui} readOnly={readOnly} />
       <Toolbar store={store} ui={ui} session={session} readOnly={readOnly} boardMenu={!readOnly && <BoardMenu store={store} />} />
       <div class="lc-corner">

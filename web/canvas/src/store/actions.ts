@@ -159,3 +159,25 @@ export function resetZoom(c: Canvas) {
   const { w, h } = c.ui.size.get();
   c.ui.view.set(centerOn(screenToWorld(c.ui.view.get(), { x: w / 2, y: h / 2 }), w, h, 1));
 }
+
+// ---- edges ---------------------------------------------------------------------------------------
+
+/** Deletes the selected edge (one undo step). */
+export function deleteSelectedEdge({ store, ui }: Canvas) {
+  const id = ui.edgeSel.get();
+  if (!id || !store.canEdit()) return;
+  store.action(() => store.deleteEdges([id]));
+  ui.selectEdge(null);
+  if (ui.editingEdge.get() === id) ui.editingEdge.set(null);
+}
+
+/** Style patch for the selected edge (one undo step). */
+export function styleSelectedEdge({ store, ui }: Canvas, patch: Partial<import("./board.ts").EdgeStyle>) {
+  const id = ui.edgeSel.get();
+  if (id) store.action(() => store.setEdgeStyle([id], patch));
+}
+
+export function reverseSelectedEdge({ store, ui }: Canvas) {
+  const id = ui.edgeSel.get();
+  if (id) store.action(() => store.reverseEdge(id));
+}

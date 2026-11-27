@@ -1,5 +1,8 @@
-// Board background picker in the toolbar (editors). The choice is meta.bg, synced to everyone on the board.
+// Board look picker in the toolbar (editors): the theme (meta.theme) and the background pattern (meta.bg), both
+// synced to everyone on the board. Keys follow the kit menu (./menukeys.ts).
 import { useEffect, useRef, useState } from "preact/hooks";
+import { boardTheme, THEMES, type ThemeId } from "../render/themes.ts";
+import { focusMenu, menuKey } from "./menukeys.ts";
 import type { BoardStore } from "../store/board.ts";
 import { useSignal } from "../store/hooks.ts";
 
@@ -19,8 +22,14 @@ export function useBoardBg(store: BoardStore): Background {
   return boardBg(store.getMeta("bg"));
 }
 
+export function useBoardTheme(store: BoardStore): ThemeId {
+  useSignal(store.metaVersion);
+  return boardTheme(store.getMeta("theme"));
+}
+
 export function BoardMenu({ store }: { store: BoardStore }) {
   const bg = useBoardBg(store);
+  const theme = useBoardTheme(store);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
 
@@ -38,7 +47,8 @@ export function BoardMenu({ store }: { store: BoardStore }) {
     };
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onKey, true);
-    (wrap.current?.querySelector("[aria-checked=true]") as HTMLElement | null)?.focus();
+    const menu = wrap.current?.querySelector<HTMLElement>("[data-board-menu]");
+    if (menu) focusMenu(menu);
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("keydown", onKey, true);
@@ -46,13 +56,9 @@ export function BoardMenu({ store }: { store: BoardStore }) {
   }, [open]);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const items = [...(wrap.current?.querySelectorAll<HTMLElement>("[role=menuitemradio]") ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      e.stopPropagation();
-      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
-    }
+    const menu = e.currentTarget as HTMLElement;
+    if (menuKey(menu, e)) e.preventDefault();
+    if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
   };
 
   return (
@@ -63,14 +69,38 @@ export function BoardMenu({ store }: { store: BoardStore }) {
         data-board-menu-button=""
         aria-haspopup="menu"
         aria-expanded={open}
-        title="Board background"
+        title="Board theme and background"
         onClick={() => setOpen(!open)}
       >
         <span class="lc-bgswatch" data-bg={bg} aria-hidden="true"></span>
         Board
       </button>
       {open && (
-        <div class="pb-menu lc-boardmenu__menu" role="menu" aria-label="Board background" data-board-menu="" onKeyDown={onKeyDown}>
+        <div class="pb-menu lc-boardmenu__menu" role="menu" aria-label="Board theme and background" data-board-menu="" onKeyDown={onKeyDown}>
+          <div class="pb-menu__label">Theme</div>
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              class="pb-menu__item lc-themeitem"
+              role="menuitemradio"
+              aria-checked={theme === t.id}
+              data-theme-option={t.id}
+              title={t.hint}
+              onClick={() => {
+                store.setMeta("theme", t.id);
+                setOpen(false);
+              }}
+            >
+              <span class="lc-themeswatch" data-theme-swatch={t.id} aria-hidden="true">
+                <i></i>
+                <i></i>
+                <i></i>
+              </span>
+              {t.label}
+            </button>
+          ))}
+          <hr class="pb-menu__sep" />
           <div class="pb-menu__label">Background</div>
           {BACKGROUNDS.map((b) => (
             <button
