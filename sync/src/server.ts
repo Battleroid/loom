@@ -6,6 +6,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
 import { deriveKeys, loadSecret, TicketVerifier, type TicketPayload } from "./auth.ts";
 import { internalHandler } from "./internal.ts";
+import { presenceKey } from "./anon.ts";
 import { Conn, LoomSocket, MESSAGE_MAX_BYTES } from "./protocol.ts";
 import { DEFAULT_STORE_OPTIONS, DocStore, HttpGoClient, type GoClient, type StoreOptions } from "./store.ts";
 import { log } from "./log.ts";
@@ -68,7 +69,7 @@ export function createSyncServer(cfg: SyncConfig): SyncServer {
   const keys = deriveKeys(cfg.secret);
   const verifier = new TicketVerifier(keys, cfg.publicUrl, now);
   const go = cfg.go ?? new HttpGoClient(cfg.internalUrl, keys.internalBearer);
-  const store = new DocStore(go, { ...DEFAULT_STORE_OPTIONS, ...cfg.store }, now);
+  const store = new DocStore(go, { ...DEFAULT_STORE_OPTIONS, ...cfg.store }, now, presenceKey(keys.ticketKey));
   const conns = new Set<Conn>();
   let shuttingDown = false;
 
