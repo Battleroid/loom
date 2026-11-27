@@ -26,7 +26,9 @@ pw() {
     -e E2E_BOB_USER=e2e-bob -e E2E_BOB_PASSWORD="$BOB_PW" \
     "$PW_IMAGE" npx playwright test "$@"
 }
-cleanup() { dc down -v >/dev/null 2>&1; }
+# The loom log is kept in test/e2e/out/loom.log (gitignored) for checks after the run,
+# such as that request lines carry the browser's address, not Caddy's or "invalid IP".
+cleanup() { mkdir -p test/e2e/out && dc logs --no-color loom > test/e2e/out/loom.log 2>&1; dc down -v >/dev/null 2>&1; }
 trap cleanup EXIT
 
 rm -rf test/e2e/out/state.json
