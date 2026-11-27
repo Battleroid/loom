@@ -55,6 +55,11 @@ export class Session {
     } catch {
       /* keep the guest identity */
     }
-    return new Session(d.board || "", d.name || "", role, user);
+    const s = new Session(d.board || "", d.name || "", role, user);
+    // The template chrome reads #canvas-root[data-role]; keep it current after a 4012 role change.
+    s.role.subscribe((r) => {
+      el.dataset.role = r;
+    });
+    return s;
   }
 }

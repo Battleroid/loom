@@ -93,7 +93,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 28px;
+  min-height: 32px;
 }
 
 .lc-pr-person {
@@ -112,11 +112,31 @@
 .lc-pr-people > .pb-avatar--more { margin-inline-start: 0; }
 .lc-pr-person:disabled { cursor: default; }
 .lc-pr-person:focus-visible { outline: var(--pb-focus-width, 2px) solid var(--pb-focus-color, var(--accent)); outline-offset: 2px; }
+/* 28px disc, one or two capitals centred. The status dot sits on the ring at 45° (its centre about 15px from the
+   disc centre), which is outside the letters' box, so it never covers them. */
 .lc-pr-avatar.pb-avatar {
   --c: color-mix(in oklab, var(--lc-pr-color) 22%, var(--surface));
+  width: 28px;
+  height: 28px;
   color: var(--ink);
+  font: 600 11px/1 var(--font-mono);
+  letter-spacing: 0.02em;
+  text-transform: none;
   box-shadow: 0 0 0 2px var(--lc-pr-color), 0 0 0 4px var(--surface);
   transition: transform 120ms ease, opacity 200ms ease;
+}
+.lc-pr-avatar__letters {
+  display: block;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+.lc-pr-avatar .lc-pr-avatar__dot.pb-dot {
+  inset-inline-end: -2px;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  box-shadow: 0 0 0 2px var(--surface);
 }
 .lc-pr-person:not(:disabled):hover .lc-pr-avatar { transform: translateY(-1px); }
 .lc-pr-person[data-following] .lc-pr-avatar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--lc-pr-color); }

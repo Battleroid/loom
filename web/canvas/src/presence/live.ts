@@ -10,7 +10,7 @@ import type { BoardStore } from "../store/board.ts";
 import type { Session } from "../store/session.ts";
 import { Signal } from "../store/signal.ts";
 import type { UIState } from "../store/ui.ts";
-import { CURSOR_MS, VIEW_MS, collapsePeople, emptyActivity, publishedState, samePeople, type LocalActivity, type Person } from "./model.ts";
+import { CURSOR_MS, VIEW_MS, collapsePeople, followView, sharedView, type SharedView, emptyActivity, publishedState, samePeople, type LocalActivity, type Person } from "./model.ts";
 import { loadPrefs, savePrefs, type PrefStore } from "./prefs.ts";
 import type { Presence, PresenceMountArgs } from "./presence.ts";
 import { mountPresence } from "./mount.ts";
@@ -62,7 +62,6 @@ function throttle(ms: number, fn: () => void) {
 }
 
 const round = (p: Point): Point => ({ x: Math.round(p.x), y: Math.round(p.y) });
-const roundView = (v: View): View => ({ x: Math.round(v.x * 10) / 10, y: Math.round(v.y * 10) / 10, zoom: Math.round(v.zoom * 1e4) / 1e4 });
 
 export function createPresence(awareness: Awareness, session: Session, deps: PresenceDeps): LivePresence {
   const { ui } = deps;
@@ -75,7 +74,7 @@ export function createPresence(awareness: Awareness, session: Session, deps: Pre
   const following = new Signal<string | null>(null);
 
   const act: LocalActivity = emptyActivity();
-  act.view = roundView(ui.view.get());
+  act.view = sharedView(ui.view.get(), ui.size.get());
   let last = "";
 
   const publish = (force = false) => {
@@ -105,10 +104,11 @@ export function createPresence(awareness: Awareness, session: Session, deps: Pre
   // ---- people and follow ----
   // A depth, not a flag: applying a view publishes it, which can re-enter refresh() and applyView().
   let applying = 0;
-  const applyView = (v: View) => {
+  // Centre on the followed person's view centre at their zoom, whatever our screen size.
+  const applyView = (v: SharedView) => {
     applying++;
     try {
-      ui.view.set({ x: v.x, y: v.y, zoom: v.zoom });
+      ui.view.set(followView(v, ui.size.get()));
     } finally {
       applying--;
     }
@@ -129,10 +129,19 @@ export function createPresence(awareness: Awareness, session: Session, deps: Pre
 
   offs.push(
     ui.view.subscribe((v) => {
-      act.view = roundView(v);
+      act.view = sharedView(v, ui.size.get());
       pubView();
       // Any view change we did not apply ourselves (pan, zoom, keyboard) ends follow.
       if (!applying && following.get()) following.set(null);
+    }),
+    // The centre moves with our viewport size: republish it, and re-centre while following.
+    ui.size.subscribe((size) => {
+      act.view = sharedView(ui.view.get(), size);
+      pubView();
+      const f = following.get();
+      // Fresh, not people.get(): that signal ignores view-only changes.
+      const p = f ? collapsePeople(awareness.getStates(), awareness.clientID, userId()).find((q) => q.key === f) : undefined;
+      if (p?.view) applyView(p.view);
     }),
   );
 
@@ -168,7 +177,7 @@ export function createPresence(awareness: Awareness, session: Session, deps: Pre
       publish();
     },
     setView(v) {
-      act.view = v ? roundView(v) : null;
+      act.view = v ? sharedView(v, ui.size.get()) : null;
       pubView();
     },
     follow(key) {

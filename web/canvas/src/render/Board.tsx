@@ -218,7 +218,6 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
       <ContextMenu store={store} ui={ui} readOnly={readOnly} />
       <Toolbar store={store} ui={ui} session={session} readOnly={readOnly} boardMenu={!readOnly && <BoardMenu store={store} />} />
       <div class="lc-corner">
-        {role === "viewer" && <span class="lc-viewonly">view only</span>}
         <ConnStatus session={session} />
       </div>
       <ZoomControls ui={ui} store={store} />

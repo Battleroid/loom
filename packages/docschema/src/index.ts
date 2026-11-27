@@ -258,5 +258,7 @@ export interface PresenceState {
   sel?: string[]; // selected node ids
   drag?: { ids: string[] } | null;
   typing?: string | null; // node id being edited
-  view?: { x: number; y: number; zoom: number } | null; // optional, for "follow"
+  // Optional, for "follow". x, y, zoom map world to screen (screen = world * zoom + (x, y)); center is the world
+  // point at the middle of the sender's viewport, so a follower with another screen size centres on it.
+  view?: { x: number; y: number; zoom: number; center?: { x: number; y: number } } | null;
 }

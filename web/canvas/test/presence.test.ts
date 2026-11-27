@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
 import type { PresenceState, PresenceUser } from "@loom/docschema";
-import { Glide, IDLE_MS, IdleTimer, collapsePeople, displayName, initials, interpolate, placeBox, placePoint, publishedState, safeColor, emptyActivity } from "../src/presence/model.ts";
+import { Glide, IDLE_MS, IdleTimer, collapsePeople, displayName, followView, initials, interpolate, sharedView, placeBox, placePoint, publishedState, safeColor, emptyActivity } from "../src/presence/model.ts";
 import { loadPrefs, savePrefs } from "../src/presence/prefs.ts";
 import { createPresence } from "../src/presence/live.ts";
 import { Session } from "../src/store/session.ts";
@@ -82,10 +82,30 @@ test("a user is muted only when every one of their clients is hidden", () => {
 test("names, initials and colours are sanitised", () => {
   assert.equal(displayName({ id: "anon:x:1", name: "Mallory", color: "", role: "viewer" }), "Guest");
   assert.equal(displayName(user("u", "  ")), "Someone");
-  assert.equal(initials("Sam Okafor"), "so");
-  assert.equal(initials("riley"), "ri");
+  assert.equal(initials("Sam Okafor"), "SO");
+  assert.equal(initials("Ada María de la Cruz"), "AC");
+  assert.equal(initials("riley"), "R");
+  assert.equal(initials("e2e-admin"), "EA");
+  assert.equal(initials("Collaborator"), "C");
+  assert.equal(initials("  "), "?");
   assert.equal(safeColor("#12ab9F"), "#12ab9F");
   assert.equal(safeColor("red; background:url(x)"), "#5b564c");
+});
+
+test("sharedView publishes the view centre, and followView centres on it at the sender's zoom", () => {
+  const v = { x: 100, y: 50, zoom: 2 };
+  const shared = sharedView(v, { w: 1600, h: 900 });
+  assert.deepEqual(shared, { x: 100, y: 50, zoom: 2, center: { x: 350, y: 200 } });
+  // A smaller screen lands on the same world centre, at the same zoom.
+  const mine = followView(shared, { w: 800, h: 600 });
+  assert.equal(mine.zoom, 2);
+  assert.deepEqual({ x: (400 - mine.x) / mine.zoom, y: (300 - mine.y) / mine.zoom }, { x: 350, y: 200 });
+  // No size yet: nothing to centre, publish without a centre.
+  assert.equal(sharedView(v, { w: 0, h: 0 }).center, undefined);
+  // An older sender without a centre: corners align, as before.
+  assert.deepEqual(followView({ x: 1, y: 2, zoom: 3 }, { w: 800, h: 600 }), { x: 1, y: 2, zoom: 3 });
+  // Junk centres are ignored.
+  assert.deepEqual(followView({ x: 1, y: 2, zoom: 3, center: { x: NaN, y: 0 } }, { w: 800, h: 600 }), { x: 1, y: 2, zoom: 3 });
 });
 
 test("publishedState with sharing off is exactly {user, hidden: true}", () => {
@@ -209,6 +229,39 @@ test("follow tracks a person's view until the local view changes some other way"
   apply();
   assert.deepEqual(ui.view.get(), { x: 0, y: 0, zoom: 1 });
   presence.destroy();
+});
+
+test("follow centres on the followed view centre on a different screen size, and our centre is published", () => {
+  const { awareness, ui, presence } = setup();
+  ui.size.set({ w: 800, h: 600 });
+  ui.view.set({ x: 0, y: 0, zoom: 1 });
+  const other = track(new Awareness(new Y.Doc()));
+  // Sam's 1600×900 screen at zoom 2 centres world (350, 200).
+  other.setLocalState({ user: user("sam", "Sam"), view: { x: 100, y: 50, zoom: 2, center: { x: 350, y: 200 } } });
+  awareness.states.set(other.clientID, other.getLocalState() as Record<string, unknown>);
+  awareness.emit("change", [{ added: [other.clientID], updated: [], removed: [] }, "remote"]);
+  presence.follow("sam");
+  assert.deepEqual(ui.view.get(), { x: 400 - 700, y: 300 - 400, zoom: 2 });
+  // Our own viewport resizes while following: still centred.
+  ui.size.set({ w: 1000, h: 600 });
+  assert.deepEqual(ui.view.get(), { x: 500 - 700, y: 300 - 400, zoom: 2 });
+  assert.equal(presence.following.get(), "sam");
+  presence.destroy();
+});
+
+test("the published view carries the centre of our viewport", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const { awareness, ui, presence } = setup();
+    ui.size.set({ w: 800, h: 600 });
+    ui.view.set({ x: -100, y: 0, zoom: 2 });
+    mock.timers.tick(1000);
+    const v = (awareness.getLocalState() as PresenceState).view;
+    assert.deepEqual(v, { x: -100, y: 0, zoom: 2, center: { x: 250, y: 150 } });
+    presence.destroy();
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("IdleTimer fades after five quiet seconds and wakes on the next move", () => {

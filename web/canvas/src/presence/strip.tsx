@@ -1,6 +1,5 @@
 // The avatar strip (top right, beside the connection pill) and its activity popover with two kit switches.
-// Rendered as its own Preact root by mount.ts; `PresenceStrip` is self-contained so it can move to the
-// canvas-core overlay seam (registerOverlay) without changes.
+// mount.ts registers it through canvas-core's registerOverlay seam.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useSignal } from "../store/hooks.ts";
 import type { LivePresence } from "./live.ts";
@@ -33,9 +32,9 @@ function AvatarButton({ p, following, onPick }: { p: Person; following: boolean;
       style={{ "--lc-pr-color": p.color }}
       onClick={() => onPick(p)}
     >
-      <span class="pb-avatar pb-avatar--sm lc-pr-avatar" aria-hidden="true">
-        {initials(p.name)}
-        <span class="pb-dot" data-status={p.hidden ? undefined : "ok"}></span>
+      <span class="pb-avatar lc-pr-avatar" aria-hidden="true">
+        <span class="lc-pr-avatar__letters">{initials(p.name)}</span>
+        <span class="pb-dot lc-pr-avatar__dot" data-status={p.hidden ? undefined : "ok"}></span>
       </span>
       {p.viewer && <span class="lc-pr-person__role">viewer</span>}
     </button>
