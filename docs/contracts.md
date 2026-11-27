@@ -350,7 +350,7 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `form[data-form=new-project] input[name=name]` | Go | Create project |
 | `form[data-form=new-board] input[name=name]`, inside `[data-project-id]` | Go | Create board in that project |
 | `a[data-board-link][data-board-id]` | Go | Link to `/b/{id}` |
-| `#canvas-root[data-board][data-role]` | Go | Canvas mount point |
+| `#canvas-root[data-board][data-role]` | Go | Canvas mount point. The page sets `data-role`; the canvas rewrites it whenever a ticket brings a different role (int-canvas), and the board chrome follows it |
 | `#board-chrome` | Go | Template-owned top bar (back link, board name, later the share button) |
 | `.lc-viewport` | canvas | Pan/zoom surface; double-clicking empty space adds a note (editors) |
 | `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y`, and its size as `data-w` and `data-h` (rounded ints, the live preview while a gesture runs). |
@@ -363,8 +363,11 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-presence-toggle=show-others\|share-mine]` | canvas | The two activity switches (`input.pb-switch`), in the popover opened by `[data-presence-settings]` |
 | `[data-tool=media]` | canvas | Toolbar "add media": opens a file picker (`input[type=file][data-media-input]`) |
 | `[data-media-id]` | canvas | Inside a media node, once uploaded: the id `/m/{id}` serves. `data-media-state` is `uploading`, `ready` or `missing`. |
-| `[data-view-only]` | Go | "View only" badge in `#board-chrome` (viewers and guests) |
-| `button[data-share-open]` | Go | Share button in `#board-chrome` (owners); opens `dialog#share-dialog` |
+| `[data-view-only]` | Go | "View only" badge in `#board-chrome` (viewers and guests). It follows the live role: `js/board.js` watches `#canvas-root[data-role]`, which the canvas rewrites from every ticket, and adds or removes the badge (and the `.loom-chrome__role` label) without a reload. The canvas shows no badge of its own. |
+| `button[data-share-open]` | Go | Share button in `#board-chrome`, opening `dialog#share-dialog`. Signed-in callers always get both; the button is `hidden` unless the live role is `owner` (`js/board.js`, as above) |
+| `form[data-form=join]` with `button[data-join]`, `a[data-join-cancel]` | Go | An edit link's "Join … as an editor?" page (`GET /s/{token}`) |
+| `form[data-form=password-change]` with `input[name=current]`, `input[name=new]`, `button[data-password-logout]` | Go | `/password`: a temporary password is replaced before anything else works |
+| `[data-archived-toggle]`, `[data-project-restore]`, `[data-admin-projects] [data-project-id]` | Go | Home page: show archived projects, restore one (owner or admin), and the admins' "All projects" section |
 | `#share-dialog [data-member-add]`, `[data-member-add-role]`, `[data-member-add-btn]`, `[data-member-err]` | Go | Add a member by username or email |
 | `#share-dialog [data-member-row][data-user-id][data-username][data-role]` with `select[data-member-role]`, `[data-member-remove]` | Go | One member |
 | `#share-dialog select[data-link-kind]`, `[data-link-exp] input`, `[data-link-label]`, `[data-link-create]` | Go | New link |

@@ -407,13 +407,15 @@ func TestTicketPrincipals(t *testing.T) {
 	if _, _, cl := e.ticket(cc, board); cl.U != carol.ID || cl.L != "" || cl.R != "editor" {
 		t.Errorf("member with a view cookie %+v", cl)
 	}
-	// The owner's page has the share button; an editor's has neither.
+	// The owner's page has the share button. An editor's has it hidden (it
+	// shows if they are made an owner while the page is open, js/board.js),
+	// and neither has the badge.
 	_, body = testutil.Do(t, oc, s.Request(t, "GET", "/b/"+board, nil))
-	if !strings.Contains(body, "data-share-open") || !strings.Contains(body, `id="share-dialog"`) || strings.Contains(body, "data-view-only") {
+	if !strings.Contains(body, `data-share-open data-pb-open="#share-dialog">`) || !strings.Contains(body, `id="share-dialog"`) || strings.Contains(body, "data-view-only") {
 		t.Error("owner chrome")
 	}
 	_, body = testutil.Do(t, bc, s.Request(t, "GET", "/b/"+board, nil))
-	if strings.Contains(body, "data-share-open") || strings.Contains(body, "data-view-only") {
+	if !strings.Contains(body, `data-share-open data-pb-open="#share-dialog" hidden>`) || strings.Contains(body, "data-view-only") {
 		t.Error("editor chrome")
 	}
 }

@@ -258,7 +258,7 @@ func (s *Service) boardPage(w http.ResponseWriter, r *http.Request) {
 		"Role": string(role), "UserJSON": string(uj), "Bundle": assets.Has(canvasJS),
 		"CanShare": role.AtLeast(access.Owner), "ViewOnly": role == access.Viewer, "Guest": b.Guest(), "SignedIn": p != nil,
 	}}
-	page.Scripts = []string{"js/share.js"}
+	page.Scripts = []string{"js/share.js", "js/board.js"}
 	page.Styles = []string{"css/perms.css"}
 	if assets.Has(canvasJS) {
 		page.Scripts = append(page.Scripts, canvasJS)
