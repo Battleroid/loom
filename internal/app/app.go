@@ -138,7 +138,11 @@ func (a *App) build(opts Options) error {
 	a.internal = web.Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		web.SetLogPattern(r, "internal "+r.Method)
 		internal.ServeHTTP(w, r)
-	}), web.Logging(a.Log.With("listener", "internal")), web.Recover(a.Log, &web.ErrorPages{}))
+	}),
+		clientip.Resolver{}.Middleware, // the sidecar is the direct peer: no proxies to trust
+		web.Logging(a.Log.With("listener", "internal")),
+		web.Recover(a.Log, &web.ErrorPages{}),
+	)
 	return nil
 }
 

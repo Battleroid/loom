@@ -366,3 +366,29 @@ func (s *syncBuffer) String() string {
 }
 
 var _ net.Conn = (*tls.Conn)(nil)
+
+// Request lines carry the client address: behind a trusted proxy the
+// X-Forwarded-For address, else the peer; the internal listener logs the
+// sidecar's address too (never "invalid IP").
+func TestRequestLogClientAddress(t *testing.T) {
+	var logs syncBuffer
+	s := testutil.NewServer(t, testutil.Env("TRUSTED_PROXIES", "127.0.0.1/32,::1/128"), testutil.LogTo(&logs))
+	req := s.Request(t, "GET", "/healthz", nil)
+	req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	testutil.Do(t, s.Client(), req)
+	res, err := http.Get(s.Internal.URL + "/internal/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	out := logs.String()
+	if !strings.Contains(out, "ip=203.0.113.9") {
+		t.Errorf("forwarded address not logged:\n%s", out)
+	}
+	if strings.Contains(out, "invalid IP") {
+		t.Errorf("a request logged without an address:\n%s", out)
+	}
+	if !strings.Contains(out, "listener=internal") || !regexp.MustCompile(`listener=internal .*ip=(127\.0\.0\.1|::1)`).MatchString(out) {
+		t.Errorf("internal request address:\n%s", out)
+	}
+}
