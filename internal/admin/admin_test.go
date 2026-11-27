@@ -77,6 +77,8 @@ func TestAdminUsers(t *testing.T) {
 	if st := call(t, s, rc, "PATCH", "/api/admin/users/"+root.ID, map[string]string{"status": "disabled"}, nil); st != 409 {
 		t.Errorf("disable self: %d", st)
 	}
+	// dee would first have to change her temporary password (password_test.go).
+	_, _ = s.App.DB.W.Exec(`UPDATE users SET must_change_password = 0 WHERE id = ?`, created.User.ID)
 	dc := s.SignIn(t, created.User.ID)
 	if st := call(t, s, dc, "PATCH", "/api/admin/users/"+root.ID, map[string]string{"role": "user"}, nil); st != 200 {
 		t.Errorf("demote another admin: %d", st)

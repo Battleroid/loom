@@ -153,6 +153,9 @@ type NewUser struct {
 	EmailVerified bool
 	PasswordHash  string // optional (SSO only)
 	Role          auth.Role
+	// MustChangePassword makes the first sign-in change the password (a
+	// temporary one an admin handed over). Ignored without a password.
+	MustChangePassword bool
 }
 
 func mapConstraint(err error) error {
@@ -189,9 +192,13 @@ func createUserTx(ctx context.Context, tx *sql.Tx, nu NewUser, now time.Time) (s
 	if nu.PasswordHash != "" {
 		hash = nu.PasswordHash
 	}
+	must := 0
+	if nu.MustChangePassword && nu.PasswordHash != "" {
+		must = 1
+	}
 	id := ids.New()
-	_, err := tx.ExecContext(ctx, `INSERT INTO users (id, username, email, email_verified_at, password_hash, role, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, nu.Username, email, verified, hash, string(nu.Role), db.Millis(now), db.Millis(now))
+	_, err := tx.ExecContext(ctx, `INSERT INTO users (id, username, email, email_verified_at, password_hash, role, must_change_password, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, nu.Username, email, verified, hash, string(nu.Role), must, db.Millis(now), db.Millis(now))
 	if err != nil {
 		return "", mapConstraint(err)
 	}

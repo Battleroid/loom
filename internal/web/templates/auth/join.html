@@ -1,0 +1,8 @@
+{{define "content"}}<form class="pb-auth__card" method="post" action="{{.Data.Action}}" data-form="join">
+  {{template "auth.brand" .}}
+  <h1 class="pb-auth__title">Join “{{.Data.Board}}”?</h1>
+  <p class="pb-auth__sub">in {{.Data.Project}}, as an editor</p>
+  <p class="loom-quiet">Someone shared an edit link with you. Joining lets you change this board, and its owners will see you among its members.{{with .Data.Label}} The link is labelled “{{.}}”.{{end}}</p>
+  <button type="submit" class="pb-btn pb-btn--primary pb-btn--block" data-join>Join as an editor</button>
+  <a class="pb-btn pb-btn--ghost pb-btn--block" href="/" data-join-cancel>Cancel</a>
+</form>{{end}}

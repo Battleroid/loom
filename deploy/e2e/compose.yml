@@ -18,7 +18,11 @@ services:
       LOOM_SECRET_KEY: ${E2E_SECRET_KEY:?}
       LOOM_SYNC_SECRET: ${E2E_SYNC_SECRET:?}
       LOOM_SYNC_INTERNAL_URL: http://sync:1235
-      LOOM_TRUSTED_PROXIES: 172.16.0.0/12
+      # Every private range. This stack publishes no ports, so any peer is one of its
+      # containers (Caddy, which forwards the Playwright browser's address). The
+      # networks are not pinned: parallel runs from other worktrees would collide on
+      # a fixed subnet, and Docker hands out 192.168.x or 10.x once 172.16/12 is used up.
+      LOOM_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       LOOM_UNFURL_FIXTURES: /fixtures/unfurl # link previews from test fixtures, never the network (M5)
     tmpfs: ["/data:mode=1777", "/tmp"]
     volumes: ["../../internal/unfurl/testdata/fixtures:/fixtures/unfurl:ro"]

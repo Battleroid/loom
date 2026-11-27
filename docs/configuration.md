@@ -47,7 +47,9 @@ first-run setup: open https://loom.example.com/setup?token=…
 The page creates the first admin and signs them in. The link works until any account exists and changes with every restart. With password sign-in off there is no setup page; give your SSO admins a group in `LOOM_OIDC_ADMIN_GROUPS`. The CLI works at any time:
 
 ```sh
-printf '%s' 'a long password' | loom-server admin create-user --username riley --email riley@example.com --admin --password-stdin
+printf '%s' 'a long password' 
+A password set this way, or by an admin on `/admin/users`, is temporary: at the first sign-in the account has to choose its own (`/password`) before anything else works. Add `--keep-password` when you create an account for yourself, or for automation. The setup page's admin and SSO accounts are never asked.
+| loom-server admin create-user --username riley --email riley@example.com --admin --password-stdin
 ```
 
 ## Media
@@ -59,6 +61,7 @@ Uploads are stored once per content hash under `LOOM_DATA_DIR/files/media/`. Med
 | `LOOM_MAX_UPLOAD` | `200MiB` | Largest single upload. Sizes take `B`, `KB`, `MB`, `GB`, `KiB`, `MiB`, `GiB`, `TiB`. Caddy passes bodies through unlimited, so this is the limit. |
 | `LOOM_MAX_BOARD_BYTES` | `2GiB` | Media quota per board: the sum of every upload and copy on it, duplicates included. |
 | `LOOM_MAX_IMPORT` | `2GiB` | Largest project export `POST /api/import` and `loom-server import` take (see `docs/export-format.md`). An import also unpacks to at most twice this, and each board still fits `LOOM_MAX_BOARD_BYTES`. Spooled under `LOOM_DATA_DIR/files/import/` while it runs. |
+| `LOOM_DELETED_BOARD_RETENTION` | `30d` | How long a deleted board is kept before it is purged for good: its document and history, share links, members, media (and any file no other board uses) and the link previews only it showed. Takes whole days (`30d`) or a Go duration (`720h`). `0` keeps deleted boards forever. Boards of an archived project are not deleted, so they are kept. |
 
 ## Link previews
 
@@ -90,5 +93,5 @@ The sidecar reads its own variables; they are listed here so one page has the wh
 
 `loom-server` runs the server by default (`loom-server serve`). Other subcommands:
 
-- `loom-server admin create-user --username U [--email E] [--admin] --password-stdin` creates an account. It reads the same environment as the server and uses the same database.
+- `loom-server admin create-user --username U [--email E] [--admin] [--keep-password] --password-stdin` creates an account, which must change the password at its first sign-in unless `--keep-password` is given. It reads the same environment as the server and uses the same database.
 - `loom-server healthcheck` GETs `/healthz` on the local `LOOM_LISTEN` port and exits 0 when it answers 200. The Docker `HEALTHCHECK` uses it; it reads only `LOOM_LISTEN`.

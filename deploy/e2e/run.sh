@@ -26,16 +26,26 @@ pw() {
     -e E2E_BOB_USER=e2e-bob -e E2E_BOB_PASSWORD="$BOB_PW" \
     "$PW_IMAGE" npx playwright test "$@"
 }
-cleanup() { dc down -v >/dev/null 2>&1; }
+# The loom log is kept in test/e2e/out/loom.log (gitignored) for checks after the run,
+# such as that request lines carry the browser's address, not Caddy's or "invalid IP".
+# Its first line names Caddy's address, which request lines must not show.
+cleanup() {
+  mkdir -p test/e2e/out
+  {
+    echo "# caddy: $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$(dc ps -q caddy)" 2>/dev/null)"
+    dc logs --no-color loom
+  } > test/e2e/out/loom.log 2>&1
+  dc down -v >/dev/null 2>&1
+}
 trap cleanup EXIT
 
 rm -rf test/e2e/out/state.json
 dc up -d --wait || { dc logs --no-color | tail -60; exit 1; }
 
 printf '%s\n' "$ADMIN_PW" | dc exec -T loom loom-server admin create-user \
-  --username e2e-admin --email e2e-admin@e2e.invalid --admin --password-stdin || exit 1
+  --username e2e-admin --email e2e-admin@e2e.invalid --admin --keep-password --password-stdin || exit 1
 printf '%s\n' "$BOB_PW" | dc exec -T loom loom-server admin create-user \
-  --username e2e-bob --email e2e-bob@e2e.invalid --password-stdin || exit 1
+  --username e2e-bob --email e2e-bob@e2e.invalid --keep-password --password-stdin || exit 1
 
 # shellcheck disable=SC2086
 pw --project=main ${E2E_ARGS:-}

@@ -10,10 +10,10 @@
   <span class="loom-chrome__spacer"></span>
   {{if .Data.ViewOnly}}<span class="pb-badge loom-chrome__viewonly" data-status="info" data-view-only><span class="pb-icon"></span>View only</span>
   {{else}}<span class="loom-meta loom-chrome__role">{{.Data.Role}}</span>
-  {{end}}{{if .Data.CanShare}}<button type="button" class="pb-btn pb-btn--sm" data-share-open data-pb-open="#share-dialog"><span class="pb-icon pb-icon--share" aria-hidden="true"></span>Share</button>
+  {{end}}{{if .Data.SignedIn}}<button type="button" class="pb-btn pb-btn--sm" data-share-open data-pb-open="#share-dialog"{{if not .Data.CanShare}} hidden{{end}}><span class="pb-icon pb-icon--share" aria-hidden="true"></span>Share</button>
   {{end}}{{if .Data.Guest}}{{if not .Data.SignedIn}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/login">Sign in</a>
   {{end}}{{end}}{{template "theme.switch" "board"}}
-  {{if .Data.CanShare}}{{template "share.dialog" .}}{{end}}
+  {{if .Data.SignedIn}}{{template "share.dialog" .}}{{end}}
 </header>
 <div class="loom-stage">
   <div id="canvas-root" data-board="{{.Data.ID}}" data-role="{{.Data.Role}}" data-name="{{.Data.Name}}" data-user="{{.Data.UserJSON}}"></div>

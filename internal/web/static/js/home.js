@@ -62,10 +62,23 @@ async function deleteBoard(item) {
   }
 }
 
+// Restoring an archived project brings it and its boards back for everyone
+// it was shared with; the page reloads so it shows up in the list.
+async function restoreProject(item) {
+  const name = item.dataset.projectName;
+  try {
+    await api('POST', `/api/projects/${encodeURIComponent(item.dataset.archivedProjectId)}/restore`);
+    done('Project restored', name);
+    location.reload();
+  } catch (e) {
+    fail('Not restored', e);
+  }
+}
+
 async function archiveProject(p) {
   const ok = await pbConfirm({
     title: `Archive “${p.name}”?`,
-    body: 'The project and all its boards leave everyone’s list and stop opening, including through share links. Anyone with a board open is shut out. loom has no way to bring it back yet.',
+    body: 'The project and all its boards leave everyone’s list and stop opening, including through share links. Anyone with a board open is shut out. You can restore it later from “Show archived”.',
     confirm: 'Archive project', danger: true,
   });
   if (!ok) return;
@@ -101,6 +114,8 @@ document.addEventListener('click', (e) => {
   } else if (t.matches('[data-project-rename]')) {
     const p = sectionOf(t);
     openRename('project', p.id, p.name, p.el);
+  } else if (t.matches('[data-project-restore]')) {
+    restoreProject(t.closest('[data-archived-project-id]'));
   } else if (t.matches('[data-project-archive]')) {
     archiveProject(sectionOf(t));
   } else if (t.matches('[data-project-members]')) {

@@ -235,3 +235,59 @@ func (s *Store) BoardShows(ctx context.Context, id, board string) (bool, error) 
 		EXISTS (SELECT 1 FROM unfurl_boards WHERE unfurl_id = ? AND board_id = ?)`, board, id, id, board).Scan(&n)
 	return n == 1, err
 }
+
+// BoardUnfurls lists the unfurls a board shows (snapshot refs and unfurl
+// requests), for the purge of a deleted board.
+func (s *Store) BoardUnfurls(ctx context.Context, board string) ([]string, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT ref_id FROM doc_refs WHERE board_id = ? AND kind = 'unfurl'
+		UNION SELECT unfurl_id FROM unfurl_boards WHERE board_id = ?`, board, board)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// deleteUnreferenced deletes unfurl id (and, by cascade, its assets) when no
+// board shows it any more, and returns the asset ids whose files to remove.
+func (s *Store) deleteUnreferenced(ctx context.Context, id string) (assets []string, deleted bool, err error) {
+	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM unfurl_assets WHERE unfurl_id = ?`, id)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var a string
+			if err := rows.Scan(&a); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			assets = append(assets, a)
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `DELETE FROM unfurls WHERE id = ?
+			AND NOT EXISTS (SELECT 1 FROM doc_refs WHERE kind = 'unfurl' AND ref_id = ?)
+			AND NOT EXISTS (SELECT 1 FROM unfurl_boards WHERE unfurl_id = ?)`, id, id, id)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		deleted = n == 1
+		return nil
+	})
+	if !deleted {
+		assets = nil
+	}
+	return assets, deleted, err
+}

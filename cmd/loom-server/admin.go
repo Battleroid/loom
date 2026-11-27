@@ -26,7 +26,9 @@ func admin(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func
 	}
 }
 
-// createUser: admin create-user --username U [--email E] [--admin] --password-stdin.
+// createUser: admin create-user --username U [--email E] [--admin] [--keep-password] --password-stdin.
+// The account must change the password at its first sign-in (it is a
+// temporary one the admin hands over) unless --keep-password is given.
 // The password comes from stdin only (never argv, which other users can
 // see in the process list); one line, the trailing newline dropped.
 func createUser(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) error {
@@ -36,6 +38,7 @@ func createUser(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv
 	email := fs.String("email", "", "email address (optional; counted as verified)")
 	isAdmin := fs.Bool("admin", false, "make the user a site admin")
 	pwStdin := fs.Bool("password-stdin", false, "read the password from stdin")
+	keep := fs.Bool("keep-password", false, "don't make the user change the password at the first sign-in")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err.Error()}
 	}
@@ -81,6 +84,7 @@ func createUser(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv
 	}
 	u, err := a.Accounts.Store().CreateUser(ctx, accounts.NewUser{
 		Username: *username, Email: mail, EmailVerified: mail != "", PasswordHash: hash, Role: role,
+		MustChangePassword: !*keep,
 	}, accounts.CLIActor())
 	if err != nil {
 		return err

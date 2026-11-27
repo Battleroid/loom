@@ -10,7 +10,7 @@
         <tr data-user-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-role="{{.Role}}" data-status="{{.Status}}">
           <td><div class="pb-person"><span class="pb-avatar pb-avatar--sm" data-avatar data-name="{{.Name}}"></span><span><span class="pb-person__name pb-table__name">{{.Name}}</span><span class="pb-person__meta pb-mono">@{{.Username}}{{if eq .ID $.Data.Me}} · you{{end}}</span></span></div></td>
           <td>{{if .Email}}<span class="pb-mono">{{.Email}}</span>{{else}}—{{end}}</td>
-          <td>{{if .HasPassword}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>password</span>{{end}}{{range .Identities}}<span class="pb-status loom-sso" data-status="info" title="{{.Provider}}"><span class="pb-icon"></span>SSO{{with .Username}} · {{.}}{{end}}</span>{{end}}{{if and (not .HasPassword) (not .Identities)}}—{{end}}</td>
+          <td>{{if .HasPassword}}{{if .MustChange}}<span class="pb-status" data-status="warn" data-temp-password><span class="pb-icon"></span>temporary password</span>{{else}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>password</span>{{end}}{{end}}{{range .Identities}}<span class="pb-status loom-sso" data-status="info" title="{{.Provider}}"><span class="pb-icon"></span>SSO{{with .Username}} · {{.}}{{end}}</span>{{end}}{{if and (not .HasPassword) (not .Identities)}}—{{end}}</td>
           <td><span class="pb-badge" data-status="{{if eq .Role "admin"}}maint{{else}}unknown{{end}}"><span class="pb-icon"></span>{{.Role}}</span></td>
           <td><span class="pb-badge" data-status="{{if eq .Status "active"}}ok{{else}}paused{{end}}"><span class="pb-icon"></span>{{.Status}}</span></td>
           <td>{{with .LastLoginAt}}{{date .}}{{else}}never{{end}}</td>
@@ -26,12 +26,12 @@
 
 <dialog class="pb-dialog" id="new-user-dialog">
 <form method="dialog" data-user-form>
-  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New user</h3><p class="pb-dialog__sub">Give them the password yourself; they can change it in Settings.</p></div>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New user</h3><p class="pb-dialog__sub">Give them the password yourself. It is temporary: they choose their own when they first sign in.</p></div>
     <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
   <div class="pb-dialog__body pb-form">
     <div class="pb-field"><label class="pb-field__label" for="nu-username">Username</label><span class="pb-input"><input id="nu-username" name="username" required maxlength="32" autocomplete="off" autofocus></span></div>
     <div class="pb-field"><label class="pb-field__label" for="nu-email">Email <span class="pb-field__opt">optional</span></label><span class="pb-input"><input id="nu-email" name="email" type="email" autocomplete="off"></span></div>
-    {{if .Data.PasswordLogin}}<div class="pb-field"><label class="pb-field__label" for="nu-password">First password</label><span class="pb-input"><input id="nu-password" name="password" type="password" minlength="10" required autocomplete="new-password"><button type="button" class="pb-input__btn" data-reveal aria-label="Show password"><span class="pb-icon pb-icon--eye"></span></button></span><p class="pb-field__help">At least 10 characters.</p></div>{{end}}
+    {{if .Data.PasswordLogin}}<div class="pb-field"><label class="pb-field__label" for="nu-password">Temporary password</label><span class="pb-input"><input id="nu-password" name="password" type="password" minlength="10" required autocomplete="new-password"><button type="button" class="pb-input__btn" data-reveal aria-label="Show password"><span class="pb-icon pb-icon--eye"></span></button></span><p class="pb-field__help">At least 10 characters.</p></div>{{end}}
     <label class="pb-check"><input type="checkbox" name="admin"> Site admin (owner of every board)</label>
     <p class="pb-field__help loom-share__err" data-user-err role="alert" hidden></p>
   </div>

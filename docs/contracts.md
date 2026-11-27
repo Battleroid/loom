@@ -39,10 +39,11 @@ Every internal HTTP call, in either direction, carries `Authorization: Bearer <l
 
 ```json
 {"v":1,"b":"<boardId>","u":"<userId or ''>","l":"<linkId or ''>","r":"viewer|editor|owner",
- "n":"<display name>","c":"#rrggbb","a":"<avatar url or ''>","exp":<unix s, now+60>,"se":<unix s, now+12h or link expiry if sooner>,"j":"<16-byte random hex>"}
+ "n":"<display name>","c":"#rrggbb","a":"<avatar url or ''>","exp":<unix s, now+20>,"se":<unix s, now+12h, or sooner: a view link's expiry, or the expiry of the edit link a member's role rests on>,"j":"<16-byte random hex>"}
 ```
 
 - Exactly one of `u` and `l` is non-empty. `l` means a view-link guest, whose `r` is always `viewer`: anonymous, or (M1) signed in with no role of their own on the board (see Share links).
+- **The ticket window.** `exp` is 20 s (it was 60 s before the M1–M5 integration). A ticket minted just before a revoke, kick or role change can still open a socket until its `exp`, after the kick has gone out. Go narrows that window itself, best effort: every kick that removes access or changes a role is sent again `exp` + 2 s later (22 s), with the role as it is then (`{userId}` if none is left, else `{userId,newRole}`; `{linkId}` again for a revoked view link; `{all}` again only if the board is still gone). A socket opened on an old ticket is closed by the repeat; one opened on a fresh ticket at worst reconnects once more. The repeat is an in-memory timer, so a loom restart within those 22 s, or a failed call, loses it. The format and the vectors are unchanged, and the sidecar needs no change.
 
 **Connecting.** The client opens `wss://<host>/ws/{boardId}?t=<ticket>`. Caddy strips `t` from its access logs.
 
@@ -153,21 +154,24 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `POST /api/projects`, `POST /api/projects/{p}/boards` | session | M0 |
 | `GET /b/{boardId}` → board page | session or view cookie | M0 |
 | `POST /api/boards/{id}/ticket` | session or view cookie | M0 |
-| `GET /s/{token}` → view link: add a `loom_view` grant; edit link: sign in, join as editor; then `303` to `/b/{id}` | public (rate-limited) | M1 |
+| `GET /s/{token}` → view link: add a `loom_view` grant, then `303` to `/b/{id}`; edit link: sign in, then a "Join … as an editor?" page (`303` straight to the board for someone who already edits it) | public (rate-limited) | M1 |
+| `POST /s/{token}` → edit link: join as editor, then `303` to `/b/{id}` (the page's Join button, CSRF-protected like every POST) | public, needs a session (rate-limited) | M1 |
 | `GET/POST /api/boards/{id}/members`, `PUT/DELETE /api/boards/{id}/members/{userId}` | board owner | M1 |
 | `GET/POST /api/boards/{id}/links`, `DELETE /api/boards/{id}/links/{linkId}` | board owner | M1 |
 | `PATCH /api/boards/{id}` `{"name"}`, `DELETE /api/boards/{id}` | board owner | M1 |
 | `GET/POST /api/projects/{p}/members`, `PUT/DELETE /api/projects/{p}/members/{userId}` | project owner | M1 |
 | `PATCH /api/projects/{p}` `{"name"}`, `POST /api/projects/{p}/archive` | project owner | M1 |
+| `POST /api/projects/{p}/restore` (an archived project) | the project's `owner_id` or a site admin; anyone else `404` | M1 |
 | `GET /api/users?q=` → `{"users":[{"id","username","name"}]}` (active users, at most 50, never emails) | session | M1 |
 | `GET /admin/users`, `GET/POST /api/admin/users`, `PATCH /api/admin/users/{id}` | admin | M1 |
 | `GET /settings`, `PATCH /api/me` `{"displayName"}`, `POST /api/me/password` `{"current","new"}` | session | M1 |
+| `GET /password` (change a temporary password; anyone else is sent to `/settings`) | session | M1 |
 | `POST /api/boards/{id}/media` → `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"\|""}` | editor | M4 |
 | `GET /m/{id}`, `GET /m/{id}/thumb` | board viewer or above | M4 |
 | `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
 | `POST /api/unfurl` `{"url","board","refresh"?}` → `UnfurlJSON` | editor on `board` | M5 |
 | `GET /api/unfurl/{id}[?board=]` → `UnfurlJSON` | viewer on a board that shows it (`board` narrows the check to that board) | M5 |
-| `GET /u/{assetId}` | viewer on a board that shows its unfurl; every refusal is `404` | M5 |
+| `GET /u/{assetId}` | viewer (session or view link) on a board that shows its unfurl; every refusal is `404` | M5 |
 | `GET /api/projects/{p}/export[?include=permissions][&check=1]`, `POST /api/import[?addMembers=1]` (see Export and import) | project owner or site admin / session | M6 |
 | `GET /healthz` | public | M0 |
 
@@ -235,24 +239,31 @@ What each role can do:
 **View links** work for anyone, signed in or not. `/s/{token}` adds a grant to the `loom_view` cookie and redirects to `/b/{id}`.
 
 - **One cookie, several boards.** `loom_view` holds a list of grants `{l: linkId, b: boardId, e: link expiry (unix s, 0 none), t: added}`. The newest 20 are kept, and a new grant for the same board replaces the old one. The JSON is sealed with AES-256-GCM (`auth.Sealer`, label `loom view cookie v1`, key from `LOOM_SECRET_KEY`), so it is signed and opaque.
-- **Path-scoped.** The same value is set once for each path that serves board content: `/b/`, `/api/boards/`, `/m/`, `/u/` and `/s/`. It is `HttpOnly`, `SameSite=Lax`, `Secure` on https, `Max-Age` 30 days, refreshed by every link opened. It never reaches `/`, `/api/projects`, `/admin` or `/settings`. (`__Host-` would force `Path=/`.)
+- **Path-scoped.** The same value is set once for each path that serves board content: `/b/`, `/api/boards/`, `/api/unfurl/`, `/m/`, `/u/` and `/s/`. It is `HttpOnly`, `SameSite=Lax`, `Secure` on https, `Max-Age` 30 days, refreshed by every link opened. It never reaches `/`, `/api/projects`, `/admin` or `/settings`. (`__Host-` would force `Path=/`.)
 - **A grant is only a claim.** Every request still checks the row: same board, `kind = 'view'`, not revoked, not expired. A grant outlives its link's expiry in the cookie on purpose, so the server can answer `403` rather than `401`.
 - **Guests.** A caller whose only role comes from a grant is a guest: anonymous, or signed in with no role of their own. A guest's ticket carries `l` (not `u`), `r: "viewer"`, `n: "Guest"` and `c: tickets.GuestColor`. Its `se` is bounded by the link's expiry, so the socket closes at expiry, and the next ticket gets `403`.
 - **What guests see.** The board page shows guests a "View only" badge and no project name or link back to the project.
 
 **Edit links** need a session. An anonymous visitor goes to `/login?next=/s/{token}` and comes back.
 
-- **Redeeming.** If the user already has editor or owner on the board, nothing changes. Otherwise redeeming upserts their `board_members` row as `editor` with `via_link_id`. An explicit viewer keeps `prior_role = 'viewer'`.
+- **Asking first.** `GET /s/{token}` never joins: it shows `form[data-form=join]`, "Join “board” in project, as an editor?", with `button[data-join]` (a `POST` to the same URL) and `a[data-join-cancel]` (home). So a crafted link or a prefetch can't add someone to a board. View links stay one click, because they grant nothing that outlives the link.
+- **Redeeming.** If the user already has editor or owner on the board, nothing changes (the `GET` goes straight to the board). Otherwise the `POST` upserts their `board_members` row as `editor` with `via_link_id`. An explicit viewer keeps `prior_role = 'viewer'`.
 - **Revoking.** Revoking the link deletes the rows it made. A row with a `prior_role` goes back to it.
 - **Explicit roles win.** An owner's explicit change (`PUT …/members/{userId}`) clears `via_link_id` and `prior_role`, so the role no longer depends on the link.
-- **Expiry.** It stops new redemptions. Members who already joined keep their role until the link is revoked.
+- **Expiry acts like a revoke.** It stops new redemptions, and the members who joined through the link lose the role it gave them: a row with a `prior_role` goes back to it, any other row is deleted, and an explicit role (set after joining) is kept.
+  - `internal/access` already ignores such a row once `expires_at` has passed, so no new ticket carries the role, even before the sweep.
+  - While the link is live, a member whose role rests on it gets tickets whose `se` is the link's expiry, so their socket closes at that moment (`4010`) and the next ticket carries what is left.
+  - A sweep every minute rewrites the rows (audited as `link.expire`) and kicks each member it changed, by the rule below.
+  - Redeeming another link over an expired, unswept row first applies the expiry.
 
 **Kicks.** After every change commits, Go calls `POST /internal/docs/{id}/kick` for each board whose sockets are affected. It compares each affected user's role before and after: none left sends `{"userId"}` (4003), a different role sends `{"userId","newRole"}` (4012), and no change sends nothing.
 
 | Change | Kick |
 |---|---|
 | View link revoked | `{"linkId"}` |
-| Edit link revoked | each member who joined with it, by the rule above |
+| Edit link revoked or expired | each member who joined with it, by the rule above |
+| Someone with no role on a board gets one | also `{"linkId","newRole":"viewer"}` for each live view link of the board, because their open guest socket's ticket names the link, not them; guests reconnect once, and theirs comes back with the member role |
+| Password changed | `{"userId"}` on every live board (sessions other than the current one are deleted) |
 | Board member added, changed or removed | that user on that board |
 | Project member added, changed or removed | that user on every board of the project |
 | Board deleted | `{"all":true}` |
@@ -260,7 +271,7 @@ What each role can do:
 | User disabled (sessions are also deleted) | `{"userId"}` on every live board |
 | Site admin promoted or demoted | that user on every live board, by the rule above |
 
-Each call has a 3 s timeout. A failure is logged and never fails the request.
+Each call has a 3 s timeout, and is repeated once after the ticket window (see "Socket ticket"). A failure is logged and never fails the request.
 
 ## Members and links API (M1)
 
@@ -296,6 +307,8 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 - `DELETE /api/boards/{id}` returns `204` (a soft delete).
 - `PATCH /api/projects/{p} {"name"}` returns `200 {"id","name"}`.
 - `POST /api/projects/{p}/archive` returns `204`.
+- `POST /api/projects/{p}/restore` returns `204`: the project and the boards it had (deleted ones stay deleted) resolve again, and its share links work again unless revoked or expired. `GET /?archived=1` lists the archived projects the caller may restore (`[data-archived-project-id]`, `[data-project-restore]`): their own, or all of them for a site admin.
+- Site admins' home page also has "All projects" (`[data-admin-projects]`): every live project they are not already listed in, with its owner and boards (`[data-admin-project-id]`).
 
 **Admin** (site admins only):
 
@@ -305,13 +318,13 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   {"id","username","name","email","role":"user|admin","status":"active|disabled","hasPassword","createdAt","lastLoginAt"|null,"identities":[{"provider","username","email"}]}
   ```
 
-- **Creating.** `POST /api/admin/users {"username","email"?,"password","admin"?}` returns `201 {"user":AdminUser}`. The password follows the login policy (at least 10 characters), and it is required while password sign-in is on. Nothing forces a change at the first sign-in.
+- **Creating.** `POST /api/admin/users {"username","email"?,"password","admin"?}` returns `201 {"user":AdminUser}`. The password follows the login policy (at least 10 characters), and it is required while password sign-in is on. The password is temporary: the account gets `must_change_password` (migration 0250), and so does one made by `loom-server admin create-user` unless it is given `--keep-password`. The first-run `/setup` admin, SSO accounts and accounts without a password are never flagged, and the flag is ignored while password sign-in is off. Until the user changes it, every page answers `303` to `/password?next=<where they were going>`, and every other request (APIs included) answers `403` with `{"error":"Change your temporary password first."}`. Only `/password`, `POST /api/me/password`, `POST /logout`, `/static/` and `/healthz` work. `AdminUser` carries `"mustChangePassword"`.
 - **Changing.** `PATCH /api/admin/users/{id} {"role"?,"status"?}` returns `200 {"user":AdminUser}`. An admin can't change themselves (`409`), and the last active admin can't be demoted or disabled (`409`). Disabling deletes the user's sessions and kicks their sockets.
 
 **Settings:**
 
 - `PATCH /api/me {"displayName"}` sets the display name (at most 64 characters; `""` means the username) and returns `200 {"name"}`.
-- `POST /api/me/password {"current","new"}` returns `204` and signs out every other session.
+- `POST /api/me/password {"current","new"}` returns `204`, signs out every other session, closes the user's sockets on every live board (`{"userId"}`; the current session's own board tabs reopen on reload) and clears `must_change_password`. The new password must differ from the current one (`422`).
   - It answers `409` for an account without a password, `422` for a wrong current password or a weak new one, and `403` when password sign-in is off.
   - It is rate-limited to 5 per 15 minutes per user.
 
@@ -342,7 +355,7 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `form[data-form=new-project] input[name=name]` | Go | Create project |
 | `form[data-form=new-board] input[name=name]`, inside `[data-project-id]` | Go | Create board in that project |
 | `a[data-board-link][data-board-id]` | Go | Link to `/b/{id}` |
-| `#canvas-root[data-board][data-role]` | Go | Canvas mount point. The canvas rewrites `data-role` from every ticket response, so after a `4012` it is the new role |
+| `#canvas-root[data-board][data-role]` | Go | Canvas mount point. The page sets `data-role`; the canvas rewrites it whenever a ticket brings a different role (int-canvas), and the board chrome follows it |
 | `#board-chrome` | Go | Template-owned top bar (back link, board name, later the share button) |
 | `.lc-viewport` | canvas | Pan/zoom surface; double-clicking empty space adds a note (editors) |
 | `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y`, and its size as `data-w` and `data-h` (rounded ints, the live preview while a gesture runs). |
@@ -355,8 +368,11 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-presence-toggle=show-others\|share-mine]` | canvas | The two activity switches (`input.pb-switch`), in the popover opened by `[data-presence-settings]` |
 | `[data-tool=media]` | canvas | Toolbar "add media": opens a file picker (`input[type=file][data-media-input]`) |
 | `[data-media-id]` | canvas | Inside a media node, once uploaded: the id `/m/{id}` serves. `data-media-state` is `uploading`, `ready` or `missing`. |
-| `[data-view-only]` | Go | "View only" badge in `#board-chrome` (viewers and guests) |
-| `button[data-share-open]` | Go | Share button in `#board-chrome` (owners); opens `dialog#share-dialog` |
+| `[data-view-only]` | Go | "View only" badge in `#board-chrome` (viewers and guests). It follows the live role: `js/board.js` watches `#canvas-root[data-role]`, which the canvas rewrites from every ticket, and adds or removes the badge (and the `.loom-chrome__role` label) without a reload. The canvas shows no badge of its own. |
+| `button[data-share-open]` | Go | Share button in `#board-chrome`, opening `dialog#share-dialog`. Signed-in callers always get both; the button is `hidden` unless the live role is `owner` (`js/board.js`, as above) |
+| `form[data-form=join]` with `button[data-join]`, `a[data-join-cancel]` | Go | An edit link's "Join … as an editor?" page (`GET /s/{token}`) |
+| `form[data-form=password-change]` with `input[name=current]`, `input[name=new]`, `button[data-password-logout]` | Go | `/password`: a temporary password is replaced before anything else works |
+| `a[data-archived-toggle]`, `[data-archived-project-id] [data-project-restore]`, `[data-admin-projects] [data-admin-project-id]` | Go | Home page: show archived projects, restore one (owner or admin), and the admins' "All projects" section |
 | `#share-dialog [data-member-add]`, `[data-member-add-role]`, `[data-member-add-btn]`, `[data-member-err]` | Go | Add a member by username or email |
 | `#share-dialog [data-member-row][data-user-id][data-username][data-role]` with `select[data-member-role]`, `[data-member-remove]` | Go | One member |
 | `#share-dialog select[data-link-kind]`, `[data-link-exp] input`, `[data-link-label]`, `[data-link-create]` | Go | New link |
@@ -407,7 +423,8 @@ Canvas notes for e2e:
 **Storage and GC.** Blobs live once per sha256 at `files/media/<sha[0:2]>/<sha>`, with `<sha>.thumb` beside them. Rows (`media`, migration 0400) are per board and count toward its quota in full. Sweeps run hourly:
 - A row is marked `orphaned_at` when a snapshot written after the row was created (`board_docs.snapshot_at`) leaves it out of `doc_refs`. The mark is cleared if it comes back (undo).
 - A row orphaned for 7 days and at least 24 h old is deleted, after `POST /internal/docs/{id}/flush` and a fresh look at `doc_refs`. If the flush fails, the board's rows wait for the next sweep.
-- The blob goes when no row has its sha. Media on soft-deleted boards is left alone.
+- The blob goes when no row has its sha. Media on soft-deleted boards is left alone by these sweeps.
+- **Deleted boards.** Once a board has been deleted (`deleted_at`) for `LOOM_DELETED_BOARD_RETENTION` (default 30 days; `0` never), an hourly purge (`internal/purge`) deletes the `boards` row, and by cascade its `board_docs`, updates, `doc_refs`, share links, members, `unfurl_boards` and `media` rows. It runs under the media blob lock, and then unlinks every blob no other row uses. The unfurls that board showed are deleted, with their `unfurl_assets` files, when no other board shows them. Boards of an archived project are not deleted, so they are kept.
 
 **Canvas.** A media node's `data` is `MediaData`:
 - While an upload runs, the uploader inserts a placeholder whose `mediaId` is `""` and which carries `name` and `mime`. Other clients show it as "uploading".
@@ -463,6 +480,7 @@ Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialo
 | `LOOM_PASSWORD_LOGIN` | loom | `true` | Set to `false` to allow SSO only |
 | `LOOM_MAX_UPLOAD`, `LOOM_MAX_BOARD_BYTES` | loom | `200MiB`, `2GiB` | M4 |
 | `LOOM_MAX_IMPORT` | loom | `2GiB` | M6, largest `POST /api/import` (and `loom-server import`) archive |
+| `LOOM_DELETED_BOARD_RETENTION` | loom | `30d` | Deleted boards are purged after this (`30d`, `720h`; `0` never) |
 | `LOOM_META_TOKEN` | loom | `` | M5, Instagram Graph oEmbed |
 | `LOOM_MAX_UNFURL_VIDEO` | loom | `25MiB` | M5, largest re-hosted `og:video` |
 | `LOOM_UNFURL_FIXTURES` | loom | `` | M5, **tests only**: canned provider responses instead of the network |

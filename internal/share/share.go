@@ -5,6 +5,7 @@
 package share
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -33,6 +34,7 @@ const (
 type Deps struct {
 	DB     *db.DB
 	Log    *slog.Logger
+	Render *web.Renderer
 	Errors *web.ErrorPages
 	Access *access.Resolver // with UseViewCookie done
 	Sync   Sidecar          // nil: no kicks
@@ -68,6 +70,7 @@ func (s *Service) Kicker() *Kicker { return s.kick }
 // board or project; the handlers check it (ownerOf, projectOwner).
 func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("GET /s/{token}", s.redeem, web.Public(), web.Redact())
+	r.HandleFunc("POST /s/{token}", s.join, web.Public(), web.Redact())
 
 	r.HandleFunc("GET /api/boards/{id}/members", s.boardMembers, web.SignedIn())
 	r.HandleFunc("POST /api/boards/{id}/members", s.addBoardMember, web.SignedIn())
@@ -161,9 +164,16 @@ func (s *Service) deadLink(w http.ResponseWriter, r *http.Request) {
 }
 
 // redeem handles GET /s/{token}. A view link adds a grant to the loom_view
-// cookie (signed in or not); an edit link needs a session and makes the
-// user an editor through the link. Both then go to the board.
-func (s *Service) redeem(w http.ResponseWriter, r *http.Request) {
+// cookie (signed in or not) and goes to the board: it grants nothing that
+// outlives the link. An edit link needs a session and only asks: the page
+// says which board and project it joins, and the CSRF-protected POST does
+// it, so a crafted link can never add someone to a board on its own.
+func (s *Service) redeem(w http.ResponseWriter, r *http.Request) { s.redeemLink(w, r, false) }
+
+// join handles POST /s/{token}: the Join button of an edit link's page.
+func (s *Service) join(w http.ResponseWriter, r *http.Request) { s.redeemLink(w, r, true) }
+
+func (s *Service) redeemLink(w http.ResponseWriter, r *http.Request, confirmed bool) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -177,7 +187,8 @@ func (s *Service) redeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	l, err := s.store.LinkByToken(ctx, r.PathValue("token"))
+	token := r.PathValue("token")
+	l, err := s.store.LinkByToken(ctx, token)
 	if errors.Is(err, ErrNoLink) {
 		s.deadLink(w, r)
 		return
@@ -211,6 +222,10 @@ func (s *Service) redeem(w http.ResponseWriter, r *http.Request) {
 		pair := []Pair{{l.BoardID, p.UserID}}
 		before := s.kick.Snapshot(ctx, pair)
 		if !before[pair[0]].AtLeast(access.Editor) {
+			if !confirmed {
+				s.joinPage(w, r, l, token)
+				return
+			}
 			if err := s.store.RedeemEdit(ctx, l, p.UserID, accounts.Actor(r)); err != nil {
 				s.serverError(w, r, err)
 				return
@@ -222,6 +237,19 @@ func (s *Service) redeem(w http.ResponseWriter, r *http.Request) {
 		s.d.Log.WarnContext(ctx, "touch link", "err", err)
 	}
 	http.Redirect(w, r, "/b/"+l.BoardID, http.StatusSeeOther)
+}
+
+// joinPage asks a signed-in user whether to join the edit link's board.
+func (s *Service) joinPage(w http.ResponseWriter, r *http.Request, l *Link, token string) {
+	var board, project string
+	if err := s.d.DB.R.QueryRowContext(r.Context(), `SELECT b.name, p.name FROM boards b JOIN projects p ON p.id = b.project_id WHERE b.id = ?`,
+		l.BoardID).Scan(&board, &project); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.d.Render.Page(w, r, http.StatusOK, "auth/join", web.Page{Title: "Join " + board, NoReferrer: true, Data: map[string]any{
+		"Board": board, "Project": project, "Action": "/s/" + token, "Label": l.Label,
+	}})
 }
 
 // --- board members ----------------------------------------------------------
@@ -567,4 +595,37 @@ func (s *Service) directory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.JSON(w, http.StatusOK, map[string]any{"users": us})
+}
+
+// ExpirySweep is how often expired edit links are applied. Access already
+// ignores them for new tickets; the sweep rewrites the rows and closes the
+// sockets of the people who lose a role.
+const ExpirySweep = time.Minute
+
+// Run applies expired edit links every ExpirySweep until ctx ends.
+func (s *Service) Run(ctx context.Context) {
+	t := time.NewTicker(ExpirySweep)
+	defer t.Stop()
+	for {
+		s.SweepExpired(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// SweepExpired applies every expired edit link once and kicks the people
+// it changed.
+func (s *Service) SweepExpired(ctx context.Context) {
+	pairs, err := s.store.ExpireEditLinks(ctx)
+	if err != nil {
+		s.d.Log.ErrorContext(ctx, "edit link expiry", "err", err)
+		return
+	}
+	if len(pairs) > 0 {
+		s.d.Log.InfoContext(ctx, "edit links expired", "members", len(pairs))
+		s.kick.Expired(ctx, pairs)
+	}
 }

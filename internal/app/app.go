@@ -21,6 +21,7 @@ import (
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/exportimport"
 	"github.com/Battleroid/loom/internal/media"
+	"github.com/Battleroid/loom/internal/purge"
 	"github.com/Battleroid/loom/internal/share"
 	"github.com/Battleroid/loom/internal/syncapi"
 	"github.com/Battleroid/loom/internal/syncclient"
@@ -47,6 +48,8 @@ type App struct {
 	SyncAPI  *syncapi.API
 	Sync     *syncclient.Client
 	Media    *media.Service
+	Unfurl   *unfurl.Service
+	Purge    *purge.Purger
 
 	handler  http.Handler
 	internal http.Handler
@@ -102,13 +105,13 @@ func (a *App) build(opts Options) error {
 	if err := a.Access.UseViewCookie(cfg.SecretKey, cfg.Secure()); err != nil {
 		return err
 	}
-	a.Share = share.New(share.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Sync: a.Sync, Origin: cfg.Origin()})
+	a.Share = share.New(share.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, Sync: a.Sync, Origin: cfg.Origin()})
 	a.Boards = boards.New(boards.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, TicketKey: synckey.Ticket(cfg.SyncSecret), Kick: a.Share.Kicker()})
 	a.Admin = admin.New(admin.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Accounts: a.Accounts, Kick: a.Share.Kicker(), PasswordLogin: cfg.PasswordLogin, OIDCName: cfg.OIDC.Name})
 
 	rt := web.NewRouter(web.NewCSP(cfg.Origin(), cfg.WSOrigin()), errs)
-	rt.Handle("GET /static/", assets.Handler(), web.Public())
-	rt.HandleFunc("GET /healthz", a.healthz, web.Public())
+	rt.Handle("GET /static/", assets.Handler(), web.Public(), web.PasswordChange())
+	rt.HandleFunc("GET /healthz", a.healthz, web.Public(), web.PasswordChange())
 	a.Accounts.Register(rt)
 	a.Boards.Register(rt)
 	a.Media = media.New(media.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, FilesDir: cfg.FilesDir, MaxUpload: cfg.MaxUpload, MaxBoardBytes: cfg.MaxBoardBytes, Flusher: a.Sync})
@@ -116,7 +119,9 @@ func (a *App) build(opts Options) error {
 	a.Share.Register(rt)
 	exportimport.New(exportimport.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Sync: a.Sync, Media: a.Media}).Register(rt)
 	a.Admin.Register(rt)
-	unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg}).Register(rt)
+	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg})
+	a.Unfurl.Register(rt)
+	a.Purge = purge.New(purge.Deps{DB: a.DB, Log: a.Log, Media: a.Media, Unfurls: a.Unfurl, Retention: cfg.DeletedBoardRetention})
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())
 		a.Log.Warn("LOOM_DEV_WS_PROXY is set: proxying /ws/* to the sync sidecar (dev only)", "target", cfg.DevWSProxy.Host)
@@ -135,7 +140,11 @@ func (a *App) build(opts Options) error {
 	a.internal = web.Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		web.SetLogPattern(r, "internal "+r.Method)
 		internal.ServeHTTP(w, r)
-	}), web.Logging(a.Log.With("listener", "internal")), web.Recover(a.Log, &web.ErrorPages{}))
+	}),
+		clientip.Resolver{}.Middleware, // the sidecar is the direct peer: no proxies to trust
+		web.Logging(a.Log.With("listener", "internal")),
+		web.Recover(a.Log, &web.ErrorPages{}),
+	)
 	return nil
 }
 
@@ -181,6 +190,8 @@ func (a *App) Routes() []web.Route { return a.routes }
 // Run does background work until ctx ends.
 func (a *App) Run(ctx context.Context) {
 	go a.Media.Run(ctx)
+	go a.Share.Run(ctx)
+	go a.Purge.Run(ctx)
 	a.Accounts.Run(ctx)
 }
 

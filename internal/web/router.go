@@ -7,6 +7,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -47,6 +48,10 @@ type Route struct {
 	// only route patterns, so nothing in a path or query is ever logged;
 	// the mark keeps that intent visible next to the route.
 	Redact bool
+	// PasswordChange marks a route a session with a temporary password may
+	// still use (the change-password page and its API, sign-out, assets).
+	// Every other route sends such a session to the change page first.
+	PasswordChange bool
 }
 
 // RouteOpt configures a route.
@@ -67,6 +72,13 @@ func Board() RouteOpt { return func(r *Route) { r.Access = AccessBoard } }
 
 // Redact marks a route whose URL carries a token or secret.
 func Redact() RouteOpt { return func(r *Route) { r.Redact = true } }
+
+// PasswordChange lets a session that must change its temporary password
+// use the route (see Route.PasswordChange).
+func PasswordChange() RouteOpt { return func(r *Route) { r.PasswordChange = true } }
+
+// PasswordPage is where a session with a temporary password is sent.
+const PasswordPage = "/password"
 
 // Router wraps http.ServeMux. Every route must declare its access.
 type Router struct {
@@ -126,6 +138,10 @@ func (rt *Router) wrap(route Route, h http.Handler) http.Handler {
 			return
 		}
 		p := auth.FromContext(r.Context())
+		if p != nil && p.MustChangePassword && !route.PasswordChange {
+			rt.passwordFirst(w, r)
+			return
+		}
 		switch route.Access {
 		case AccessPublic, AccessBoard:
 		case AccessUser:
@@ -155,4 +171,16 @@ func IsAPI(r *http.Request) bool {
 	}
 	accept := r.Header.Get("Accept")
 	return strings.Contains(accept, "application/json") && !strings.Contains(accept, "text/html")
+}
+
+// passwordFirst answers a request from a session that still has its
+// temporary password: pages (GET) go to the change page and come back,
+// everything else is 403 (JSON under /api/).
+func (rt *Router) passwordFirst(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodGet && !IsAPI(r) {
+		http.Redirect(w, r, PasswordPage+"?next="+url.QueryEscape(SafeNext(r.URL.RequestURI())), http.StatusSeeOther)
+		return
+	}
+	rt.errors.Error(w, r, http.StatusForbidden, "Change your temporary password first.")
 }

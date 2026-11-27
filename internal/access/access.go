@@ -9,7 +9,7 @@
 //  2. owner, for the project's owner;
 //  3. their project_members role;
 //  4. their board_members role (an explicit role, or editor from an edit
-//     link they redeemed);
+//     link they redeemed, until that link expires or is revoked);
 //  5. viewer, from a view link: only when 1-4 grant nothing. The
 //     share_links row must belong to this board, be a view link, and be
 //     neither revoked nor expired.
@@ -98,6 +98,10 @@ type Board struct {
 	// on this board (tickets carry l, and se is bounded by LinkExpires).
 	LinkID      string
 	LinkExpires time.Time // zero: the link does not expire
+
+	// Set when a signed-in caller's role rests on an edit link that
+	// expires: the role drops at this time, so tickets end (se) there.
+	RoleExpires time.Time
 }
 
 // Guest reports whether the caller's role came only from a view link.
@@ -251,21 +255,41 @@ func userRole(p *auth.Principal, projectOwner string) Role {
 }
 
 // memberRole is the higher of the user's board_members and project_members
-// roles.
+// roles. A board row an edit link made stops counting once that link has
+// expired, even before the share sweeper rewrites it (docs/contracts.md,
+// "Share links", Expiry): it counts as its prior_role, or nothing. When the
+// role rests only on a live edit link that expires, b.RoleExpires is set to
+// that expiry, so tickets end there.
 func (rs *Resolver) memberRole(ctx context.Context, userID string, b *Board) (Role, error) {
-	rows, err := rs.db.R.QueryContext(ctx, `SELECT role FROM board_members WHERE board_id = ? AND user_id = ?
-		UNION ALL SELECT role FROM project_members WHERE project_id = ? AND user_id = ?`, b.ID, userID, b.ProjectID, userID)
+	now := db.Millis(rs.now())
+	rows, err := rs.db.R.QueryContext(ctx, `SELECT CASE WHEN l.expires_at IS NOT NULL AND l.expires_at <= ? THEN coalesce(bm.prior_role, '') ELSE bm.role END,
+			CASE WHEN l.expires_at IS NOT NULL AND l.expires_at > ? THEN l.expires_at ELSE 0 END, coalesce(bm.prior_role, '')
+		FROM board_members bm LEFT JOIN share_links l ON l.id = bm.via_link_id WHERE bm.board_id = ? AND bm.user_id = ?
+		UNION ALL SELECT role, 0, '' FROM project_members WHERE project_id = ? AND user_id = ?`, now, now, b.ID, userID, b.ProjectID, userID)
 	if err != nil {
 		return None, err
 	}
 	defer func() { _ = rows.Close() }()
-	role := None
+	role, floor := None, None // floor: the role without the expiring link
+	var exp int64
 	for rows.Next() {
-		var r string
-		if err := rows.Scan(&r); err != nil {
+		var (
+			r, prior string
+			e        int64
+		)
+		if err := rows.Scan(&r, &e, &prior); err != nil {
 			return None, err
 		}
 		role = role.Max(ParseRole(r))
+		if e > 0 {
+			exp = e
+			floor = floor.Max(ParseRole(prior))
+		} else {
+			floor = floor.Max(ParseRole(r))
+		}
+	}
+	if exp > 0 && floor.rank() < role.rank() {
+		b.RoleExpires = db.Time(exp)
 	}
 	return role, rows.Err()
 }

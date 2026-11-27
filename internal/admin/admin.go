@@ -61,7 +61,8 @@ func (s *Service) Register(r *web.Router) {
 
 	r.HandleFunc("GET /settings", s.settingsPage, web.SignedIn())
 	r.HandleFunc("PATCH /api/me", s.updateMe, web.SignedIn())
-	r.HandleFunc("POST /api/me/password", s.changePassword, web.SignedIn())
+	r.HandleFunc("GET /password", s.passwordPage, web.SignedIn(), web.PasswordChange())
+	r.HandleFunc("POST /api/me/password", s.changePassword, web.SignedIn(), web.PasswordChange())
 }
 
 func (s *Service) serverError(w http.ResponseWriter, r *http.Request, err error) {
@@ -103,6 +104,7 @@ type User struct {
 	Role        string     `json:"role"`
 	Status      string     `json:"status"`
 	HasPassword bool       `json:"hasPassword"`
+	MustChange  bool       `json:"mustChangePassword"` // still the temporary password an admin set
 	CreatedAt   time.Time  `json:"createdAt"`
 	LastLoginAt *time.Time `json:"lastLoginAt"`
 	Identities  []Identity `json:"identities"`
@@ -110,7 +112,7 @@ type User struct {
 
 func (s *Service) users(ctx context.Context, where string, args ...any) ([]User, error) {
 	rows, err := s.d.DB.R.QueryContext(ctx, `SELECT id, username, coalesce(nullif(display_name, ''), username), coalesce(email, ''), role, status,
-		password_hash IS NOT NULL, created_at, last_login_at FROM users `+where+` ORDER BY lower(username)`, args...) // #nosec G202 -- where is a constant from this file
+		password_hash IS NOT NULL, must_change_password, created_at, last_login_at FROM users `+where+` ORDER BY lower(username)`, args...) // #nosec G202 -- where is a constant from this file
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +124,7 @@ func (s *Service) users(ctx context.Context, where string, args ...any) ([]User,
 			created int64
 			last    sql.NullInt64
 		)
-		if err := rows.Scan(&u.ID, &u.Username, &u.Name, &u.Email, &u.Role, &u.Status, &u.HasPassword, &created, &last); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.Name, &u.Email, &u.Role, &u.Status, &u.HasPassword, &u.MustChange, &created, &last); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -187,9 +189,9 @@ func (s *Service) listUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 // createUser handles POST /api/admin/users
-// {"username","email","password","admin"}. The password is a first
-// password the admin hands over; loom does not force a change at the first
-// sign-in (accounts has no such flag yet).
+// {"username","email","password","admin"}. The password is a temporary
+// one the admin hands over: the user must change it at the first sign-in
+// (must_change_password).
 func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Username string `json:"username"`
@@ -228,7 +230,7 @@ func (s *Service) createUser(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, err)
 			return
 		}
-		nu.PasswordHash = hash
+		nu.PasswordHash, nu.MustChangePassword = hash, true
 	}
 	u, err := s.d.Accounts.Store().CreateUser(ctx, nu, accounts.Actor(r))
 	if err != nil {
@@ -467,6 +469,10 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.d.Errors.Error(w, r, http.StatusUnprocessableEntity, fmt.Sprintf("Use a password of at least %d characters.", auth.MinPasswordLen))
 		return
 	}
+	if in.New == in.Current {
+		s.d.Errors.Error(w, r, http.StatusUnprocessableEntity, "Choose a new password, not the current one.")
+		return
+	}
 	hash, err := auth.HashPassword(ctx, in.New)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -474,7 +480,7 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	keep, _ := hex.DecodeString(p.SessionID)
 	err = s.d.DB.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`, hash, db.Millis(s.now()), p.UserID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?`, hash, db.Millis(s.now()), p.UserID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id != ?`, p.UserID, keep); err != nil {
@@ -489,6 +495,25 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pw.Reset("pw:" + p.UserID)
+	// The signed-out sessions may have boards open: close their sockets.
+	// (This session's own board tabs close too, and reopen on reload.)
+	s.d.Kick.User(ctx, p.UserID)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// passwordPage handles GET /password: where a session with a temporary
+// password is sent until it picks its own. Anyone else goes to settings.
+func (s *Service) passwordPage(w http.ResponseWriter, r *http.Request) {
+	p := auth.FromContext(r.Context())
+	next := web.SafeNext(r.URL.Query().Get("next"))
+	w.Header().Set("Cache-Control", "no-store")
+	if !p.MustChangePassword {
+		http.Redirect(w, r, "/settings#settings-password", http.StatusSeeOther)
+		return
+	}
+	s.d.Render.Page(w, r, http.StatusOK, "auth/password", web.Page{
+		Title: "Choose a password", Scripts: []string{"js/password.js"}, NoReferrer: true,
+		Data: map[string]any{"Username": p.Username, "Next": next},
+	})
 }

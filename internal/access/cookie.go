@@ -27,9 +27,9 @@ const (
 )
 
 // ViewCookiePaths are the path prefixes the cookie is set for: the board
-// page, its API (ticket), media and unfurl assets, and /s/ itself (so a
+// page, its API (ticket), link previews, media and unfurl assets, and /s/ itself (so a
 // second link adds to the grants instead of replacing them).
-var ViewCookiePaths = []string{"/b/", "/api/boards/", "/m/", "/u/", "/s/"}
+var ViewCookiePaths = []string{"/b/", "/api/boards/", "/api/unfurl/", "/m/", "/u/", "/s/"}
 
 // ViewCookie seals and opens the cookie.
 type ViewCookie struct {

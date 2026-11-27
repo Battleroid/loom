@@ -2,12 +2,14 @@ package share
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/syncclient"
+	"github.com/Battleroid/loom/internal/tickets"
 )
 
 // Sidecar is the part of syncclient.Client the kicker needs.
@@ -22,27 +24,68 @@ const KickTimeout = 3 * time.Second
 // Kicker tells the sidecar to close sockets whose access changed
 // (docs/contracts.md, "Internal API: sync"). Every method runs after the
 // change has committed, and logs failures instead of returning them.
+//
+// A ticket minted just before a change can still open a socket after the
+// kick, until its exp (tickets.TTL). So every kick that takes access away
+// or changes a role is sent again once that window has passed (Recheck),
+// with the role as it is then: a socket that slipped in on an old ticket is
+// closed, and one opened on a fresh ticket at worst reconnects once.
 type Kicker struct {
-	sc     Sidecar
-	access *access.Resolver
-	store  *Store
-	log    *slog.Logger
+	sc      Sidecar
+	access  *access.Resolver
+	store   *Store
+	log     *slog.Logger
+	recheck time.Duration
 }
+
+// Recheck is how long after a kick it is repeated: past the last moment a
+// ticket minted before the change could still open a socket.
+const Recheck = tickets.TTL + 2*time.Second
 
 // NewKicker returns a kicker. sc may be nil (no sidecar: nothing is sent).
 func NewKicker(sc Sidecar, rs *access.Resolver, st *Store, log *slog.Logger) *Kicker {
-	return &Kicker{sc: sc, access: rs, store: st, log: log}
+	return &Kicker{sc: sc, access: rs, store: st, log: log, recheck: Recheck}
 }
+
+// SetRecheck changes the repeat delay; 0 turns repeats off (tests).
+func (k *Kicker) SetRecheck(d time.Duration) { k.recheck = d }
 
 func (k *Kicker) send(ctx context.Context, boardID string, kk syncclient.Kick) {
 	if k == nil || k.sc == nil {
 		return
 	}
+	k.post(ctx, boardID, kk)
+	if k.recheck > 0 && !(kk.LinkID != "" && kk.NewRole != "") { // a guest-upgrade nudge needs no repeat
+		time.AfterFunc(k.recheck, func() { k.again(boardID, kk) })
+	}
+}
+
+func (k *Kicker) post(ctx context.Context, boardID string, kk syncclient.Kick) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), KickTimeout)
 	defer cancel()
 	if err := k.sc.Kick(ctx, boardID, kk); err != nil {
 		k.log.WarnContext(ctx, "sync kick failed", "board", boardID, "user", kk.UserID, "link", kk.LinkID, "all", kk.All, "err", err)
 	}
+}
+
+// again repeats a kick after the ticket window, judged by the access as it
+// is now.
+func (k *Kicker) again(boardID string, kk syncclient.Kick) {
+	ctx := context.Background()
+	switch {
+	case kk.UserID != "":
+		role, err := k.access.UserRole(ctx, kk.UserID, boardID)
+		if err != nil {
+			k.log.Warn("kick recheck", "board", boardID, "user", kk.UserID, "err", err)
+			return
+		}
+		kk.NewRole = string(role)
+	case kk.All:
+		if _, err := k.access.Resolve(ctx, nil, nil, boardID); !errors.Is(err, access.ErrNotFound) {
+			return // the board is back (or unreadable): nothing to repeat
+		}
+	}
+	k.post(ctx, boardID, kk)
 }
 
 // parallel runs fn(0..n-1), a few at a time.
@@ -123,13 +166,60 @@ func (k *Kicker) Changed(ctx context.Context, before Roles) {
 	}
 	after := k.Snapshot(ctx, pairs)
 	var changed []Pair
+	gained := map[string]bool{}
 	for p, was := range before {
 		if after[p] != was {
 			changed = append(changed, p)
+			if was == access.None {
+				gained[p.Board] = true
+			}
 		}
 	}
 	parallel(len(changed), func(i int) {
 		p := changed[i]
+		kk := syncclient.Kick{UserID: p.User}
+		if now := after[p]; now != access.None {
+			kk.NewRole = string(now)
+		}
+		k.send(ctx, p.Board, kk)
+	})
+	// Someone who had no role of their own may have the board open as a
+	// view-link guest: that socket's ticket names the link, not the user, so
+	// the kick above misses it. Nudge the board's guests (4012) to fetch a
+	// fresh ticket, which now carries the new member's own role.
+	for b := range gained {
+		k.Guests(ctx, b)
+	}
+}
+
+// Guests makes every view-link guest socket on boardID reconnect (4012 with
+// newRole viewer): cheap, and their tickets come back the same unless the
+// person now has a role of their own.
+func (k *Kicker) Guests(ctx context.Context, boardID string) {
+	if k == nil || k.sc == nil {
+		return
+	}
+	links, err := k.store.LiveViewLinks(ctx, boardID)
+	if err != nil {
+		k.log.WarnContext(ctx, "kick guests: list links", "board", boardID, "err", err)
+		return
+	}
+	for _, l := range links {
+		k.send(ctx, boardID, syncclient.Kick{LinkID: l, NewRole: string(access.Viewer)})
+	}
+}
+
+// Expired kicks the members an expired edit link's sweep changed. Their
+// role was already gone for new tickets (access reads the link's expiry),
+// so a before/after comparison would see nothing: every pair is told its
+// role as it is now.
+func (k *Kicker) Expired(ctx context.Context, pairs []Pair) {
+	if k == nil {
+		return
+	}
+	after := k.Snapshot(ctx, pairs)
+	parallel(len(pairs), func(i int) {
+		p := pairs[i]
 		kk := syncclient.Kick{UserID: p.User}
 		if now := after[p]; now != access.None {
 			kk.NewRole = string(now)
