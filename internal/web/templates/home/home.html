@@ -4,6 +4,7 @@
     <div class="pb-field"><label class="pb-field__label" for="new-project-name">New project</label><span class="pb-input"><input id="new-project-name" name="name" required maxlength="80" autocomplete="off" placeholder="Name"></span></div>
     <button type="submit" class="pb-btn pb-btn--primary"><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>Create project</button>
   </form>
+  {{template "home.import.button"}}
 </header>
 {{range .Data.Projects}}<section class="loom-project" data-project-id="{{.ID}}" data-project-name="{{.Name}}" data-project-role="{{.Role}}" id="p-{{.ID}}" aria-labelledby="p-{{.ID}}-title">
   <div class="loom-project__head">
@@ -12,6 +13,7 @@
     {{if .Owned}}<span class="loom-project__tools">
       <button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-project-members><span class="pb-icon pb-icon--user" aria-hidden="true"></span>Members</button>
       <button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-project-rename><span class="pb-icon pb-icon--edit" aria-hidden="true"></span>Rename</button>
+      {{template "home.export.button"}}
       <button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-project-archive><span class="pb-icon pb-icon--inbox" aria-hidden="true"></span>Archive</button>
     </span>{{end}}
   </div>
@@ -60,4 +62,5 @@
   </div>
   <div class="pb-dialog__foot"><button class="pb-btn pb-btn--primary" value="done">Done</button></div>
 </form>
-</dialog>{{end}}
+</dialog>
+{{template "home.exportimport" .}}{{end}}

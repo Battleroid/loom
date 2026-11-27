@@ -1,0 +1,45 @@
+{{/*
+Export and import on the projects page (M6, internal/exportimport). home.html
+places "home.export.button" on each owned project, "home.import.button" in the
+page head and "home.exportimport" once at the end; static/js/export.js drives them.
+*/}}
+{{define "home.export.button"}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-project-export><span class="pb-icon pb-icon--download" aria-hidden="true"></span>Export</button>{{end}}
+
+{{define "home.import.button"}}<button type="button" class="pb-btn" data-import-open><span class="pb-icon pb-icon--upload" aria-hidden="true"></span>Import project</button>{{end}}
+
+{{define "home.exportimport"}}<dialog class="pb-dialog pb-dialog--sm" id="export-dialog">
+<form method="dialog">
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" data-export-title>Export project</h3><p class="pb-dialog__sub">A zip of every board, with its media and link previews, ready to import on another loom.</p></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body">
+    <label class="pb-choice"><input type="checkbox" class="pb-check" data-export-perms><span>Include members and links<span class="pb-choice__hint">Listed so the new owner can add people again. Share link addresses never leave this server.</span></span></label>
+    <div data-export-notice></div>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button type="button" class="pb-btn pb-btn--primary" data-export-download><span class="pb-icon pb-icon--download" aria-hidden="true"></span>Download</button></div>
+</form>
+</dialog>
+
+<dialog class="pb-dialog pb-dialog--scroll loom-import" id="import-dialog">
+<form method="dialog">
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">Import project</h3><p class="pb-dialog__sub">Becomes a new project that you own. Nothing on the other server changes.</p></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body loom-import__body">
+    <label class="pb-drop" data-import-drop>
+      <input type="file" accept=".zip,application/zip" data-import-input>
+      <span class="pb-drop__icon pb-icon pb-icon--upload" aria-hidden="true"></span>
+      <span class="pb-drop__title" data-import-drop-title>Drop a loom export here</span>
+      <span class="pb-drop__hint" data-import-drop-hint>The .zip that Export makes, from this loom or another. Or <u>browse</u>.</span>
+    </label>
+    <label class="pb-choice"><input type="checkbox" class="pb-check" data-import-members><span>Add its members who have accounts here<span class="pb-choice__hint">Only for exports made with members and links. Off: you see the list and add people yourself.</span></span></label>
+    <div class="pb-progressrow" data-import-progress hidden>
+      <span class="pb-progressrow__label" id="import-progress-label" data-import-progress-label>Uploading</span>
+      <span class="pb-progressrow__value" data-import-progress-value>0%</span>
+      <progress class="pb-progressbar" max="1" value="0" aria-labelledby="import-progress-label" data-import-progress-bar></progress>
+    </div>
+    <div data-import-result></div>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate data-import-close>Close</button></div>
+</form>
+</dialog>
+<link rel="stylesheet" href="{{asset "css/export.css"}}">
+<script type="module" src="{{asset "js/export.js"}}"></script>{{end}}
