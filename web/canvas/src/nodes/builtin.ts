@@ -6,3 +6,4 @@ import "./video.tsx";
 import "./audio.tsx";
 import "./file.tsx";
 import "../media/ingest.ts"; // files dropped or pasted on the board (ingest order 10)
+import "./link.tsx";

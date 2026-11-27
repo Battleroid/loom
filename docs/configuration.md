@@ -59,13 +59,15 @@ Uploads are stored once per content hash under `LOOM_DATA_DIR/files/media/`. Med
 | `LOOM_MAX_UPLOAD` | `200MiB` | Largest single upload. Sizes take `B`, `KB`, `MB`, `GB`, `KiB`, `MiB`, `GiB`, `TiB`. Caddy passes bodies through unlimited, so this is the limit. |
 | `LOOM_MAX_BOARD_BYTES` | `2GiB` | Media quota per board: the sum of every upload and copy on it, duplicates included. |
 
-## Later milestones
+## Link previews
 
-These are read and checked now so a stack can set them ahead of time.
+loom fetches pasted links on the server and turns them into cards (YouTube, X, Instagram, any other page). Those fetches only ever reach public addresses on ports 80 and 443, through `internal/netguard`. Images and small videos are re-hosted under `files/unfurl/` and served from `/u/{id}`.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `LOOM_META_TOKEN` | empty | Instagram Graph oEmbed token for Instagram link cards (M5). `_FILE` variant. |
+| `LOOM_META_TOKEN` | empty | Instagram Graph oEmbed token. Without it, Instagram cards are read from the post's public OpenGraph tags and embed page. `_FILE` variant. |
+| `LOOM_MAX_UNFURL_VIDEO` | `25MiB` | Largest `og:video` (mp4 or webm only) loom re-hosts. A larger video keeps only its poster and plays through the live embed, or not at all. |
+| `LOOM_UNFURL_FIXTURES` | empty | **Tests only.** A directory of canned responses (`index.json` plus files; see `internal/unfurl/fixtures.go`) used instead of the network. Any URL without a fixture fails. Never set it in production. |
 
 ## Development
 

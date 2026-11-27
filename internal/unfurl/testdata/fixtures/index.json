@@ -1,0 +1,25 @@
+[
+  {"prefix": "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ", "file": "yt-oembed.json"},
+  {"prefix": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", "status": 404},
+  {"prefix": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", "file": "thumb.jpg"},
+  {"prefix": "https://www.youtube.com/favicon.ico", "file": "icon.png"},
+
+  {"prefix": "https://publish.twitter.com/oembed?url=https%3A%2F%2Fx.com%2FNASA%2Fstatus%2F2041707173428748594", "file": "x-oembed.json"},
+  {"prefix": "https://x.com/NASA/status/2041707173428748594", "file": "x-status.html"},
+  {"prefix": "https://pbs.twimg.com/media/HFWZ2DSXIAEAx-k", "file": "photo.jpg"},
+  {"prefix": "https://abs.twimg.com/favicons/", "file": "icon.png"},
+
+  {"prefix": "https://www.instagram.com/p/DUtJS9QEt0z/embed/captioned/", "file": "ig-embed.html"},
+  {"prefix": "https://www.instagram.com/p/DUtJS9QEt0z/", "file": "ig-post.html"},
+  {"prefix": "https://scontent.cdninstagram.com/v/t51.82787-15/full_1439.jpg", "file": "square.jpg"},
+  {"prefix": "https://scontent.cdninstagram.com/v/t51/crop_640.jpg", "file": "square.jpg"},
+  {"prefix": "https://scontent.cdninstagram.com/v/t51.2885-19/avatar_150.jpg", "file": "icon.png"},
+
+  {"prefix": "https://journal.example/field-notes", "file": "web-og.html"},
+  {"prefix": "https://journal.example/media/wide.png", "file": "wide.png"},
+  {"prefix": "https://cdn.journal.example/photo.jpg", "file": "photo.jpg"},
+  {"prefix": "https://cdn.journal.example/evil.svg", "file": "evil.svg", "type": "image/svg+xml"},
+  {"prefix": "https://journal.example/icon-64.png", "file": "icon.png"},
+  {"prefix": "https://plain.example/", "file": "web-plain.html"},
+  {"prefix": "https://picture.example/cat.jpg", "file": "photo.jpg"}
+]

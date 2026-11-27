@@ -1,0 +1,100 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as Y from "yjs";
+import { BoardStore } from "../src/store/board.ts";
+import { Session } from "../src/store/session.ts";
+import { getNodeDef } from "../src/nodes/registry.ts";
+import "../src/nodes/link.tsx";
+import { clearUnfurlCache, requestUnfurl, validUnfurl } from "../src/embeds/api.ts";
+import { guessProvider, safeEmbedSrc } from "../src/embeds/classify.ts";
+import { fitSize } from "../src/embeds/layout.ts";
+
+const user = { id: "u1", name: "Riley", color: "#3b5bdb" };
+const URL_X = "https://x.com/NASA/status/2041707173428748594";
+
+function preview(id: string) {
+  return {
+    id,
+    url: URL_X,
+    provider: "x",
+    title: "NASA (@NASA) on X",
+    author: "NASA",
+    authorUrl: "https://x.com/NASA",
+    description: "",
+    siteName: "X",
+    text: "Sky full of stars.",
+    media: [{ kind: "image", url: "/u/aaaaaaaaaaaaaaaa", poster: "", w: 600, h: 400 }],
+    thumb: "/u/aaaaaaaaaaaaaaaa",
+    icon: "/u/bbbbbbbbbbbbbbbb",
+    embed: { kind: "iframe", src: "https://platform.twitter.com/embed/Tweet.html?id=2041707173428748594&dnt=true", aspect: 0, height: 0 },
+  };
+}
+
+test("the link node's actions: Post / Media only, Refresh preview, Open original", async () => {
+  clearUnfurlCache();
+  const calls: { url: string; body: Record<string, unknown> }[] = [];
+  let next = "unfurl00000000a1";
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
+    return new Response(JSON.stringify(preview(next)), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  const opened: unknown[][] = [];
+  (globalThis as unknown as { window: unknown }).window = { open: (...a: unknown[]) => opened.push(a) };
+
+  const store = new BoardStore(new Y.Doc(), new Session("board1", "Board", "editor", user));
+  const u = await requestUnfurl("board1", URL_X);
+  assert.equal(u?.id, "unfurl00000000a1");
+  assert.deepEqual(calls[0], { url: "/api/unfurl", body: { url: URL_X, board: "board1" } });
+  const id = store.addNode({ type: "link", x: 0, y: 0, w: 340, h: 400, z: 1, rot: 0, locked: false, style: {}, by: "u1", at: 1, data: { url: URL_X, unfurlId: u!.id, show: "post" } })!;
+  const actions = () => getNodeDef("link").actions!(store.records.get(id)!, store);
+
+  const ids = actions().map((a) => a.id);
+  assert.deepEqual(ids, ["show-post", "show-media", "refresh", "open"]);
+  const [post, media] = actions();
+  assert.equal(post.group, "show");
+  assert.equal(media.group, "show");
+  assert.equal(post.checked, true);
+  assert.equal(media.checked, false);
+
+  media.run();
+  let rec = store.records.get(id)!;
+  assert.deepEqual(rec.data, { url: URL_X, unfurlId: "unfurl00000000a1", show: "media" });
+  assert.equal(rec.h, Math.round(340 / (600 / 400))); // sized to the media
+  assert.equal(actions()[1].checked, true);
+
+  actions()[0].run();
+  rec = store.records.get(id)!;
+  assert.equal((rec.data as { show: string }).show, "post");
+  assert.ok(rec.h > 340 / 1.5, "the post layout makes room for the text");
+
+  next = "unfurl00000000b2";
+  actions().find((a) => a.id === "refresh")!.run();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(calls[1].body, { url: URL_X, board: "board1", refresh: true });
+  assert.equal((store.records.get(id)!.data as { unfurlId: string }).unfurlId, "unfurl00000000b2");
+
+  actions().find((a) => a.id === "open")!.run();
+  assert.deepEqual(opened[0], [URL_X, "_blank", "noopener,noreferrer"]);
+
+  // Viewers get no edits from the actions.
+  const viewer = new BoardStore(store.doc, new Session("board1", "Board", "viewer", user));
+  getNodeDef("link").actions!(viewer.records.get(id)!, viewer)[1].run();
+  assert.equal((store.records.get(id)!.data as { show: string }).show, "post");
+});
+
+test("previews are validated and only the three player origins are framed", () => {
+  const bad = validUnfurl({ ...preview("x1"), media: [{ kind: "image", url: "https://evil.example/a.png", w: 1, h: 1 }], icon: "javascript:alert(1)" });
+  assert.deepEqual(bad?.media, []);
+  assert.equal(bad?.icon, "");
+  assert.equal(validUnfurl({ title: "no id" }), null);
+  assert.equal(safeEmbedSrc("https://www.youtube-nocookie.com/embed/abc"), "https://www.youtube-nocookie.com/embed/abc");
+  for (const s of ["http://www.youtube-nocookie.com/embed/abc", "https://evil.example/embed", "https://www.instagram.com.evil.example/p/x", "javascript:alert(1)", ""]) {
+    assert.equal(safeEmbedSrc(s), null, s);
+  }
+  assert.equal(guessProvider("https://youtu.be/dQw4w9WgXcQ"), "youtube");
+  assert.equal(guessProvider("https://twitter.com/jack/status/20"), "x");
+  assert.equal(guessProvider("https://www.instagram.com/reel/abc123/"), "instagram");
+  assert.equal(guessProvider("https://example.com/"), "web");
+  const v = validUnfurl(preview("x2"))!;
+  assert.equal(fitSize(v, 300, "media", "x").h, 200);
+});
