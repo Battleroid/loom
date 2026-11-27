@@ -15,8 +15,8 @@
 .loom--app,
 .loom--auth {
   background-image:
-    repeating-linear-gradient(90deg, transparent 0 calc(var(--space-12) - 1px), color-mix(in srgb, var(--line) 55%, transparent) calc(var(--space-12) - 1px) var(--space-12)),
-    repeating-linear-gradient(0deg, transparent 0 calc(var(--space-12) - 1px), color-mix(in srgb, var(--line) 35%, transparent) calc(var(--space-12) - 1px) var(--space-12));
+    repeating-linear-gradient(90deg, transparent 0 calc(var(--space-12) - 1px), color-mix(in srgb, var(--line) 38%, transparent) calc(var(--space-12) - 1px) var(--space-12)),
+    repeating-linear-gradient(0deg, transparent 0 calc(var(--space-12) - 1px), color-mix(in srgb, var(--line) 22%, transparent) calc(var(--space-12) - 1px) var(--space-12));
   background-attachment: fixed;
 }
 
@@ -129,18 +129,15 @@ a.loom-wordmark:hover { color: var(--accent); }
   grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   gap: var(--space-4);
 }
-.loom-board {
-  display: grid;
-  align-content: space-between;
+.loom-board.pb-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   gap: var(--space-6);
   min-height: 6.5rem;
   padding: var(--space-4);
   text-decoration: none;
   color: var(--ink);
-  /* a thread of the accent along the top edge */
-  background-image: linear-gradient(90deg, var(--accent-tint), transparent 70%);
-  background-size: 100% 3px;
-  background-repeat: no-repeat;
 }
 .loom-board__name {
   font-size: var(--pb-text-19);
