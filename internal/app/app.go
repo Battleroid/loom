@@ -18,6 +18,7 @@ import (
 	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/config"
 	"github.com/Battleroid/loom/internal/db"
+	"github.com/Battleroid/loom/internal/media"
 	"github.com/Battleroid/loom/internal/syncapi"
 	"github.com/Battleroid/loom/internal/syncclient"
 	"github.com/Battleroid/loom/internal/synckey"
@@ -39,6 +40,7 @@ type App struct {
 	Access   *access.Resolver
 	SyncAPI  *syncapi.API
 	Sync     *syncclient.Client
+	Media    *media.Service
 
 	handler  http.Handler
 	internal http.Handler
@@ -98,6 +100,8 @@ func (a *App) build(opts Options) error {
 	rt.HandleFunc("GET /healthz", a.healthz, web.Public())
 	a.Accounts.Register(rt)
 	a.Boards.Register(rt)
+	a.Media = media.New(media.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, FilesDir: cfg.FilesDir, MaxUpload: cfg.MaxUpload, MaxBoardBytes: cfg.MaxBoardBytes, Flusher: a.Sync})
+	a.Media.Register(rt)
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())
 		a.Log.Warn("LOOM_DEV_WS_PROXY is set: proxying /ws/* to the sync sidecar (dev only)", "target", cfg.DevWSProxy.Host)
@@ -160,7 +164,10 @@ func (a *App) InternalHandler() http.Handler { return a.internal }
 func (a *App) Routes() []web.Route { return a.routes }
 
 // Run does background work until ctx ends.
-func (a *App) Run(ctx context.Context) { a.Accounts.Run(ctx) }
+func (a *App) Run(ctx context.Context) {
+	go a.Media.Run(ctx)
+	a.Accounts.Run(ctx)
+}
 
 // AnnounceSetup logs the first-run setup link when no account exists yet.
 func (a *App) AnnounceSetup(ctx context.Context) error {

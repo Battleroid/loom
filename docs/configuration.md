@@ -50,14 +50,21 @@ The page creates the first admin and signs them in. The link works until any acc
 printf '%s' 'a long password' | loom-server admin create-user --username riley --email riley@example.com --admin --password-stdin
 ```
 
+## Media
+
+Uploads are stored once per content hash under `LOOM_DATA_DIR/files/media/`. Media a board no longer uses is deleted after it has been unused for 7 days (and is at least a day old); see `docs/contracts.md`, "Media".
+
+| Variable | Default | Notes |
+|---|---|---|
+| `LOOM_MAX_UPLOAD` | `200MiB` | Largest single upload. Sizes take `B`, `KB`, `MB`, `GB`, `KiB`, `MiB`, `GiB`, `TiB`. Caddy passes bodies through unlimited, so this is the limit. |
+| `LOOM_MAX_BOARD_BYTES` | `2GiB` | Media quota per board: the sum of every upload and copy on it, duplicates included. |
+
 ## Later milestones
 
 These are read and checked now so a stack can set them ahead of time.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `LOOM_MAX_UPLOAD` | `200MiB` | Largest media upload (M4). Sizes take `B`, `KB`, `MB`, `GB`, `KiB`, `MiB`, `GiB`, `TiB`. |
-| `LOOM_MAX_BOARD_BYTES` | `2GiB` | Media quota per board (M4). |
 | `LOOM_META_TOKEN` | empty | Instagram Graph oEmbed token for Instagram link cards (M5). `_FILE` variant. |
 
 ## Development
