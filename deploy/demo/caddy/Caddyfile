@@ -1,0 +1,14 @@
+{
+	auto_https disable_redirects
+}
+
+https://{$DEMO_NAME}:8443 {
+	tls internal
+	@ws path /ws/*
+	handle @ws {
+		reverse_proxy sync:1234
+	}
+	handle {
+		reverse_proxy loom:8080
+	}
+}

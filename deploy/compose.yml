@@ -1,0 +1,107 @@
+# Example deployment: loom and its sync sidecar behind Caddy with automatic HTTPS.
+# Settings come from .env (copy .env.example). Only Caddy publishes ports.
+#
+# Networks:
+#   edge      Caddy, loom and sync. Caddy routes only to loom:8080 and sync:1234.
+#   internal  loom and sync only (internal: true, no route out). Carries the
+#             internal APIs, loom:8081 and sync:1235. They are not routed from
+#             Caddy and are protected by bearer auth (docs/contracts.md).
+name: loom
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  loom:
+    <<: *hardening
+    image: ${LOOM_IMAGE:-loom:dev}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    user: "10001:10001"
+    env_file: .env
+    environment:
+      LOOM_DATA_DIR: /data
+      LOOM_LISTEN: ":8080"
+      LOOM_INTERNAL_LISTEN: ":8081"
+      LOOM_SYNC_INTERNAL_URL: http://sync:1235
+    volumes:
+      - ${DATA_PATH:-./data}:/data # loom.db and files/, owned by uid 10001
+    tmpfs: [/tmp]
+    networks: [edge, internal]
+    healthcheck:
+      test: ["CMD", "loom-server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  sync:
+    <<: *hardening
+    image: ${SYNC_IMAGE:-loom-sync:dev}
+    build:
+      context: ..
+      dockerfile: sync/Dockerfile
+    restart: unless-stopped
+    user: "10001:10001"
+    # Not env_file: sync must not see LOOM_SECRET_KEY or the OIDC secrets.
+    environment:
+      LOOM_PUBLIC_URL: ${LOOM_PUBLIC_URL:?set LOOM_PUBLIC_URL in .env}
+      LOOM_SYNC_SECRET: ${LOOM_SYNC_SECRET:-}
+      LOOM_INTERNAL_URL: http://loom:8081
+      SYNC_LISTEN: ":1234"
+      SYNC_INTERNAL_LISTEN: ":1235"
+    tmpfs: [/tmp]
+    networks: [edge, internal]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1235/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      loom:
+        condition: service_healthy
+
+  caddy:
+    <<: *hardening
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      LOOM_DOMAIN: ${LOOM_DOMAIN:?set LOOM_DOMAIN in .env}
+      CADDY_TLS: ${CADDY_TLS:-}
+      CADDY_MAX_BODY: ${CADDY_MAX_BODY:-256MiB}
+    volumes:
+      - ./caddy:/etc/caddy:ro # a directory, so edits show up on reload
+      - ./caddy-data:/data # certificates and ACME account
+      - ./caddy-config:/config
+    tmpfs: [/tmp]
+    cap_add: [NET_BIND_SERVICE]
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      loom:
+        condition: service_healthy
+      sync:
+        condition: service_healthy
+
+networks:
+  edge:
+    ipam:
+      config:
+        # Pinned so LOOM_TRUSTED_PROXIES in .env can name it. Change both together.
+        - subnet: 172.31.251.0/24
+  internal:
+    internal: true
