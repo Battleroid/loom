@@ -164,7 +164,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 		s.d.Errors.Error(w, r, http.StatusUnprocessableEntity, "That isn't a web link loom can preview.")
 		return
 	}
-	row, err := s.Unfurl(r.Context(), t, p.UserID, in.Refresh)
+	row, err := s.unfurlFor(r.Context(), t, p.UserID, in.Board, in.Refresh)
 	if errors.Is(err, ErrLimited) {
 		s.d.Errors.Error(w, r, http.StatusTooManyRequests, "Too many link previews at once. Try again in a minute.")
 		return
@@ -173,11 +173,36 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	if err := s.store.AddBoard(r.Context(), row.ID, in.Board, p.UserID, s.d.Now()); err != nil {
-		s.serverError(w, r, err)
-		return
-	}
 	web.JSON(w, http.StatusOK, row.Data)
+}
+
+// unfurlFor unfurls t and records that board shows it. The purge's Collect
+// may delete the preview between the lookup and the board link (it found
+// no board showing it), and another writer may store a preview for the
+// same URL first; both surface as errRaced from the store's transaction,
+// and the lookup starts over, finding the other preview or fetching anew.
+func (s *Service) unfurlFor(ctx context.Context, t Target, userID, board string, force bool) (*Row, error) {
+	const attempts = 3
+	var err error
+	for range attempts {
+		var row *Row
+		row, err = s.Unfurl(ctx, t, userID, force)
+		if errors.Is(err, errRaced) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		err = s.store.AddBoard(ctx, row.ID, board, userID, s.d.Now())
+		if errors.Is(err, errRaced) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return row, nil
+	}
+	return nil, err
 }
 
 // ErrLimited means the user started too many network unfurls.
@@ -260,7 +285,7 @@ func (s *Service) fetchAndStore(ctx context.Context, t Target, prev *Row, userID
 	data, keep := s.host(ctx, row.ID, d, old)
 	data.ID = row.ID
 	row.Data = data
-	dropped, err := s.store.Save(ctx, row, t.URL, t.Provider, userID, keep, now)
+	dropped, err := s.store.Save(ctx, row, prev != nil, t.URL, t.Provider, userID, keep, now)
 	if err != nil {
 		for _, a := range keep {
 			if !containsAsset(old, a.ID) {
