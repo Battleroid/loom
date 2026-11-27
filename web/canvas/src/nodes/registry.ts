@@ -1,0 +1,75 @@
+// Node type registry. M0 registers `note`; M4 adds image/video/audio/file and M5 adds link by calling
+// registerNode from their own modules (imported once from nodes/builtin.ts). Unregistered types render the
+// fallback placeholder card, so docs that contain them never crash.
+import type { ComponentType } from "preact";
+import type { NodeJSON, NodeType } from "@loom/docschema";
+import type { BoardStore, NodeRec } from "../store/board.ts";
+
+export interface NodeContext {
+  store: BoardStore;
+  readOnly: boolean;
+  selected: boolean;
+  /** True while this node's editor has focus. */
+  editing: boolean;
+  /** Set once by the canvas when this node was just created and its editor should take focus. */
+  autoFocus: boolean;
+  /** Tells the canvas this node's editor took or lost focus. */
+  setEditing(on: boolean): void;
+}
+
+export interface NodeProps {
+  rec: NodeRec;
+  ctx: NodeContext;
+}
+
+export interface NodeDef {
+  Component: ComponentType<NodeProps>;
+  /** Fields a new node of this type starts with (size, style, text, data). */
+  defaults: () => Partial<NodeJSON>;
+  minSize: { w: number; h: number };
+  /** Whether double-click / Enter / a second click focuses an editor inside the node ([data-note-editor]). */
+  editable?: boolean;
+}
+
+const defs = new Map<string, NodeDef>();
+let fallback: NodeDef | null = null;
+
+export function registerNode(type: NodeType, def: NodeDef) {
+  defs.set(type, def);
+}
+
+/** The card used for types nobody registered yet. */
+export function registerFallback(def: NodeDef) {
+  fallback = def;
+}
+
+export function getNodeDef(type: string): NodeDef {
+  const d = defs.get(type) ?? fallback;
+  if (!d) throw new Error(`no node definition for ${type} and no fallback registered`);
+  return d;
+}
+
+export const hasNodeDef = (type: string) => defs.has(type);
+
+/** A new node of `type` centred on world point (cx, cy). */
+export function createNodeJSON(type: NodeType, cx: number, cy: number, z: number, by: string, now = Date.now()): NodeJSON {
+  const def = getNodeDef(type);
+  const d = def.defaults();
+  const w = Math.max(d.w ?? 240, def.minSize.w);
+  const h = Math.max(d.h ?? 160, def.minSize.h);
+  return {
+    type,
+    x: Math.round(cx - w / 2),
+    y: Math.round(cy - h / 2),
+    w,
+    h,
+    z,
+    rot: d.rot ?? 0,
+    locked: false,
+    style: { ...(d.style ?? {}) },
+    by,
+    at: now,
+    ...(type === "note" ? { text: d.text ?? "" } : {}),
+    ...(d.data ? { data: d.data } : {}),
+  };
+}

@@ -1,0 +1,38 @@
+// Board canvas entry. Mounts into <div id="canvas-root" data-board data-role data-name data-user> (docs/contracts.md).
+import "./styles/canvas.css";
+import "./nodes/builtin.ts";
+import { render } from "preact";
+import * as Y from "yjs";
+import { Awareness } from "y-protocols/awareness";
+import { createStubPresence } from "./presence/presence.ts";
+import { Board } from "./render/Board.tsx";
+import { BoardStore } from "./store/board.ts";
+import { LoomProvider } from "./store/provider.ts";
+import { Session } from "./store/session.ts";
+import { UIState } from "./store/ui.ts";
+import { toast } from "./kit.ts";
+
+function boot() {
+  const root = document.getElementById("canvas-root");
+  if (!root || !root.dataset.board) return;
+  const session = Session.fromRoot(root);
+  const doc = new Y.Doc();
+  const awareness = new Awareness(doc);
+  const store = new BoardStore(doc, session);
+  const ui = new UIState();
+  const presence = createStubPresence(awareness, session);
+  ui.selection.subscribe((s) => presence.setSelection([...s]));
+  ui.editing.subscribe((id) => presence.setTyping(id));
+  const provider = new LoomProvider({
+    boardId: session.boardId,
+    doc,
+    awareness,
+    session,
+    onTooLarge: () => toast({ title: "That change was too large to sync.", body: "Undo it, or split it into smaller pieces.", status: "warn" }),
+  });
+  render(<Board store={store} ui={ui} session={session} presence={presence} awareness={awareness} />, root);
+  // Debug and e2e handle; read-only use only.
+  (window as unknown as { __loomCanvas: unknown }).__loomCanvas = { doc, store, ui, session, provider, awareness };
+}
+
+boot();
