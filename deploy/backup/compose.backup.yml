@@ -1,0 +1,37 @@
+# Optional: a backup job you run on demand next to the stack, instead of scripts/backup.sh.
+#   docker compose -f compose.yml -f backup/compose.backup.yml run --rm backup
+# Writes loom-<timestamp>/ (loom.db and files.tar) into ./backups, the same way the script does.
+# Set BACKUP_OWNER=uid:gid in .env to own the result (default root). No pruning: delete old folders
+# yourself, or use the script's -k.
+services:
+  backup:
+    profiles: [backup] # never started by `up`
+    build:
+      context: ./backup
+    image: loom-backup:local
+    # Root reads the data; sqlite itself runs as loom's uid through su-exec, so the data directory never
+    # gains a root-owned -shm or -wal file.
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    environment:
+      BACKUP_OWNER: ${BACKUP_OWNER:-0:0}
+    volumes:
+      - ${DATA_PATH:-./data}:/data
+      - ${BACKUP_PATH:-./backups}:/backup
+    tmpfs: [/tmp]
+    entrypoint: ["sh", "-euc"]
+    command:
+      - |
+        name="loom-$$(date -u +%Y%m%dT%H%M%SZ)"
+        p="/backup/$$name.partial"
+        mkdir "$$p"; chmod 777 "$$p"
+        su-exec 10001:10001 sqlite3 /data/loom.db ".timeout 10000" ".backup $$p/loom.db"
+        [ "$$(su-exec 10001:10001 sqlite3 "$$p/loom.db" "PRAGMA integrity_check")" = ok ]
+        if [ -d /data/files ]; then tar -C /data -cf "$$p/files.tar" files; fi
+        chown -R "$$BACKUP_OWNER" "$$p"; chmod 755 "$$p"
+        mv "$$p" "/backup/$$name"
+        echo "backup: /backup/$$name"

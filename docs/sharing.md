@@ -1,0 +1,66 @@
+# Sharing and permissions
+
+How people get into your boards, what they can do there, and how to take access away again. This page is for the people using loom; the exact rules are in [contracts](contracts.md).
+
+## Roles
+
+There are three roles, from least to most:
+
+| Role | Can |
+|---|---|
+| **Viewer** | Open the board, look around, see who else is there. Cannot change anything. |
+| **Editor** | Everything a viewer can, plus add, move, edit and delete notes, media, links and arrows, and add boards to the project. |
+| **Owner** | Everything an editor can, plus rename, archive or delete, and manage members and share links. |
+
+A role can be given on a **project** (it applies to every board in it) or on a single **board**. Someone's effective role is the highest one that applies. The person who made a project owns it, and a **site admin** is an owner of everything.
+
+Open **Share** in the board header to add people by username or email, change their role, or remove them. Projects have a **Members** button on the home page for the same thing at project level.
+
+## Share links
+
+A share link gives access to one board without adding anyone by name. Make one from **Share**, choose the kind, optionally give it a label and an expiry (up to a year), and copy the link. It is shown once; to hand it out again, make another.
+
+**View links** let anyone with the link look at the board, signed in or not.
+- Visitors are **guests**. They see a "View only" badge and cannot edit.
+- Guests do not see who anyone is: every signed-in collaborator appears to them as "Collaborator", and other guests as "Guest". Cursors and colours still show, so the board feels alive, but no names or avatars leak.
+- Guests get no link back to the project.
+
+**Edit links** let people join as editors.
+- Opening one asks you to sign in, then shows a page, "Join this board as an editor?". Nothing happens until you press Join, so a link preview or a stray click cannot add anyone.
+- Someone who already has editor or owner access is taken straight to the board.
+- Joining adds that person to the board as an editor, until the link expires or is revoked.
+
+**Revoking and expiry.** Revoke a link from **Share** and it stops working at once: guests are disconnected, and everyone who joined through an edit link loses the access it gave (if they had a lower role before, they go back to it). An expiry does the same thing on its own at the chosen time, so a link made for a week of review quietly ends. Anyone you added by name keeps their role, and so does anyone whose role you changed by hand after they joined.
+
+## Seeing each other
+
+Everyone on a board sees the others' avatars in the top right, and, as they work, their cursors, selections, and a small badge on a note being typed in or moved. Click an avatar to jump to where that person is looking.
+
+The eye button next to the avatars opens two switches:
+
+- **Show others' activity** off hides other people's cursors, selections and badges on your screen. The avatars stay.
+- **Share my activity** off stops sending yours. Others still see that you are on the board, but not where your cursor is or what you have selected.
+
+Both are per person, per browser, and take effect immediately.
+
+## Managing people (admins)
+
+Site admins have **Users** in the account menu (`/admin/users`):
+
+- **New user** creates a local account with a **temporary password** you give them yourself. At their first sign-in they must choose their own (at least 10 characters) before anything else works. The list marks accounts that still have a temporary password.
+- Change someone's site role between user and admin, or **disable** the account. Disabling signs them out everywhere and disconnects their open boards.
+- You cannot change your own role or status, and the last active admin can never be demoted or disabled.
+- Accounts created by single sign-on appear here too, tagged "SSO". With Gitea groups configured, their site role follows their group; see [Gitea SSO](gitea-sso.md).
+
+Accounts can also be made from the command line, on the server:
+
+```sh
+printf '%s\n' 'a long password' | docker compose exec -T loom \
+  loom-server admin create-user --username ines --email ines@example.com --password-stdin
+```
+
+Without `--keep-password` that password is temporary too.
+
+## Archived and deleted
+
+Archiving a project hides it and its boards from everyone, and its share links stop working until it is restored (by its owner or an admin, from the home page's archived list). A deleted board is kept for 30 days by default (`LOOM_DELETED_BOARD_RETENTION`) and then purged for good, with its media.
