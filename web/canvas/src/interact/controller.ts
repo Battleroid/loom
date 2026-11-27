@@ -17,7 +17,7 @@ import { boxesIn, hitTest } from "../geom/hit.ts";
 import type { Point, Rect } from "../geom/rect.ts";
 import { angleTo, boundsOf, centerOf, normDeg, rectFrom, resizeGeom, rotateGeom, scaleGeom, snapAngle, toggleId, type Geom, type Handle } from "../geom/transform.ts";
 import { panBy, screenToWorld, wheelZoomFactor, zoomAt } from "../geom/viewport.ts";
-import { getNodeDef } from "../nodes/registry.ts";
+import { getNodeDef, keepsAspect } from "../nodes/registry.ts";
 import {
   addNodeAtCenter,
   addNodeAt,
@@ -394,9 +394,12 @@ export class Interaction {
       const h = g.handle as Handle;
       if (g.single) {
         const def = getNodeDef(g.single.type);
-        out.set(g.single.id, resizeGeom(g.orig.get(g.single.id)!, h, p, { keepAspect: !!def.keepAspect !== e.shiftKey, fromCenter: e.altKey, min: def.minSize }));
+        out.set(g.single.id, resizeGeom(g.orig.get(g.single.id)!, h, p, { keepAspect: keepsAspect(g.single) !== e.shiftKey, fromCenter: e.altKey, min: def.minSize }));
       } else {
-        const anyKeep = [...g.orig.keys()].some((id) => getNodeDef(store.records.get(id)?.type ?? "").keepAspect);
+        const anyKeep = [...g.orig.keys()].some((id) => {
+          const r = store.records.get(id);
+          return !!r && keepsAspect(r);
+        });
         const nb = resizeGeom({ ...g.bounds, rot: 0 }, h, p, { keepAspect: anyKeep !== e.shiftKey, fromCenter: e.altKey, min: GROUP_MIN });
         for (const [id, o] of g.orig) out.set(id, scaleGeom(o, g.bounds, nb, getNodeDef(store.records.get(id)?.type ?? "").minSize));
       }

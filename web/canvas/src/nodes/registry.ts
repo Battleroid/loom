@@ -44,7 +44,7 @@ export interface NodeDef {
   /** Per-type entries for the node menu (M2 renders them for a single selected node; editors only). */
   actions?: (rec: NodeRec, store: BoardStore) => NodeAction[];
   /** Keep the aspect ratio while resizing (media). Shift toggles it. */
-  keepAspect?: boolean;
+  keepAspect?: boolean | ((rec: NodeRec) => boolean);
   /** Plain text for the clipboard's text/plain fallback and for search (default: a note's text, else nothing). */
   plainText?: (rec: NodeRec) => string;
 }
@@ -57,6 +57,12 @@ export interface NodeAction {
   /** Radio group name: options sharing a group render as one segmented choice. */
   group?: string;
   run(): void;
+}
+
+/** Whether resizing `rec` keeps its aspect ratio by default (before Shift toggles it). */
+export function keepsAspect(rec: NodeRec): boolean {
+  const k = getNodeDef(rec.type).keepAspect;
+  return typeof k === "function" ? !!k(rec) : !!k;
 }
 
 const defs = new Map<string, NodeDef>();
