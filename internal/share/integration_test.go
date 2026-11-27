@@ -276,6 +276,17 @@ func TestGuestBecomesMember(t *testing.T) {
 	}
 }
 
+// collect polls the fake sidecar until it has seen n kicks (or 5 s pass).
+func (e *env) collect(n int) []kickCall {
+	deadline := time.Now().Add(5 * time.Second)
+	var got []kickCall
+	for len(got) < n && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		got = append(got, e.sync.take()...)
+	}
+	return got
+}
+
 // Kicks are repeated after the ticket window, judged by the access then, so
 // a socket opened with a ticket minted just before the change is closed too.
 func TestKicksRepeatAfterTicketWindow(t *testing.T) {
@@ -286,8 +297,9 @@ func TestKicksRepeatAfterTicketWindow(t *testing.T) {
 	board := e.board(oc, e.project(oc, "P"), "B")
 	bob := s.CreateUser(t, "bob", auth.RoleUser)
 	e.call(oc, "POST", "/api/boards/"+board+"/members", map[string]string{"user": "bob", "role": "editor"}, nil)
-	time.Sleep(150 * time.Millisecond)
-	e.sync.take()
+	if got := e.collect(2); len(got) != 2 { // the add and its repeat
+		t.Fatalf("add kicks %+v", got)
+	}
 
 	e.setMember(oc, board, bob.ID, "viewer")
 	e.call(oc, "DELETE", "/api/boards/"+board+"/members/"+bob.ID, nil, nil)
@@ -297,12 +309,7 @@ func TestKicksRepeatAfterTicketWindow(t *testing.T) {
 		{board, syncclient.Kick{UserID: bob.ID}},                    // both repeats: no role left by then
 		{board, syncclient.Kick{UserID: bob.ID}},
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	var got []kickCall
-	for len(got) < len(want) && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-		got = append(got, e.sync.take()...)
-	}
+	got := e.collect(len(want))
 	slices.SortFunc(got, func(a, b kickCall) int { return strings.Compare(a.NewRole, b.NewRole) })
 	slices.SortFunc(want, func(a, b kickCall) int { return strings.Compare(a.NewRole, b.NewRole) })
 	if !slices.Equal(got, want) {
@@ -311,8 +318,7 @@ func TestKicksRepeatAfterTicketWindow(t *testing.T) {
 
 	// A deleted board is closed again; a guest nudge is not repeated.
 	e.call(oc, "DELETE", "/api/boards/"+board, nil, nil)
-	time.Sleep(200 * time.Millisecond)
-	if got := e.sync.take(); len(got) != 2 || !got[0].All || !got[1].All {
+	if got := e.collect(2); len(got) != 2 || !got[0].All || !got[1].All {
 		t.Errorf("board delete kicks %+v", got)
 	}
 }

@@ -4,6 +4,7 @@ async function shoot(page, name, fullPage = true) {
   for (const scheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
+    await page.waitForTimeout(400); // let the theme transition settle
     await page.screenshot({ path: `out/shots/int-go-${name}-${scheme}.png`, fullPage });
   }
 }
@@ -101,4 +102,28 @@ test("join, password and live chrome screens", async ({ browser }) => {
   await login(fresh, { username: name, password: "a temporary password" });
   await fresh.waitForURL(/\/password/);
   await shoot(fresh, "password", false);
+});
+
+// A signed-in guest (on a view link, no role of their own) who is made an
+// editor gets the editor role on the open board, without a reload: their
+// guest socket is nudged to fetch a fresh ticket.
+test("a signed-in guest made an editor can edit without a reload", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { pageA: admin, pageB: bob } = await twoContexts(browser);
+  await login(admin, ADMIN);
+  await login(bob, BOB);
+  const board = await newBoard(admin);
+  const view = await postJSON(admin, `/api/boards/${board.id}/links`, { kind: "view" });
+  expect(view.status).toBe(201);
+  await bob.goto(view.body.url);
+  await bob.waitForURL(`**/b/${board.id}`);
+  await expect(connected(bob)).toHaveText("connected");
+  await expect(bob.locator("#board-chrome [data-view-only]")).toBeVisible();
+  await expect(bob.locator("[data-tool=note]")).toHaveCount(0);
+  const add = await postJSON(admin, `/api/boards/${board.id}/members`, { user: BOB.username, role: "editor" });
+  expect(add.status).toBe(201);
+  await expect(bob.locator("[data-tool=note]")).toBeVisible({ timeout: 15_000 });
+  await expect(bob.locator("#canvas-root")).toHaveAttribute("data-role", "editor");
+  await expect(bob.locator("#board-chrome [data-view-only]")).toHaveCount(0);
+  await expect(connected(bob)).toHaveText("connected");
 });

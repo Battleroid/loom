@@ -16,7 +16,7 @@ services:
     env_file: ../../.demo/loom.env # LOOM_SECRET_KEY, LOOM_SYNC_SECRET
     environment:
       LOOM_PUBLIC_URL: https://${DEMO_NAME:-127-0-0-1.sslip.io}:8443
-      LOOM_TRUSTED_PROXIES: 172.31.252.0/24 # the pinned edge network below; change both together
+      LOOM_TRUSTED_PROXIES: 172.16.0.0/12 # covers the pinned edge network below
     volumes:
       - ../../.demo/data:/data
     tmpfs: [/tmp]
