@@ -1,0 +1,9 @@
+{
+  "name": "@loom/docschema",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "peerDependencies": {
+    "yjs": "13.6.33"
+  }
+}

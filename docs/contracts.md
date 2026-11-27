@@ -1,0 +1,212 @@
+# loom contracts
+
+These are the interfaces that the Go server (`loom`), the Yjs sidecar (`sync`), the canvas bundle and the deploy stack agree on. When you change one, change every side in the same PR and update this file.
+
+## Processes and ports
+
+| Service | Listener | Reachable from | Purpose |
+|---|---|---|---|
+| loom (Go) | `LOOM_LISTEN` (`:8080`) | Caddy | Pages, `/api/*`, `/m/*`, `/static/*`, `/healthz` |
+| loom (Go) | `LOOM_INTERNAL_LISTEN` (`:8081`) | sync only (private `internal` compose network) | `/internal/*` doc storage |
+| sync (Node) | `SYNC_LISTEN` (`:1234`) | Caddy | `/ws/{boardId}` WebSocket |
+| sync (Node) | `SYNC_INTERNAL_LISTEN` (`:1235`) | loom only | `/internal/*` control |
+| caddy | `:443` (`:80` redirects) | users | Sends `/ws/*` to `sync:1234` and everything else to `loom:8080` |
+
+For dev runs without Caddy, if `LOOM_DEV_WS_PROXY=http://127.0.0.1:1234` is set, Go reverse-proxies `/ws/*` itself. Leave it unset in production.
+
+## Shared secret
+
+`LOOM_SYNC_SECRET` must be at least 32 bytes and is set on both services. Each purpose gets its own key, derived as:
+
+- `ticketKey = HMAC-SHA256(LOOM_SYNC_SECRET, "loom ticket v1")`
+- `internalKey = HMAC-SHA256(LOOM_SYNC_SECRET, "loom internal v1")`
+
+Every internal HTTP call, in either direction, carries `Authorization: Bearer <lowercase hex of internalKey>`. The receiver compares it in constant time and answers `401` if it doesn't match. Internal endpoints never accept cookies.
+
+## Socket ticket
+
+**Endpoint.** `POST /api/boards/{boardId}/ticket` takes an empty body.
+- It is authorised by either a session cookie or the `loom_view` cookie (see Share links), and is CSRF-protected like every POST.
+- On success it returns:
+
+  ```json
+  {"ticket":"…","ws":"/ws/{boardId}","role":"editor","user":{"id":"…","name":"…","color":"#…","avatar":""}}
+  ```
+
+- It returns `403` with no access and `404` for an unknown or deleted board.
+
+**Ticket format.** `base64url(payloadJSON) + "." + base64url(HMAC-SHA256(ticketKey, base64url(payloadJSON)))`, with no padding. The payload is:
+
+```json
+{"v":1,"b":"<boardId>","u":"<userId or ''>","l":"<linkId or ''>","r":"viewer|editor|owner",
+ "n":"<display name>","c":"#rrggbb","a":"<avatar url or ''>","exp":<unix s, now+60>,"se":<unix s, now+12h or link expiry if sooner>,"j":"<16-byte random hex>"}
+```
+
+- Exactly one of `u` and `l` is non-empty. `l` means an anonymous view-link viewer, whose `r` is always `viewer`.
+
+**Connecting.** The client opens `wss://<host>/ws/{boardId}?t=<ticket>`. Caddy strips `t` from its access logs.
+
+The sidecar rejects the connection with an HTTP 401 during the upgrade, or with the close code below once the socket is open, when:
+- the signature is bad, or `v != 1`;
+- `exp` is in the past;
+- `j` has already been seen (it keeps a seen set in memory until `exp` plus 60 s);
+- `b` doesn't match the path;
+- `Origin` doesn't match `LOOM_PUBLIC_URL`.
+
+It closes the socket at `se`.
+
+**Close codes.** The client reconnects with a fresh ticket on `4010` and on network errors. It doesn't reconnect on `4003` or `4004`; it shows a notice instead.
+
+| Code | Meaning |
+|---|---|
+| 4001 | Bad ticket |
+| 4003 | Kicked or forbidden (access revoked or role removed) |
+| 4004 | Board gone |
+| 4008 | Message or document too large |
+| 4010 | Session expired (`se` reached); fetch a new ticket |
+| 4012 | Role changed; fetch a new ticket |
+
+## WebSocket protocol
+
+The protocol is y-websocket's framing, with lib0 varint message types:
+- `0` sync (y-protocols/sync: step1, step2, update)
+- `1` awareness (y-protocols/awareness)
+
+**Viewer enforcement in the sidecar:**
+- A viewer's SyncStep1 is answered.
+- A viewer's SyncStep2 and Update messages are dropped without a reply. They are also counted, and the socket is closed with `4003` after 50.
+
+**Awareness handling.** For every awareness update from a socket, the sidecar:
+- accepts only client ids that socket owns (a socket owns the first client id it sends);
+- overwrites `state.user` with the identity from the ticket. An anonymous viewer gets `{id:"anon:<l>:<clientID>", name:"Guest", role:"viewer"}`.
+
+**Size limits.** A message is capped at 1 MiB and a document at 50 MiB of encoded state. Either overflow closes the socket with `4008`.
+
+## Internal API: Go (`:8081`)
+
+Binary fields are standard base64.
+
+| Method and path | Body | Response |
+|---|---|---|
+| `GET /internal/docs/{id}` | | `200 {"snapshot":b64\|null,"snapshotSeq":n,"updates":[{"seq":n,"data":b64}]}`. `404` if the board is unknown or deleted. |
+| `POST /internal/docs/{id}/updates` | `{"updates":[b64,…]}` | `200 {"seqs":[n,…]}`, in order. Seqs are per board, start at 1 and increase. |
+| `PUT /internal/docs/{id}/snapshot` | `{"coversSeq":n,"state":b64,"projection":{…Projection},"refs":{"media":[…],"unfurls":[…]}}` | `204`, or `409` if `coversSeq` is below the stored `snapshotSeq`. |
+| `GET /internal/healthz` | | `200` |
+
+The snapshot write is one transaction. It:
+- stores `state`, `snapshotSeq = coversSeq` and `projection_json`;
+- deletes the updates with `seq <= coversSeq`;
+- replaces the board's `doc_refs` rows.
+
+## Internal API: sync (`:1235`)
+
+| Method and path | Body | Effect |
+|---|---|---|
+| `POST /internal/docs/{id}/flush` | | Persists all pending updates and a fresh snapshot, then answers `204`. If the doc isn't loaded, it answers `204` without doing anything. |
+| `POST /internal/docs/{id}/kick` | `{"userId"?:s,"linkId"?:s,"all"?:bool,"newRole"?:"viewer\|editor\|owner"}` | Applies to matching sockets. With `newRole` they close with `4012`; without it they close with `4003`. Then `204`. |
+| `POST /internal/encode` | `{"projection":{…}}` | `200 {"state":b64}`, built with `docschema.fromJSON`. Used by import. |
+| `POST /internal/project` | `{"state":b64}` | `200 {"projection":{…},"refs":{…}}`. Used by export when `projection_json` is missing. |
+| `GET /healthz` | | `200` |
+
+## Sidecar persistence rules
+
+**Loading a doc.** On the first socket for a board, the sidecar calls `GET /internal/docs/{id}`. It applies the snapshot and then the updates in seq order. Messages that arrive on any socket while the doc loads are queued and replayed afterwards.
+
+**Saving updates.** Every update applied from an editor goes into a pending buffer. The buffer is posted every 1 s. On failure it is retried with backoff; after 30 s of failures the sockets close with `1011`.
+
+**Compaction.** The sidecar writes a snapshot by encoding the state and computing `docschema.toJSON` and `collectRefs`. It does this:
+- once 500 updates have been posted since the last snapshot;
+- 30 s after the last socket closes, and then unloads the doc;
+- on `SIGTERM`, for every loaded doc, within a 10 s grace period;
+- on a `flush` call.
+
+## Doc schema
+
+`packages/docschema/src/index.ts` is the source of truth: `Projection`, `NodeJSON`, `EdgeJSON`, `PresenceState`, `toJSON`, `fromJSON`, `collectRefs`, `newId`.
+
+- The root types are `meta` (Y.Map), `nodes` (a Y.Map of id to Y.Map) and `edges` (a Y.Map of id to Y.Map).
+- A note's `text` is a `Y.Text`, and an edge's `label` is a `Y.Text`.
+- `style` and `data` are plain JSON values, replaced whole on each change.
+
+The canvas and sync bundle this package with esbuild, and each must set `alias: { yjs: <its own node_modules/yjs> }` so that only one Yjs instance exists.
+
+## Go HTTP surface
+
+- **Pages** are Go templates plus the kit.
+- **Errors** under `/api/` are JSON `{"error":"Sentence."}`.
+- **CSRF:** every POST, PUT and DELETE passes `http.CrossOriginProtection`.
+
+| Route | Access | Milestone |
+|---|---|---|
+| `GET /login`, `POST /login`, `POST /logout` | public / session | M0 |
+| `GET /auth/oidc/start`, `GET /auth/oidc/callback` | public | M0 (code), M1 (UI polish) |
+| `GET /` → projects and boards list | session | M0 (minimal), M1 |
+| `POST /api/projects`, `POST /api/projects/{p}/boards` | session | M0 |
+| `GET /b/{boardId}` → board page | session or view cookie | M0 |
+| `POST /api/boards/{id}/ticket` | session or view cookie | M0 |
+| `/s/{token}` → set `loom_view` and redirect to `/b/{id}` | public | M1 |
+| `/api/boards/{id}/members`, `/api/boards/{id}/links` | owner | M1 |
+| `POST /api/boards/{id}/media` → `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"\|""}` | editor | M4 |
+| `GET /m/{id}`, `GET /m/{id}/thumb` | board viewer or above | M4 |
+| `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
+| `POST /api/unfurl` `{"url","board"}` → `UnfurlJSON` | editor | M5 |
+| `GET /api/projects/{p}/export`, `POST /api/import` | owner / session | M6 |
+| `GET /healthz` | public | M0 |
+
+`UnfurlJSON` (M5) has this shape:
+
+```json
+{"id","url","provider":"youtube|x|instagram|web","title","author","description","siteName","thumb":"/m/{id}/thumb"|"",
+ "embed":{"kind":"iframe","src":"https://…","aspect":1.778,"height":0}|null}
+```
+
+The board page renders `<div id="canvas-root" data-board="{id}" data-role="{role}" data-name="{board name}" data-user="{json}"></div>` and loads `/static/canvas/canvas.js` (an ES module) and `/static/canvas/canvas.css`.
+
+## CSP
+
+- `default-src 'none'`
+- `script-src <origin>/static/`
+- `style-src <origin>/static/`
+- `img-src 'self' data: blob:`
+- `media-src 'self' blob:`
+- `font-src 'self'`
+- `connect-src 'self' <ws(s) origin>`
+- `frame-src https://www.youtube-nocookie.com https://platform.twitter.com https://www.instagram.com`
+- `form-action 'self'`
+- `base-uri 'none'`
+- `frame-ancestors 'none'`
+
+Markup carries no inline styles, scripts or `on*` handlers. Canvas code positions elements through CSSOM only (`el.style.setProperty` and Preact's object `style`), never through `style="…"` strings.
+
+## Ids and migrations
+
+- **Ids:** user, project, board, link and media ids are 16 lowercase base32 characters from crypto/rand. Doc node and edge ids come from `docschema.newId()`.
+- **Migrations:** each milestone owns a range of numbers in `internal/db/migrations/`:
+
+  | Range | Milestone |
+  |---|---|
+  | 0100–0199 | M0: core, users, sessions, identities, audit, projects, boards, board_docs |
+  | 0200–0299 | M1: members, share_links |
+  | 0400–0499 | M4: media, doc_refs usage |
+  | 0500–0599 | M5: unfurls |
+  | 0600–0699 | M6 |
+  | 0700–0799 | M7 |
+
+## Environment
+
+| Variable | Service | Default | Notes |
+|---|---|---|---|
+| `LOOM_PUBLIC_URL` | both | required | e.g. `https://loom.example.com` |
+| `LOOM_SECRET_KEY` | loom | required | At least 32 bytes. Session and cookie sealing. `_FILE` variant. |
+| `LOOM_SYNC_SECRET` | both | required | At least 32 bytes. `_FILE` variant. |
+| `LOOM_DATA_DIR` | loom | `/data` | `loom.db`, `files/` |
+| `LOOM_LISTEN` / `LOOM_INTERNAL_LISTEN` | loom | `:8080` / `:8081` | |
+| `LOOM_SYNC_INTERNAL_URL` | loom | `http://sync:1235` | |
+| `LOOM_INTERNAL_URL` | sync | `http://loom:8081` | |
+| `SYNC_LISTEN` / `SYNC_INTERNAL_LISTEN` | sync | `:1234` / `:1235` | |
+| `LOOM_TRUSTED_PROXIES` | loom | `` | CIDRs |
+| `LOOM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET(_FILE)`, `_NAME`, `_ALLOWED_GROUPS`, `_ADMIN_GROUPS`, `_AUTO_PROVISION`, `_LINK_BY_EMAIL` | loom | | Gitea first-party (`docs/gitea-sso.md`) |
+| `LOOM_PASSWORD_LOGIN` | loom | `true` | Set to `false` to allow SSO only |
+| `LOOM_MAX_UPLOAD`, `LOOM_MAX_BOARD_BYTES` | loom | `200MiB`, `2GiB` | M4 |
+| `LOOM_META_TOKEN` | loom | `` | M5, Instagram Graph oEmbed |
+| `LOOM_DEV_WS_PROXY` | loom | `` | Dev only |
