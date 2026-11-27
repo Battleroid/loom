@@ -23,7 +23,7 @@ import (
 
 // Lifetimes from the contract.
 const (
-	TTL        = 60 * time.Second // exp: the socket must open within this
+	TTL        = 20 * time.Second // exp: the socket must open within this (see share.Recheck)
 	SessionTTL = 12 * time.Hour   // se: the socket is closed at this point
 )
 

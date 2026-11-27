@@ -101,7 +101,7 @@ func (a *App) build(opts Options) error {
 	if err := a.Access.UseViewCookie(cfg.SecretKey, cfg.Secure()); err != nil {
 		return err
 	}
-	a.Share = share.New(share.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Sync: a.Sync, Origin: cfg.Origin()})
+	a.Share = share.New(share.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, Sync: a.Sync, Origin: cfg.Origin()})
 	a.Boards = boards.New(boards.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, TicketKey: synckey.Ticket(cfg.SyncSecret), Kick: a.Share.Kicker()})
 	a.Admin = admin.New(admin.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Accounts: a.Accounts, Kick: a.Share.Kicker(), PasswordLogin: cfg.PasswordLogin, OIDCName: cfg.OIDC.Name})
 
@@ -179,6 +179,7 @@ func (a *App) Routes() []web.Route { return a.routes }
 // Run does background work until ctx ends.
 func (a *App) Run(ctx context.Context) {
 	go a.Media.Run(ctx)
+	go a.Share.Run(ctx)
 	a.Accounts.Run(ctx)
 }
 

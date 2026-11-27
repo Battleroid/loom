@@ -93,14 +93,14 @@ func TestMintVerifyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.V != 1 || c.Exp != now.Unix()+60 || c.SE != now.Add(12*time.Hour).Unix() || len(c.J) != 32 {
+	if c.V != 1 || c.Exp != now.Unix()+20 || c.SE != now.Add(12*time.Hour).Unix() || len(c.J) != 32 {
 		t.Fatalf("claims %+v", c)
 	}
-	got, err := Verify(key, tok, now.Add(59*time.Second))
+	got, err := Verify(key, tok, now.Add(19*time.Second))
 	if err != nil || got != c {
 		t.Fatalf("verify: %+v %v", got, err)
 	}
-	if _, err := Verify(key, tok, now.Add(60*time.Second)); !errors.Is(err, ErrExpired) {
+	if _, err := Verify(key, tok, now.Add(20*time.Second)); !errors.Is(err, ErrExpired) {
 		t.Errorf("expired ticket: %v", err)
 	}
 	if _, err := Verify(synckey.Ticket([]byte(strings.Repeat("x", 32))), tok, now); !errors.Is(err, ErrSignature) {

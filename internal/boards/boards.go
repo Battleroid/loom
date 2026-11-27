@@ -269,7 +269,7 @@ func (s *Service) boardPage(w http.ResponseWriter, r *http.Request) {
 	s.d.Render.Page(w, r, http.StatusOK, "board/board", page)
 }
 
-// ticket handles POST /api/boards/{id}/ticket: a 60 s ticket for the
+// ticket handles POST /api/boards/{id}/ticket: a short-lived (tickets.TTL) ticket for the
 // board's socket.
 func (s *Service) ticket(w http.ResponseWriter, r *http.Request) {
 	role, b, ok := s.resolve(w, r)
@@ -294,6 +294,11 @@ func (s *Service) ticket(w http.ResponseWriter, r *http.Request) {
 	case p != nil:
 		user = s.userJSON(r, p)
 		claims = tickets.Claims{B: b.ID, U: p.UserID, R: string(role), N: user.Name, C: user.Color, A: user.Avatar}
+		if !b.RoleExpires.IsZero() {
+			// The role rests on an edit link that expires: the socket closes
+			// then (4010), and the next ticket carries what is left.
+			claims.SE = b.RoleExpires.Unix()
+		}
 	default:
 		s.d.Errors.Unauthenticated(w, r)
 		return

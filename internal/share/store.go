@@ -243,6 +243,12 @@ func (s *Store) RevokeLink(ctx context.Context, boardID, linkID string, actor ac
 // owner (explicitly or through another link) is left alone.
 func (s *Store) RedeemEdit(ctx context.Context, l *Link, userID string, actor accounts.AuditEntry) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		// A row from an edit link that has expired (and not been swept yet)
+		// no longer counts: apply it first, so it is not mistaken for an
+		// editor role.
+		if _, err := s.expireTx(ctx, tx, l.BoardID, userID); err != nil {
+			return err
+		}
 		var role string
 		var via sql.NullString
 		err := tx.QueryRowContext(ctx, `SELECT role, via_link_id FROM board_members WHERE board_id = ? AND user_id = ?`, l.BoardID, userID).Scan(&role, &via)
@@ -515,4 +521,74 @@ func (s *Store) strings(ctx context.Context, q string, args ...any) ([]string, e
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// expireTx rewrites the board_members rows that edit links made once those
+// links have expired, as a revoke does: a row with a prior_role goes back to
+// it, any other row is deleted. With boardID and userID set it touches only
+// that one row (RedeemEdit); empty, every expired row (the sweeper). It
+// returns the pairs it changed.
+func (s *Store) expireTx(ctx context.Context, tx *sql.Tx, boardID, userID string) ([]Pair, error) {
+	q := `SELECT bm.board_id, bm.user_id, bm.via_link_id FROM board_members bm JOIN share_links l ON l.id = bm.via_link_id
+		WHERE l.expires_at IS NOT NULL AND l.expires_at <= ?`
+	args := []any{db.Millis(s.now())}
+	if boardID != "" {
+		q += ` AND bm.board_id = ? AND bm.user_id = ?`
+		args = append(args, boardID, userID)
+	}
+	rows, err := tx.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	var (
+		pairs []Pair
+		links []string
+	)
+	for rows.Next() {
+		var p Pair
+		var l string
+		if err := rows.Scan(&p.Board, &p.User, &l); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		pairs, links = append(pairs, p), append(links, l)
+	}
+	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	now := db.Millis(s.now())
+	for i, p := range pairs {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM board_members WHERE board_id = ? AND user_id = ? AND prior_role IS NULL`, p.Board, p.User); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE board_members SET role = prior_role, prior_role = NULL, via_link_id = NULL, updated_at = ?
+			WHERE board_id = ? AND user_id = ?`, now, p.Board, p.User); err != nil {
+			return nil, err
+		}
+		if err := accounts.AuditTx(ctx, tx, accounts.AuditEntry{Action: "link.expire", Target: "board:" + p.Board,
+			Details: map[string]any{"link": links[i], "user": p.User}}); err != nil {
+			return nil, err
+		}
+	}
+	return pairs, nil
+}
+
+// ExpireEditLinks applies every expired edit link: the members who joined
+// through it lose the role it gave them (docs/contracts.md, "Share links").
+// It returns the (board, user) pairs whose rows changed, for kicks.
+func (s *Store) ExpireEditLinks(ctx context.Context) ([]Pair, error) {
+	var pairs []Pair
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		pairs, err = s.expireTx(ctx, tx, "", "")
+		return err
+	})
+	return pairs, err
+}
+
+// LiveViewLinks lists the ids of the board's view links that still work.
+func (s *Store) LiveViewLinks(ctx context.Context, boardID string) ([]string, error) {
+	return s.strings(ctx, `SELECT id FROM share_links WHERE board_id = ? AND kind = 'view' AND revoked_at IS NULL
+		AND (expires_at IS NULL OR expires_at > ?)`, boardID, db.Millis(s.now()))
 }

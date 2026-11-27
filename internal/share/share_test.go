@@ -74,9 +74,11 @@ type env struct {
 	sync *fakeSync
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T, opts ...testutil.Option) *env {
 	f := newFakeSync(t)
-	return &env{t: t, s: testutil.NewServer(t, testutil.Env("SYNC_INTERNAL_URL", f.srv.URL)), sync: f}
+	s := testutil.NewServer(t, append([]testutil.Option{testutil.Env("SYNC_INTERNAL_URL", f.srv.URL)}, opts...)...)
+	s.App.Share.Kicker().SetRecheck(0) // repeats have their own test
+	return &env{t: t, s: s, sync: f}
 }
 
 // call sends a JSON request and decodes a JSON answer into out (if any).
@@ -137,6 +139,13 @@ func (e *env) open(c *http.Client, link string) (int, string) {
 	return res.StatusCode, res.Header.Get("Location")
 }
 
+// join POSTs a share link (the Join button of an edit link page).
+func (e *env) join(c *http.Client, link string) (int, string) {
+	u, _ := url.Parse(link)
+	res, _ := testutil.Do(e.t, c, e.s.Request(e.t, "POST", u.Path, nil))
+	return res.StatusCode, res.Header.Get("Location")
+}
+
 func (e *env) setMember(c *http.Client, board, user, role string) int {
 	return e.call(c, "PUT", "/api/boards/"+board+"/members/"+user, map[string]string{"role": role}, nil)
 }
@@ -191,7 +200,7 @@ func TestRoleActionTable(t *testing.T) {
 	}
 	edit := e.link(oc, board, "edit", 0)
 	lc := s.SignIn(t, users["linkEd"].ID)
-	if st, loc := e.open(lc, edit.URL); st != 303 || loc != "/b/"+board {
+	if st, loc := e.join(lc, edit.URL); st != 303 || loc != "/b/"+board {
 		t.Fatalf("edit link: %d %q", st, loc)
 	}
 
@@ -480,12 +489,12 @@ func TestEditLinks(t *testing.T) {
 		return r
 	}
 	// bob joins through the link.
-	e.open(s.SignIn(t, bob.ID), l.URL)
+	e.join(s.SignIn(t, bob.ID), l.URL)
 	// vic was an explicit viewer, and is raised.
 	e.setMember(oc, board, vic.ID, "viewer")
-	e.open(s.SignIn(t, vic.ID), l.URL)
+	e.join(s.SignIn(t, vic.ID), l.URL)
 	// dee joins, then the owner sets her to viewer explicitly.
-	e.open(s.SignIn(t, dee.ID), l.URL)
+	e.join(s.SignIn(t, dee.ID), l.URL)
 	e.setMember(oc, board, dee.ID, "viewer")
 	if role(bob.ID) != access.Editor || role(vic.ID) != access.Editor || role(dee.ID) != access.Viewer {
 		t.Fatalf("before revoke: bob %q vic %q dee %q", role(bob.ID), role(vic.ID), role(dee.ID))

@@ -39,10 +39,11 @@ Every internal HTTP call, in either direction, carries `Authorization: Bearer <l
 
 ```json
 {"v":1,"b":"<boardId>","u":"<userId or ''>","l":"<linkId or ''>","r":"viewer|editor|owner",
- "n":"<display name>","c":"#rrggbb","a":"<avatar url or ''>","exp":<unix s, now+60>,"se":<unix s, now+12h or link expiry if sooner>,"j":"<16-byte random hex>"}
+ "n":"<display name>","c":"#rrggbb","a":"<avatar url or ''>","exp":<unix s, now+20>,"se":<unix s, now+12h, or sooner: a view link's expiry, or the expiry of the edit link a member's role rests on>,"j":"<16-byte random hex>"}
 ```
 
 - Exactly one of `u` and `l` is non-empty. `l` means a view-link guest, whose `r` is always `viewer`: anonymous, or (M1) signed in with no role of their own on the board (see Share links).
+- **The ticket window.** `exp` is 20 s (it was 60 s before the M1–M5 integration). A ticket minted just before a revoke, kick or role change can still open a socket until its `exp`, after the kick has gone out. Go closes that window itself: every kick that removes access or changes a role is sent again `exp` + 2 s later (22 s), with the role as it is then (`{userId}` if none is left, else `{userId,newRole}`; `{linkId}` again for a revoked view link; `{all}` again only if the board is still gone). A socket opened on an old ticket is closed by the repeat; one opened on a fresh ticket at worst reconnects once more. The format and the vectors are unchanged, and the sidecar needs no change.
 
 **Connecting.** The client opens `wss://<host>/ws/{boardId}?t=<ticket>`. Caddy strips `t` from its access logs.
 
@@ -151,7 +152,8 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `POST /api/projects`, `POST /api/projects/{p}/boards` | session | M0 |
 | `GET /b/{boardId}` → board page | session or view cookie | M0 |
 | `POST /api/boards/{id}/ticket` | session or view cookie | M0 |
-| `GET /s/{token}` → view link: add a `loom_view` grant; edit link: sign in, join as editor; then `303` to `/b/{id}` | public (rate-limited) | M1 |
+| `GET /s/{token}` → view link: add a `loom_view` grant, then `303` to `/b/{id}`; edit link: sign in, then a "Join … as an editor?" page (`303` straight to the board for someone who already edits it) | public (rate-limited) | M1 |
+| `POST /s/{token}` → edit link: join as editor, then `303` to `/b/{id}` (the page's Join button, CSRF-protected like every POST) | public, needs a session (rate-limited) | M1 |
 | `GET/POST /api/boards/{id}/members`, `PUT/DELETE /api/boards/{id}/members/{userId}` | board owner | M1 |
 | `GET/POST /api/boards/{id}/links`, `DELETE /api/boards/{id}/links/{linkId}` | board owner | M1 |
 | `PATCH /api/boards/{id}` `{"name"}`, `DELETE /api/boards/{id}` | board owner | M1 |
@@ -240,17 +242,24 @@ What each role can do:
 
 **Edit links** need a session. An anonymous visitor goes to `/login?next=/s/{token}` and comes back.
 
-- **Redeeming.** If the user already has editor or owner on the board, nothing changes. Otherwise redeeming upserts their `board_members` row as `editor` with `via_link_id`. An explicit viewer keeps `prior_role = 'viewer'`.
+- **Asking first.** `GET /s/{token}` never joins: it shows `form[data-form=join]`, "Join “board” in project, as an editor?", with `button[data-join]` (a `POST` to the same URL) and `a[data-join-cancel]` (home). So a crafted link or a prefetch can't add someone to a board. View links stay one click, because they grant nothing that outlives the link.
+- **Redeeming.** If the user already has editor or owner on the board, nothing changes (the `GET` goes straight to the board). Otherwise the `POST` upserts their `board_members` row as `editor` with `via_link_id`. An explicit viewer keeps `prior_role = 'viewer'`.
 - **Revoking.** Revoking the link deletes the rows it made. A row with a `prior_role` goes back to it.
 - **Explicit roles win.** An owner's explicit change (`PUT …/members/{userId}`) clears `via_link_id` and `prior_role`, so the role no longer depends on the link.
-- **Expiry.** It stops new redemptions. Members who already joined keep their role until the link is revoked.
+- **Expiry acts like a revoke.** It stops new redemptions, and the members who joined through the link lose the role it gave them: a row with a `prior_role` goes back to it, any other row is deleted, and an explicit role (set after joining) is kept.
+  - `internal/access` already ignores such a row once `expires_at` has passed, so no new ticket carries the role, even before the sweep.
+  - While the link is live, a member whose role rests on it gets tickets whose `se` is the link's expiry, so their socket closes at that moment (`4010`) and the next ticket carries what is left.
+  - A sweep every minute rewrites the rows (audited as `link.expire`) and kicks each member it changed, by the rule below.
+  - Redeeming another link over an expired, unswept row first applies the expiry.
 
 **Kicks.** After every change commits, Go calls `POST /internal/docs/{id}/kick` for each board whose sockets are affected. It compares each affected user's role before and after: none left sends `{"userId"}` (4003), a different role sends `{"userId","newRole"}` (4012), and no change sends nothing.
 
 | Change | Kick |
 |---|---|
 | View link revoked | `{"linkId"}` |
-| Edit link revoked | each member who joined with it, by the rule above |
+| Edit link revoked or expired | each member who joined with it, by the rule above |
+| Someone with no role on a board gets one | also `{"linkId","newRole":"viewer"}` for each live view link of the board, because their open guest socket's ticket names the link, not them; guests reconnect once, and theirs comes back with the member role |
+| Password changed | `{"userId"}` on every live board (sessions other than the current one are deleted) |
 | Board member added, changed or removed | that user on that board |
 | Project member added, changed or removed | that user on every board of the project |
 | Board deleted | `{"all":true}` |
@@ -258,7 +267,7 @@ What each role can do:
 | User disabled (sessions are also deleted) | `{"userId"}` on every live board |
 | Site admin promoted or demoted | that user on every live board, by the rule above |
 
-Each call has a 3 s timeout. A failure is logged and never fails the request.
+Each call has a 3 s timeout, and is repeated once after the ticket window (see "Socket ticket"). A failure is logged and never fails the request.
 
 ## Members and links API (M1)
 
