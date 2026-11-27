@@ -28,6 +28,8 @@ export interface MediaData {
 export interface LinkData {
   url: string;
   unfurlId?: string;
+  /** "post" = media plus the source text, author and site (default). "media" = media only, no text. */
+  show?: "post" | "media";
 }
 
 /** Plain-JSON form of one node (the projection). */

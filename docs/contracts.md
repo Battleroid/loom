@@ -156,9 +156,16 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 `UnfurlJSON` (M5) has this shape:
 
 ```json
-{"id","url","provider":"youtube|x|instagram|web","title","author","description","siteName","thumb":"/m/{id}/thumb"|"",
+{"id","url","provider":"youtube|x|instagram|web","title","author","authorUrl","description","siteName",
+ "text":"<the post's own text as plain text (tweet body, Instagram caption); '' if none>",
+ "media":[{"kind":"image|video","url":"/m/{id}","thumb":"/m/{id}/thumb","w":0,"h":0}],
+ "thumb":"/m/{id}/thumb"|"",
  "embed":{"kind":"iframe","src":"https://…","aspect":1.778,"height":0}|null}
 ```
+
+The server re-hosts all `media`. A link node renders one of two ways, chosen per node by its editor in the node menu and stored as `data.show`:
+- **`"post"`** (the default): the media plus the source text, author and site.
+- **`"media"`**: only the media, with no text or chrome. A link with no media falls back to showing its thumbnail, or the title card.
 
 The board page renders `<div id="canvas-root" data-board="{id}" data-role="{role}" data-name="{board name}" data-user="{json}"></div>` and loads `/static/canvas/canvas.js` (an ES module) and `/static/canvas/canvas.css`.
 
