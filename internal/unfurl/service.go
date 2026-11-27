@@ -424,7 +424,7 @@ func (h *hoster) one(src, kind string) *Asset {
 	}
 	res, err := h.s.fetcher.Get.Get(h.ctx, req)
 	if err != nil {
-		h.trace("%s %s: %v", kind, shortURL(src), err)
+		h.trace("%s %s: %s", kind, shortURL(src), errText(err))
 		return nil
 	}
 	var mime string
@@ -459,7 +459,7 @@ func (h *hoster) one(src, kind string) *Asset {
 		a.W, a.H = imageSize(res.Body, mime)
 	}
 	if err := h.s.writeFile(a.ID, res.Body); err != nil {
-		h.trace("%s %s: store: %v", kind, shortURL(src), err)
+		h.trace("%s %s: store: %s", kind, shortURL(src), errText(err))
 		return nil
 	}
 	h.trace("%s %s: %s, %d bytes, %dx%d", kind, shortURL(src), mime, a.Size, a.W, a.H)

@@ -322,3 +322,26 @@ func mustURL(s string) *url.URL {
 	}
 	return u
 }
+
+// leaky fails every request with the error net/http gives, which carries the request URL.
+type leaky struct{}
+
+func (leaky) Get(_ context.Context, r netguard.Request) (*netguard.Response, error) {
+	return nil, &url.Error{Op: "Get", URL: r.URL, Err: context.DeadlineExceeded}
+}
+
+func TestTracesNeverCarryTheToken(t *testing.T) {
+	f := &Fetcher{Get: leaky{}, MetaToken: "SECRET-TOKEN-123"}
+	d := fetch(t, f, "https://www.instagram.com/p/DUtJS9QEt0z/")
+	if len(d.Trace) == 0 {
+		t.Fatal("no trace")
+	}
+	for _, line := range d.Trace {
+		if strings.Contains(line, "SECRET") || strings.Contains(line, "access_token") {
+			t.Errorf("trace leaks the token: %s", line)
+		}
+	}
+	if !strings.Contains(strings.Join(d.Trace, "\n"), "graph.facebook.com") {
+		t.Errorf("trace lost the host: %v", d.Trace)
+	}
+}

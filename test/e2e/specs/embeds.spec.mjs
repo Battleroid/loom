@@ -18,8 +18,9 @@ const imagesLoaded = (card) =>
   card.locator("[data-link-media] img").evaluateAll((imgs) => imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0));
 
 // Picks "Post" or "Media only" for the selected link node. The node menu is canvas-core's (M2): once it is on the
-// branch, this clicks it. Until then (this branch alone) it applies the same change the action makes.
-// TEMPORARY fallback: drop it when M2's [data-node-menu] lands.
+// branch, this clicks it. Until then (this branch alone) it sets data.show directly, which is the part of the
+// action other clients see (the action also resizes the node). TEMPORARY fallback: drop it when M2's
+// [data-node-menu] lands; web/canvas/test/link.test.ts runs the action itself.
 async function chooseShow(page, card, show) {
   await card.click({ position: { x: 14, y: 14 } });
   const menu = page.locator("[data-node-menu]");
@@ -56,6 +57,8 @@ test("a pasted link becomes a card, and Media only hides its text for everyone",
   await expect(cardA.locator("[data-link-text]")).toContainText(X_TEXT);
   await expect(cardA.locator(".lc-link__by")).toContainText("NASA");
   await expect.poll(() => imagesLoaded(cardA)).toBe(true);
+  // The fixture's 600x400 stand-in, not the live 2048 px photo: proof the stack served fixtures.
+  expect(await cardA.locator("[data-link-media] img").first().evaluate((i) => [i.naturalWidth, i.naturalHeight])).toEqual([600, 400]);
   // The play button is there; the player itself is not mounted until pressed.
   await expect(cardA.locator("[data-link-play]")).toHaveCount(1);
   await expect(cardA.locator("iframe")).toHaveCount(0);

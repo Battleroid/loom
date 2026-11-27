@@ -3,6 +3,7 @@ package unfurl
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -155,7 +156,7 @@ func webTitleFromURL(raw, host string) string {
 func (f *Fetcher) getJSON(ctx context.Context, d *Draft, label, u string, v any) bool {
 	res, err := f.Get.Get(ctx, netguard.Request{URL: u, Accept: "application/json"})
 	if err != nil {
-		d.tracef("%s: %v", label, err)
+		d.tracef("%s: %s", label, errText(err))
 		return false
 	}
 	if err := json.Unmarshal(res.Body, v); err != nil {
@@ -169,7 +170,7 @@ func (f *Fetcher) getJSON(ctx context.Context, d *Draft, label, u string, v any)
 func (f *Fetcher) getPage(ctx context.Context, d *Draft, label, u, ua string) (*page, *netguard.Response) {
 	res, err := f.Get.Get(ctx, netguard.Request{URL: u, Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", UserAgent: ua})
 	if err != nil {
-		d.tracef("%s: %v", label, err)
+		d.tracef("%s: %s", label, errText(err))
 		return nil, nil
 	}
 	d.tracef("%s: %d, %d bytes", label, res.Status, len(res.Body))
@@ -313,7 +314,7 @@ func (f *Fetcher) instagram(ctx context.Context, t Target, d *Draft) {
 	if d.Text == "" || len(d.Media) == 0 || f.MetaToken == "" {
 		res, err := f.Get.Get(ctx, netguard.Request{URL: "https://www.instagram.com/p/" + t.ID + "/embed/captioned/", Accept: "text/html"})
 		if err != nil {
-			d.tracef("instagram embed page: %v", err)
+			d.tracef("instagram embed page: %s", errText(err))
 		} else {
 			d.tracef("instagram embed page: %d, %d bytes", res.Status, len(res.Body))
 			e := parseInstagramEmbed(res.Body)
@@ -345,6 +346,21 @@ func (f *Fetcher) instagram(ctx context.Context, t Target, d *Draft) {
 	}
 }
 
+// errText is err for a trace or log line, without the request URL that
+// *url.Error carries: its query can hold a secret (the Graph oEmbed
+// access_token) and is noise everywhere else.
+func errText(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		host := ""
+		if u, perr := url.Parse(ue.URL); perr == nil {
+			host = u.Host
+		}
+		return ue.Op + " " + host + ": " + errText(ue.Err)
+	}
+	return err.Error()
+}
+
 func absFrom(res *netguard.Response, ref string) string {
 	if ref == "" || res == nil {
 		return ""
@@ -357,7 +373,7 @@ func absFrom(res *netguard.Response, ref string) string {
 func (f *Fetcher) web(ctx context.Context, t Target, d *Draft) {
 	res, err := f.Get.Get(ctx, netguard.Request{URL: t.URL, Accept: "text/html,application/xhtml+xml;q=0.9,image/*;q=0.8,*/*;q=0.5"})
 	if err != nil {
-		d.tracef("page: %v", err)
+		d.tracef("page: %s", errText(err))
 		return
 	}
 	d.tracef("page: %d, %s, %d bytes", res.Status, res.ContentType, len(res.Body))

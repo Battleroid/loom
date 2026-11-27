@@ -32,7 +32,7 @@ func Check(ctx context.Context, g Getter, metaToken string, maxVideo int64, raw 
 			}
 			res, err := g.Get(ctx, req)
 			if err != nil {
-				d.tracef("%s %s: %v", kind, shortURL(src), err)
+				d.tracef("%s %s: %s", kind, shortURL(src), errText(err))
 				continue
 			}
 			mime := sniffImage(res.Body, kind == "icon")
