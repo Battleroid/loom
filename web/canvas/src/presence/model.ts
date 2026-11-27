@@ -153,7 +153,7 @@ export function collapsePeople(states: ReadonlyMap<number, unknown>, selfClient:
     const s = states.get(id) as PresenceState | null | undefined;
     if (!s || typeof s !== "object" || !s.user || typeof s.user !== "object") continue;
     const u = s.user;
-    const key = isGuest(u) ? `anon:${u.id || id}` : u.id;
+    const key = u.id || `anon:${id}`;
     let p = byKey.get(key);
     if (!p) {
       p = {

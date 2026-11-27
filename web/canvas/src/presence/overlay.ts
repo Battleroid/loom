@@ -10,7 +10,7 @@ import type { PresenceState } from "@loom/docschema";
 import type { View } from "../geom/viewport.ts";
 import type { BoardStore } from "../store/board.ts";
 import type { ReadSignal } from "../store/signal.ts";
-import { Glide, IdleTimer, boxVisible, displayName, isGuest, placeBox, placePoint, safeColor, type Size } from "./model.ts";
+import { Glide, IdleTimer, boxVisible, displayName, placeBox, placePoint, safeColor, type Size } from "./model.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -42,7 +42,7 @@ export interface OverlayDeps {
   now?: () => number;
 }
 
-const personKey = (s: PresenceState, client: number) => (isGuest(s.user) ? `anon:${s.user.id || client}` : s.user.id);
+const personKey = (s: PresenceState, client: number) => s.user.id || `anon:${client}`;
 
 function cursorEl(): { el: HTMLElement; name: HTMLElement } {
   const el = document.createElement("div");

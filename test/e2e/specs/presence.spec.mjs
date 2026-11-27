@@ -79,6 +79,19 @@ test("remote cursors, selections and the two activity switches", async ({ browse
     await expect(cursorOnB).toHaveCount(0);
   });
 
+  await test.step("A's choice survives a reload", async () => {
+    await pageA.reload();
+    await expect(connected(pageA)).toHaveText("connected");
+    await openToggles(pageA);
+    await expect(pageA.locator("[data-presence-toggle=share-mine]")).not.toBeChecked();
+    await pageA.keyboard.press("Escape");
+    await vpA.hover({ position: { x: 610, y: 430 } });
+    await expect(avatarOnB).toHaveCount(1);
+    await expect(avatarOnB).toHaveAttribute("data-muted", "");
+    await pageB.waitForTimeout(300);
+    await expect(cursorOnB).toHaveCount(0);
+  });
+
   await test.step("B hides others' activity: the overlay is empty", async () => {
     await setToggle(pageA, "share-mine", true);
     await vpA.hover({ position: { x: 500, y: 360 } });

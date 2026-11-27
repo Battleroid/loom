@@ -62,8 +62,8 @@ test("collapsePeople merges one user's tabs, keeps guests apart, and skips our o
     people.map((p) => [p.key, p.clients, p.hidden, p.viewer, p.self]),
     [
       ["sam", [2, 3], false, false, false],
-      ["anon:anon:L:4", [4], false, true, false],
-      ["anon:anon:L:5", [5], true, true, false],
+      ["anon:L:4", [4], false, true, false],
+      ["anon:L:5", [5], true, true, false],
       ["me", [6], false, false, true],
     ],
   );
