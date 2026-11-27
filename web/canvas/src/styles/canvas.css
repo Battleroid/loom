@@ -752,17 +752,27 @@
 .lc-edge[data-color="yellow"], .lc-ink--yellow { --lc-e: var(--lc-ink-yellow); }
 .lc-edge[data-color="slate"], .lc-ink--slate { --lc-e: var(--lc-ink-slate); }
 .lc-ink--ink { --lc-e: var(--lc-ink-ink); }
-.lc-edge path { fill: none; stroke: var(--lc-e); stroke-linecap: round; stroke-linejoin: round; }
-.lc-edge__line { stroke-width: 2.2px; }
-.lc-edge[data-dash] .lc-edge__line { stroke-dasharray: 8 7; }
-.lc-edge path.lc-edge__head { fill: var(--lc-e); stroke-width: 1.4px; }
-.lc-edge__sketch { stroke-width: 1.2px; opacity: 0.55; }
-.lc-edge[data-curve="sketch"] .lc-edge__line { stroke-width: 1.8px; }
-.lc-edge path.lc-edge__halo { stroke: color-mix(in oklab, var(--accent) 30%, transparent); stroke-width: 10px; }
-.lc-edge.is-ghost { opacity: 0.22; }
-.lc-edge--wire { --lc-e: var(--accent); }
-.lc-edge--wire .lc-edge__line { stroke-dasharray: 1 7; stroke-width: 2.6px; }
-.lc-edge--wire:not(.is-free) .lc-edge__line { stroke-dasharray: none; }
+/* The lines themselves are drawn into .lc-edgecanvas (render/Edges.tsx), in the inks above, read through the probe. */
+.lc-edgecanvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.lc-edgeprobe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.lc-wire {
+  position: absolute;
+  overflow: visible;
+}
+.lc-wire path { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-linejoin: round; }
+.lc-wire__line { stroke-width: 2.6px; stroke-dasharray: 1 7; }
+.lc-wire:not(.is-free) .lc-wire__line { stroke-dasharray: none; }
+.lc-wire path.lc-wire__head { fill: var(--accent); stroke-width: 1.4px; }
 
 .lc-edge-labels {
   position: absolute;
@@ -1035,7 +1045,6 @@
 }
 .lc-board[data-theme="riso"] .lc-note:is(.lc-paper--red, .lc-paper--yellow) { box-shadow: 3px 3px 0 color-mix(in oklab, var(--lc-riso-blue) 34%, transparent); }
 .lc-board[data-theme="riso"] .lc-note::before { display: none; }
-.lc-board[data-theme="riso"] .lc-edge__sketch { stroke: var(--lc-riso-pink); opacity: 0.5; }
 
 /* Theme swatches in the board menu: the ground with two notes and a line of edge ink. */
 .lc-themeswatch {

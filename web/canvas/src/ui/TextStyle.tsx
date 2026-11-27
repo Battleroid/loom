@@ -1,7 +1,7 @@
 // The node menu's font and size control: one button showing the current choice ("Serif · M"), opening a kit Menu
 // with the four fonts (each in its own face), a divider and the four sizes. "Mixed" stands in for a part the
 // selected notes do not share. Keys follow the kit menu (./menukeys.ts).
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { NodeStyle } from "@loom/docschema";
 import { NOTE_FONTS, NOTE_SIZES } from "../nodes/note.tsx";
 import { focusMenu, menuKey } from "./menukeys.ts";
@@ -28,10 +28,15 @@ export function TextStyleButton(props: { font: Font | undefined; size: number | 
     if (refocus) button()?.focus({ preventScroll: true });
   };
 
-  // A different selection closes the menu.
-  useEffect(() => setOpen(false), [props.selKey]);
+  // A different selection closes the menu. Compared during render, not in a mount effect: Preact runs effects
+  // after paint, so a mount effect could land after a quick first click and shut the menu it just opened.
+  const lastSel = useRef(props.selKey);
+  if (lastSel.current !== props.selKey) {
+    lastSel.current = props.selKey;
+    if (open) setOpen(false);
+  }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
@@ -100,6 +105,12 @@ export function TextStyleButton(props: { font: Font | undefined; size: number | 
           aria-label="Font and size"
           data-text-style-menu=""
           onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              // Handled here as well as in the document listener, which may not be attached yet on a fast key.
+              e.preventDefault();
+              e.stopPropagation();
+              return close(true);
+            }
             if (menuKey(menu.current!, e)) e.preventDefault();
             // Nothing typed in the menu reaches the canvas shortcuts; Enter and Space press the focused item.
             if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();

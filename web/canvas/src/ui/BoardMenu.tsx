@@ -57,6 +57,13 @@ export function BoardMenu({ store }: { store: BoardStore }) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     const menu = e.currentTarget as HTMLElement;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      (wrap.current?.querySelector("[data-board-menu-button]") as HTMLElement | null)?.focus();
+      return;
+    }
     if (menuKey(menu, e)) e.preventDefault();
     if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
   };

@@ -43,17 +43,14 @@ async function connector(page, node, side) {
   return c;
 }
 
-/** Screen point at fraction `t` along an edge's line, read from the rendered SVG. */
-function pointOnEdge(page, id, t = 0.5) {
-  return page.evaluate(
-    ([id, t]) => {
-      const g = document.querySelector(`[data-edge-id="${id}"] .lc-edge__line`);
-      const p = g.getPointAtLength(g.getTotalLength() * t);
-      const m = g.getScreenCTM();
-      return { x: p.x * m.a + m.e, y: p.y * m.d + m.f };
-    },
-    [id, t],
-  );
+/** Screen point of an edge's midpoint, from its [data-mx]/[data-my] world point and the view (debug handle, read only). */
+function pointOnEdge(page, id) {
+  return page.evaluate((id) => {
+    const el = document.querySelector(`[data-edge-id="${id}"]`);
+    const v = window.__loomCanvas.ui.view.get();
+    const r = document.querySelector(".lc-viewport").getBoundingClientRect();
+    return { x: r.left + Number(el.dataset.mx) * v.zoom + v.x, y: r.top + Number(el.dataset.my) * v.zoom + v.y };
+  }, id);
 }
 
 async function twoOnOneBoard(browser) {
@@ -89,7 +86,7 @@ test("an arrow drawn from a connector reaches the other session, follows its not
 
   // Select the edge by clicking its line and restyle it from the menu.
   await emptyClick(pageA);
-  const mid = await pointOnEdge(pageA, id, 0.5);
+  const mid = await pointOnEdge(pageA, id);
   await pageA.mouse.click(mid.x, mid.y);
   const menu = pageA.locator(`[data-edge-menu="${id}"]`);
   await expect(menu).toBeVisible();
@@ -125,7 +122,7 @@ test("an arrow drawn from a connector reaches the other session, follows its not
   await expect(pageB.locator(`[data-edge-id="${id}"]`)).toHaveCount(1);
 
   // Selected, Delete removes just the edge.
-  const m2 = await pointOnEdge(pageA, id, 0.5);
+  const m2 = await pointOnEdge(pageA, id);
   await emptyClick(pageA);
   await pageA.mouse.click(m2.x, m2.y);
   await expect(pageA.locator(`[data-edge-id="${id}"].is-selected`)).toHaveCount(1);

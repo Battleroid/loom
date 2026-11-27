@@ -2,8 +2,9 @@
 //
 //   .lc-board
 //     .lc-viewport[data-bg]       pointer/wheel surface and background (CSS vars set through CSSOM)
+//       .lc-world.lc-world--edges the same transform: the edge canvas (Edges.tsx), a layer of its own under the nodes
 //       .lc-world                 transform: translate(x,y) scale(z), set with style.setProperty on view change
-//         svg.lc-edges            world-space edges (Edges.tsx), under the nodes
+//         .lc-edges               edge hooks ([data-edge-id], hidden) and the edge being drawn
 //         .lc-edge-labels         edge labels at each curve's midpoint
 //         .lc-nodes               culled nodes, each .lc-node absolutely positioned by transform
 //       .lc-overlay               screen-space layer for remote presence (M3), pointer-events: none
@@ -85,6 +86,8 @@ function useVisible(store: BoardStore, ui: UIState): NodeRec[] {
 export function Board({ store, ui, session, presence, awareness }: BoardProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
+  const edgeWorld = useRef<HTMLDivElement>(null);
+  const edgeCanvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const role = useSignal(session.role);
   const status = useSignal(session.status);
@@ -106,19 +109,24 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
   useLayoutEffect(() => {
     const vp = viewport.current!;
     const wl = world.current!;
+    const el = edgeWorld.current!;
     // While the view moves, the world is its own compositor layer, so a pan only re-composites it. It drops back
     // to a normal layer once the view rests, so text is re-rastered crisp at the new zoom.
     let rest: ReturnType<typeof setTimeout> | null = null;
     const settle = () => {
       rest = null;
       wl.classList.remove("is-moving");
+      el.classList.remove("is-moving");
     };
     let first = true;
     const apply = () => {
       const v = ui.view.get();
-      wl.style.setProperty("transform", worldTransform(v));
+      const t = worldTransform(v);
+      wl.style.setProperty("transform", t);
+      el.style.setProperty("transform", t);
       if (!first) {
         wl.classList.add("is-moving");
+        el.classList.add("is-moving");
         if (rest) clearTimeout(rest);
         rest = setTimeout(settle, 180);
       }
@@ -202,8 +210,11 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
   return (
     <div class="lc-board" data-readonly={readOnly ? "" : undefined} data-bg={bg} data-theme={theme}>
       <div ref={viewport} class={vpClass} aria-label="Board" role="application" data-bg={bg} data-pattern={themePattern(theme, bg)}>
+        <div ref={edgeWorld} class="lc-world lc-world--edges" aria-hidden="true">
+          <canvas ref={edgeCanvas} class="lc-edgecanvas" width="1" height="1"></canvas>
+        </div>
         <div ref={world} class="lc-world">
-          <EdgeLayer store={store} ui={ui} />
+          <EdgeLayer store={store} ui={ui} canvas={edgeCanvas} />
           <div class="lc-nodes">
             {visible.map((r) => {
               const p = drag?.get(r.id);
