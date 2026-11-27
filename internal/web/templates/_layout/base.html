@@ -1,0 +1,43 @@
+{{/*
+The document. It picks a frame by .Layout (render.go's layoutFor):
+layout.app (a quiet top bar over a centred column), layout.auth (one
+centred card) or the board page, which draws its own chrome. Pages define
+"content". No inline styles, scripts or handlers anywhere (templates_test.go).
+*/}}
+{{define "content"}}{{end}}
+{{define "base"}}<!doctype html>
+<html lang="en" data-edge="soft" class="loom-html loom-html--{{.Layout}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{if .Title}}{{.Title}} · {{end}}{{.Site.Name}}</title>
+<script src="{{asset "vendor/patchbay/pb-theme-boot.js"}}"></script>
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/static/vendor/patchbay/fonts/SourceSerif4-Variable.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/static/vendor/patchbay/fonts/ObelMono-VF.woff2">
+<link rel="stylesheet" href="{{asset "vendor/patchbay/patchbay.css"}}">
+<link rel="stylesheet" href="{{asset "css/app.css"}}">
+{{range .Styles}}<link rel="stylesheet" href="{{asset .}}">
+{{end}}<script type="module" src="{{asset "js/app.js"}}"></script>
+{{range .Scripts}}<script type="module" src="{{asset .}}"></script>
+{{end}}</head>
+<body class="pb loom loom--{{.Layout}}">
+{{if eq .Layout "app"}}{{template "layout.app" .}}{{else if eq .Layout "board"}}{{template "content" .}}{{else}}{{template "layout.auth" .}}{{end}}
+</body>
+</html>{{end}}
+
+{{define "layout.app"}}<a class="pb-skip" href="#main">Skip to content</a>
+<header class="loom-bar">
+  <a class="loom-wordmark" href="/">loom</a>
+  <span class="loom-bar__spacer"></span>
+  {{template "theme.switch" "app"}}
+  {{with .P}}<span class="loom-bar__user">{{.Username}}</span>
+  <form method="post" action="/logout" class="loom-bar__out"><button type="submit" class="pb-btn pb-btn--ghost pb-btn--sm"><span class="pb-icon pb-icon--log-out" aria-hidden="true"></span>sign out</button></form>{{end}}
+</header>
+<main class="loom-main" id="main">
+{{template "content" .}}
+</main>{{end}}
+
+{{define "layout.auth"}}<main class="pb-auth loom-authpage" id="main">
+{{template "content" .}}
+</main>{{end}}

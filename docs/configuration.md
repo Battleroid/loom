@@ -1,0 +1,84 @@
+# Configuration
+
+loom reads its configuration from the environment once, at startup. A bad value stops the server with a message that names the variable. Every secret can also be read from a file: set `LOOM_<NAME>_FILE` to its path instead of `LOOM_<NAME>` (set one, not both). Whitespace around the file's contents is ignored, as the sync service does, so both derive the same keys.
+
+`docs/contracts.md` has the same table for the whole stack; this page is the loom service's half, in more detail. A test (`internal/config`) fails when a variable the server reads is missing here.
+
+## Required
+
+| Variable | Notes |
+|---|---|
+| `LOOM_PUBLIC_URL` | The origin people use, e.g. `https://loom.example.com`. No path, query or fragment. It sets the cookie names and flags (`__Host-` and `Secure` on https), the CSP, the OIDC redirect URL and the WebSocket origin. |
+| `LOOM_SECRET_KEY` | At least 32 bytes, e.g. `openssl rand -base64 48`. Signs the SSO state cookie and seals small values at rest. Changing it signs nobody out (sessions are random ids in the database), but it ends any sign-in in progress. `_FILE` variant. |
+| `LOOM_SYNC_SECRET` | At least 32 bytes, and the same value on the sync service. loom signs socket tickets with a key derived from it, and both sides authenticate their internal calls with another. `_FILE` variant. |
+
+## Listeners and storage
+
+| Variable | Default | Notes |
+|---|---|---|
+| `LOOM_LISTEN` | `:8080` | Pages, `/api/*`, `/static/*`, `/healthz`. Caddy sends everything but `/ws/*` here. |
+| `LOOM_INTERNAL_LISTEN` | `:8081` | `/internal/*`, for the sync sidecar only. Keep it on a private network: it trusts the internal bearer and nothing else. |
+| `LOOM_DATA_DIR` | `/data` | Holds `loom.db` (SQLite, WAL) and `files/`. |
+| `LOOM_SYNC_INTERNAL_URL` | `http://sync:1235` | The sidecar's internal API, for flush, kick, import and export. |
+| `LOOM_TRUSTED_PROXIES` | empty | Comma-separated addresses or CIDRs whose `X-Forwarded-For` is believed, e.g. the compose network's range. Without it the client address is the direct peer. |
+
+## Sign-in
+
+| Variable | Default | Notes |
+|---|---|---|
+| `LOOM_PASSWORD_LOGIN` | `true` | `false` hides the password form and refuses password sign-in; only SSO works. Needs `LOOM_OIDC_ISSUER`. |
+| `LOOM_OIDC_ISSUER` | empty | The OIDC issuer URL (https). Empty turns SSO off. For Gitea it is the instance's root URL. See `docs/gitea-sso.md`. |
+| `LOOM_OIDC_CLIENT_ID` | empty | Required with the issuer. |
+| `LOOM_OIDC_CLIENT_SECRET` | empty | Required with the issuer. `_FILE` variant. |
+| `LOOM_OIDC_NAME` | `Gitea` | The provider's name on the sign-in button ("Sign in with Gitea") and in messages. |
+| `LOOM_OIDC_ALLOWED_GROUPS` | empty | Comma-separated. When set, only people in one of these groups may sign in with SSO; someone who leaves them is signed out at their next SSO sign-in. Gitea groups are `org` or `org:team`. |
+| `LOOM_OIDC_ADMIN_GROUPS` | empty | Comma-separated. When set, SSO decides the site role at every SSO sign-in: members are admins, everyone else is a user. The last active admin is never demoted. Empty leaves roles to loom. |
+| `LOOM_OIDC_AUTO_PROVISION` | `true` | Create an account for an SSO user loom doesn't know yet. `false` lets only existing accounts (linked by email, below) sign in with SSO. |
+| `LOOM_OIDC_LINK_BY_EMAIL` | `false` | Sign an SSO user into an existing account whose verified email matches the provider's verified email. Accounts with a password are never linked this way. |
+
+## First admin
+
+When the database has no users, loom logs a one-time setup link at startup:
+
+```
+first-run setup: open https://loom.example.com/setup?token=…
+```
+
+The page creates the first admin and signs them in. The link works until any account exists and changes with every restart. With password sign-in off there is no setup page; give your SSO admins a group in `LOOM_OIDC_ADMIN_GROUPS`. The CLI works at any time:
+
+```sh
+printf '%s' 'a long password' | loom-server admin create-user --username riley --email riley@example.com --admin --password-stdin
+```
+
+## Later milestones
+
+These are read and checked now so a stack can set them ahead of time.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `LOOM_MAX_UPLOAD` | `200MiB` | Largest media upload (M4). Sizes take `B`, `KB`, `MB`, `GB`, `KiB`, `MiB`, `GiB`, `TiB`. |
+| `LOOM_MAX_BOARD_BYTES` | `2GiB` | Media quota per board (M4). |
+| `LOOM_META_TOKEN` | empty | Instagram Graph oEmbed token for Instagram link cards (M5). `_FILE` variant. |
+
+## Development
+
+| Variable | Default | Notes |
+|---|---|---|
+| `LOOM_DEV_WS_PROXY` | empty | When set (e.g. `http://127.0.0.1:1234`), loom reverse-proxies `/ws/*` to the sync sidecar itself, so a dev run needs no Caddy. Leave it unset in production. |
+
+## Sync service
+
+The sidecar reads its own variables; they are listed here so one page has the whole picture.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `LOOM_PUBLIC_URL`, `LOOM_SYNC_SECRET` | | The same values as loom's. |
+| `LOOM_INTERNAL_URL` | `http://loom:8081` | loom's internal listener. |
+| `SYNC_LISTEN` / `SYNC_INTERNAL_LISTEN` | `:1234` / `:1235` | WebSocket and internal listeners. |
+
+## CLI
+
+`loom-server` runs the server by default (`loom-server serve`). Other subcommands:
+
+- `loom-server admin create-user --username U [--email E] [--admin] --password-stdin` creates an account. It reads the same environment as the server and uses the same database.
+- `loom-server healthcheck` GETs `/healthz` on the local `LOOM_LISTEN` port and exits 0 when it answers 200. The Docker `HEALTHCHECK` uses it; it reads only `LOOM_LISTEN`.

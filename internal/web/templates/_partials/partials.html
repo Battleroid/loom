@@ -1,0 +1,10 @@
+{{/* The kit ThemeSwitch, icon form. Call with a short name that keeps the radio group unique. */}}
+{{define "theme.switch"}}<div class="pb-seg pb-seg--icon pb-seg--sm pb-themeswitch" role="radiogroup" aria-label="Theme" data-theme-switch>
+<label title="Light"><input type="radio" name="theme-{{.}}" value="light" aria-label="Light"><span class="pb-icon pb-icon--sun"></span></label><label title="Dark"><input type="radio" name="theme-{{.}}" value="dark" aria-label="Dark"><span class="pb-icon pb-icon--moon"></span></label><label title="System"><input type="radio" name="theme-{{.}}" value="system" aria-label="System"><span class="pb-icon pb-icon--monitor"></span></label>
+</div>{{end}}
+
+{{/* The wordmark at the top of an auth card. Call with the page's view. */}}
+{{define "auth.brand"}}<div class="pb-auth__brand loom-authbrand"><span class="loom-wordmark">loom</span>{{with .Site.Host}}<span class="pb-brand__host">{{.}}</span>{{end}}</div>{{end}}
+
+{{/* A down notice for a form error. Call with the message. */}}
+{{define "notice.error"}}<div class="pb-notice" data-status="down" role="alert"><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title">{{.}}</p></div>{{end}}

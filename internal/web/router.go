@@ -1,0 +1,158 @@
+// Package web holds the HTTP plumbing shared by every feature: the router
+// with per-route access rules, middleware (logging, security headers, CSRF,
+// authentication, client address), static assets, templates and JSON
+// helpers.
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Battleroid/loom/internal/auth"
+)
+
+// Access is who may call a route.
+type Access int
+
+// Access levels.
+const (
+	accessUnset Access = iota
+	// AccessPublic: anyone.
+	AccessPublic
+	// AccessUser: a signed-in session.
+	AccessUser
+	// AccessAdmin: a signed-in site admin.
+	AccessAdmin
+	// AccessBoard: a board route reachable by a session or (M1) a view-link
+	// cookie. The router lets every request through; the handler must
+	// resolve the caller's board role with internal/access and answer
+	// Errors.Unauthenticated, 403 or 404 itself.
+	AccessBoard
+)
+
+func (a Access) String() string {
+	return [...]string{"unset", "public", "user", "admin", "board"}[a]
+}
+
+// Route describes one registered route.
+type Route struct {
+	Pattern string
+	Access  Access
+	// LargeBody exempts the route from the default request body limits
+	// (MaxFormBody, BodyReadTimeout, no multipart); see body.go.
+	LargeBody bool
+	// Redact marks a route whose URL carries a token. Request logs carry
+	// only route patterns, so nothing in a path or query is ever logged;
+	// the mark keeps that intent visible next to the route.
+	Redact bool
+}
+
+// RouteOpt configures a route.
+type RouteOpt func(*Route)
+
+// Public allows anyone.
+func Public() RouteOpt { return func(r *Route) { r.Access = AccessPublic } }
+
+// SignedIn requires a browser session.
+func SignedIn() RouteOpt { return func(r *Route) { r.Access = AccessUser } }
+
+// Admin requires a site admin's session.
+func Admin() RouteOpt { return func(r *Route) { r.Access = AccessAdmin } }
+
+// Board marks a board route: a session or a view-link cookie, resolved by
+// the handler through internal/access (see AccessBoard).
+func Board() RouteOpt { return func(r *Route) { r.Access = AccessBoard } }
+
+// Redact marks a route whose URL carries a token or secret.
+func Redact() RouteOpt { return func(r *Route) { r.Redact = true } }
+
+// Router wraps http.ServeMux. Every route must declare its access.
+type Router struct {
+	mux    *http.ServeMux
+	routes []Route
+	csp    string
+	errors *ErrorPages
+
+	bodyTimeout time.Duration // BodyReadTimeout; shorter in tests
+}
+
+// NewRouter creates a router. csp is the Content-Security-Policy every
+// response gets (NewCSP); errs renders error pages.
+func NewRouter(csp string, errs *ErrorPages) *Router {
+	return &Router{mux: http.NewServeMux(), csp: csp, errors: errs, bodyTimeout: BodyReadTimeout}
+}
+
+// Handle registers h for pattern (ServeMux syntax, e.g. "POST /api/projects").
+func (rt *Router) Handle(pattern string, h http.Handler, opts ...RouteOpt) {
+	route := Route{Pattern: pattern}
+	for _, o := range opts {
+		o(&route)
+	}
+	if route.Access == accessUnset {
+		panic(fmt.Sprintf("web: route %q must declare access (Public, SignedIn, Admin or Board)", pattern))
+	}
+	rt.routes = append(rt.routes, route)
+	rt.mux.Handle(pattern, rt.wrap(route, h))
+}
+
+// HandleFunc registers f for pattern.
+func (rt *Router) HandleFunc(pattern string, f http.HandlerFunc, opts ...RouteOpt) {
+	rt.Handle(pattern, f, opts...)
+}
+
+// Routes lists registered routes (for tests that audit access rules).
+func (rt *Router) Routes() []Route { return append([]Route(nil), rt.routes...) }
+
+// Handler returns the mux with a 404 for everything unmatched. Call once,
+// after all Handle calls.
+func (rt *Router) Handler() http.Handler {
+	rt.mux.Handle("/", rt.wrap(Route{Pattern: "/", Access: AccessPublic}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rt.errors.NotFound(w, r)
+	})))
+	return rt.mux
+}
+
+func (rt *Router) wrap(route Route, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if li := logInfoFrom(r.Context()); li != nil {
+			li.pattern = route.Pattern
+		}
+		if rt.csp != "" {
+			w.Header().Set("Content-Security-Policy", rt.csp)
+		}
+		if !rt.limitBody(route, w, r) {
+			return
+		}
+		p := auth.FromContext(r.Context())
+		switch route.Access {
+		case AccessPublic, AccessBoard:
+		case AccessUser:
+			if p == nil {
+				rt.errors.Unauthenticated(w, r)
+				return
+			}
+		case AccessAdmin:
+			if p == nil {
+				rt.errors.Unauthenticated(w, r)
+				return
+			}
+			if !p.IsAdmin() {
+				rt.errors.Error(w, r, http.StatusForbidden, "Admins only.")
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// IsAPI reports whether r should get JSON errors: everything under /api/,
+// and requests that ask for JSON only.
+func IsAPI(r *http.Request) bool {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		return true
+	}
+	accept := r.Header.Get("Accept")
+	return strings.Contains(accept, "application/json") && !strings.Contains(accept, "text/html")
+}

@@ -1,0 +1,25 @@
+{{define "content"}}<header class="loom-pagehead">
+  <h1 class="loom-pagehead__title">Projects</h1>
+  <form class="loom-create" method="post" action="/api/projects" data-form="new-project" data-api>
+    <div class="pb-field"><label class="pb-field__label" for="new-project-name">New project</label><span class="pb-input"><input id="new-project-name" name="name" required maxlength="80" autocomplete="off" placeholder="Name"></span></div>
+    <button type="submit" class="pb-btn pb-btn--primary"><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>Create project</button>
+  </form>
+</header>
+{{range .Data.Projects}}<section class="loom-project" data-project-id="{{.ID}}" id="p-{{.ID}}" aria-labelledby="p-{{.ID}}-title">
+  <div class="loom-project__head">
+    <h2 class="loom-project__title" id="p-{{.ID}}-title">{{.Name}}</h2>
+    <span class="loom-meta">{{len .Boards}} {{plural (len .Boards) "board" "boards"}}</span>
+  </div>
+  {{if .Boards}}<ul class="loom-boards">{{range .Boards}}
+    <li><a class="pb-card pb-card--outline loom-board" href="/b/{{.ID}}" data-board-link data-board-id="{{.ID}}"><span class="loom-board__name">{{.Name}}</span><span class="loom-meta">{{date .UpdatedAt}}</span></a></li>{{end}}
+  </ul>{{else}}<p class="loom-quiet">No boards yet.</p>{{end}}
+  <form class="loom-create loom-create--inline" method="post" action="/api/projects/{{.ID}}/boards" data-form="new-board" data-api>
+    <div class="pb-field"><label class="pb-field__label" for="new-board-{{.ID}}">New board</label><span class="pb-input"><input id="new-board-{{.ID}}" name="name" required maxlength="80" autocomplete="off" placeholder="Name"></span></div>
+    <button type="submit" class="pb-btn"><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>Add board</button>
+  </form>
+</section>
+{{else}}<div class="pb-empty loom-emptystate">
+  <span class="pb-empty__icon"><span class="pb-icon pb-icon--grid" aria-hidden="true"></span></span>
+  <h3 class="pb-empty__title">No projects yet</h3>
+  <p class="pb-empty__body">A project holds boards. Name one above to start.</p>
+</div>{{end}}{{end}}

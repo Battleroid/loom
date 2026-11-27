@@ -1,0 +1,12 @@
+{{define "content"}}<form class="pb-auth__card" method="post" action="/login" data-form="login">
+  {{template "auth.brand" .}}
+  <h1 class="pb-auth__title">Sign in</h1>
+  {{with .Data.Error}}{{template "notice.error" .}}{{end}}
+  {{if .Data.NoUsers}}<div class="pb-notice" role="status"><span class="pb-icon pb-icon--status-info" aria-hidden="true"></span><p class="pb-notice__title">No accounts yet</p><p class="pb-notice__body">Open the setup link from the server log, or run <code>loom-server admin create-user</code>.</p></div>{{end}}
+  {{if .Site.PasswordLogin}}<input type="hidden" name="next" value="{{.Data.Next}}">
+  <div class="pb-field"{{if .Data.Wrong}} data-invalid{{end}}><label class="pb-field__label" for="login-username">Username or email</label><span class="pb-input"><input id="login-username" name="username" autocomplete="username" required value="{{.Data.Username}}"{{if .Data.Wrong}} aria-invalid="true"{{end}} autofocus></span></div>
+  <div class="pb-field"{{if .Data.Wrong}} data-invalid{{end}}><label class="pb-field__label" for="login-password">Password</label><span class="pb-input"><input id="login-password" name="password" type="password" autocomplete="current-password" required{{if .Data.Wrong}} aria-invalid="true"{{end}}><button type="button" class="pb-input__btn" data-reveal aria-label="Show password"><span class="pb-icon pb-icon--eye"></span></button></span></div>
+  <button type="submit" class="pb-btn pb-btn--primary pb-btn--block">Sign in</button>{{end}}
+  {{if .Site.OIDCEnabled}}{{if .Site.PasswordLogin}}<div class="pb-auth__or">or</div>{{end}}
+  <a class="pb-btn pb-btn--block" data-oidc-start href="/auth/oidc/start?next={{.Data.Next}}"><span class="pb-icon pb-icon--shield" aria-hidden="true"></span>Sign in with {{.Site.OIDCName}}</a>{{end}}
+</form>{{end}}
