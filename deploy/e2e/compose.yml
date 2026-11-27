@@ -1,0 +1,60 @@
+# Isolated stack for Playwright runs (make e2e-isolated). No published ports, so
+# parallel checkouts never collide. The browser reaches it as https://loom-e2e.test:8443
+# over Caddy's internal CA, so Secure cookies and wss:// behave as in production
+# (the Playwright container ignores the certificate error).
+# Secrets are generated per run by deploy/e2e/run.sh; none are committed.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  loom:
+    <<: *hardening
+    image: ${E2E_IMAGE:?}
+    user: "${E2E_UID:?}:${E2E_GID:?}"
+    environment:
+      LOOM_PUBLIC_URL: https://loom-e2e.test:8443
+      LOOM_SECRET_KEY: ${E2E_SECRET_KEY:?}
+      LOOM_SYNC_SECRET: ${E2E_SYNC_SECRET:?}
+      LOOM_SYNC_INTERNAL_URL: http://sync:1235
+      LOOM_TRUSTED_PROXIES: 172.16.0.0/12
+    tmpfs: ["/data:mode=1777", "/tmp"]
+    networks: [edge, internal]
+  sync:
+    <<: *hardening
+    image: ${E2E_SYNC_IMAGE:?}
+    user: "${E2E_UID:?}:${E2E_GID:?}"
+    environment:
+      LOOM_PUBLIC_URL: https://loom-e2e.test:8443
+      LOOM_SYNC_SECRET: ${E2E_SYNC_SECRET:?}
+      LOOM_INTERNAL_URL: http://loom:8081
+    tmpfs: ["/tmp"]
+    networks: [edge, internal]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1235/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      start_period: 5s
+      retries: 15
+    depends_on:
+      loom:
+        condition: service_healthy
+  caddy:
+    image: caddy:2.11.9-alpine
+    tmpfs: ["/data", "/config"]
+    networks:
+      edge:
+        aliases: [loom-e2e.test]
+    volumes:
+      - ./caddy:/etc/caddy:ro
+    depends_on:
+      loom:
+        condition: service_healthy
+      sync:
+        condition: service_healthy
+
+networks:
+  edge:
+  internal:
+    internal: true

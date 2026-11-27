@@ -1,0 +1,61 @@
+# Ad hoc local demo: make demo-up / make demo-down. Not a deployment example (see deploy/).
+# The port binds to DEMO_HOST only (127.0.0.1 unless you set it).
+name: loom-demo
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  loom:
+    <<: *hardening
+    image: ${DEMO_IMAGE:-loom:dev}
+    restart: unless-stopped
+    user: "${DEMO_UID:-1000}:${DEMO_GID:-1000}"
+    env_file: ../../.demo/loom.env # LOOM_SECRET_KEY, LOOM_SYNC_SECRET
+    environment:
+      LOOM_PUBLIC_URL: https://${DEMO_NAME:-127-0-0-1.sslip.io}:8443
+      LOOM_TRUSTED_PROXIES: 172.16.0.0/12
+    volumes:
+      - ../../.demo/data:/data
+    tmpfs: [/tmp]
+    networks: [edge, internal]
+  sync:
+    <<: *hardening
+    image: ${DEMO_SYNC_IMAGE:-loom-sync:dev}
+    restart: unless-stopped
+    user: "${DEMO_UID:-1000}:${DEMO_GID:-1000}"
+    env_file: ../../.demo/sync.env # LOOM_SYNC_SECRET only
+    environment:
+      LOOM_PUBLIC_URL: https://${DEMO_NAME:-127-0-0-1.sslip.io}:8443
+    tmpfs: [/tmp]
+    networks: [edge, internal]
+    depends_on:
+      loom:
+        condition: service_healthy
+  caddy:
+    <<: *hardening
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    user: "${DEMO_UID:-1000}:${DEMO_GID:-1000}"
+    environment:
+      DEMO_NAME: ${DEMO_NAME:-127-0-0-1.sslip.io}
+    ports:
+      - "${DEMO_HOST:-127.0.0.1}:8443:8443"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - ../../.demo/caddy/data:/data
+      - ../../.demo/caddy/config:/config
+    tmpfs: [/tmp]
+    networks: [edge]
+    depends_on:
+      loom:
+        condition: service_healthy
+      sync:
+        condition: service_started
+
+networks:
+  edge:
+  internal:
+    internal: true
