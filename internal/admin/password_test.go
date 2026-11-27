@@ -167,3 +167,44 @@ func TestForcedPasswordChangeLogin(t *testing.T) {
 		t.Errorf("password page: %d", res.StatusCode)
 	}
 }
+
+// An SSO-only server (LOOM_PASSWORD_LOGIN=false) has no password to change,
+// so a leftover must_change_password flag (an account an admin made with a
+// temporary password before passwords were turned off) is ignored: the
+// session reaches every page and API, and /password sends it to settings
+// instead of a form it could never submit.
+func TestForcedPasswordChangeIgnoredWhenPasswordsAreOff(t *testing.T) {
+	s := testutil.NewServer(t, testutil.Env("SYNC_INTERNAL_URL", "http://127.0.0.1:1"),
+		testutil.Env("PASSWORD_LOGIN", "false"), testutil.Env("OIDC_ISSUER", "https://127.0.0.1:1"),
+		testutil.Env("OIDC_CLIENT_ID", "x"), testutil.Env("OIDC_CLIENT_SECRET", "y"))
+	ctx := context.Background()
+	hash, _ := auth.HashPassword(ctx, "a temporary password")
+	u, err := s.App.Accounts.Store().CreateUser(ctx, accounts.NewUser{Username: "gus", PasswordHash: hash, MustChangePassword: true}, accounts.AuditEntry{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var must bool
+	if err := s.App.DB.R.QueryRow(`SELECT must_change_password FROM users WHERE id = ?`, u.ID).Scan(&must); err != nil || !must {
+		t.Fatalf("flag not stored: %v %v", must, err)
+	}
+	p, err := boards.NewStore(s.App.DB).CreateProject(ctx, u.ID, "p", accounts.AuditEntry{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.SignIn(t, u.ID)
+	for _, path := range []string{"/", "/settings", "/api/projects/" + p.ID + "/members"} {
+		res, body := testutil.Do(t, c, s.Request(t, "GET", path, nil))
+		if res.StatusCode != 200 {
+			t.Errorf("%s: %d %q %.120s", path, res.StatusCode, res.Header.Get("Location"), body)
+		}
+	}
+	res, _ := testutil.Do(t, c, s.Request(t, "GET", "/password", nil))
+	if res.StatusCode != 303 || !strings.HasPrefix(res.Header.Get("Location"), "/settings") {
+		t.Errorf("/password: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	req := s.Request(t, "POST", "/api/me/password", strings.NewReader(`{"current":"a temporary password","new":"another long password"}`))
+	req.Header.Set("Content-Type", "application/json")
+	if res, _ := testutil.Do(t, c, req); res.StatusCode != http.StatusForbidden {
+		t.Errorf("password change while passwords are off: %d", res.StatusCode)
+	}
+}
