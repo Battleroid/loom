@@ -120,7 +120,17 @@ function Note({ rec, ctx, lod }: NodeProps) {
   const font = style.font ?? "serif";
 
   if (card) {
-    const first = text instanceof Y.Text ? text.toString().slice(0, 140) : "";
+    // Card: the opening text with the markdown marks dropped (no parsing at this size).
+    const first =
+      text instanceof Y.Text
+        ? text
+            .toString()
+            .slice(0, 200)
+            .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+            .replace(/^\s*(#{1,3}|[-*+]|\d{1,3}[.)])\s+/gm, "")
+            .replace(/[*_`]/g, "")
+            .slice(0, 140)
+        : "";
     return (
       <div class={`${cls} lc-note--card`} data-font={font}>
         <div class="lc-note__card" style={{ fontSize: textStyle.fontSize, textAlign: textStyle.textAlign }}>

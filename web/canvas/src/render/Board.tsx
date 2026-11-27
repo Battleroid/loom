@@ -100,17 +100,34 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
   useLayoutEffect(() => {
     const vp = viewport.current!;
     const wl = world.current!;
+    // While the view moves, the world is its own compositor layer, so a pan only re-composites it. It drops back
+    // to a normal layer once the view rests, so text is re-rastered crisp at the new zoom.
+    let rest: ReturnType<typeof setTimeout> | null = null;
+    const settle = () => {
+      rest = null;
+      wl.classList.remove("is-moving");
+    };
+    let first = true;
     const apply = () => {
       const v = ui.view.get();
       wl.style.setProperty("transform", worldTransform(v));
+      if (!first) {
+        wl.classList.add("is-moving");
+        if (rest) clearTimeout(rest);
+        rest = setTimeout(settle, 180);
+      }
+      first = false;
       const step = gridStep(v.zoom);
-      vp.style.setProperty("--lc-grid-step", `${step}px`);
-      vp.style.setProperty("--lc-grid-x", `${((v.x % step) + step) % step}px`);
-      vp.style.setProperty("--lc-grid-y", `${((v.y % step) + step) % step}px`);
-      vp.style.setProperty("--lc-zoom", String(v.zoom));
+      // Plain (non-inherited) properties: a custom property here would restyle every node on each pan frame.
+      vp.style.setProperty("background-size", `${step}px ${step}px`);
+      vp.style.setProperty("background-position", `${((v.x % step) + step) % step}px ${((v.y % step) + step) % step}px`);
     };
     apply();
-    return ui.view.subscribe(apply);
+    const off = ui.view.subscribe(apply);
+    return () => {
+      off();
+      if (rest) clearTimeout(rest);
+    };
   }, [ui]);
 
   useLayoutEffect(() => {
