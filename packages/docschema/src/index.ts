@@ -22,6 +22,7 @@ export interface MediaData {
   alt?: string;
   fit?: "cover" | "contain";
   name?: string; // original filename (file cards)
+  size?: number; // bytes (file and audio cards)
   mime?: string;
 }
 

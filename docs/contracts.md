@@ -221,6 +221,8 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-presence-sel]` | canvas | A remote selection outline, with `data-user-id` and `data-presence-node` (the node id; not `data-node-id`, which marks rendered nodes only). A `[data-presence-badge=typing\|drag]` inside marks a node being edited or moved. |
 | `[data-presence-avatar]` | canvas | One person in the avatar strip (all of a user's tabs collapse into one), with `data-user-id`; `data-muted` when every client of theirs has sharing off. Click to jump to and follow their view. |
 | `[data-presence-toggle=show-others\|share-mine]` | canvas | The two activity switches (`input.pb-switch`), in the popover opened by `[data-presence-settings]` |
+| `[data-tool=media]` | canvas | Toolbar "add media": opens a file picker (`input[type=file][data-media-input]`) |
+| `[data-media-id]` | canvas | Inside a media node, once uploaded: the id `/m/{id}` serves. `data-media-state` is `uploading`, `ready` or `missing`. |
 
 Canvas notes for e2e:
 - **`[data-conn-status]`.** It reads `forbidden` for both 4003 and 4004, and for a ticket `403`/`404`; only those four words are allowed. A kit `.pb-notice` says which case it was.
@@ -229,6 +231,39 @@ Canvas notes for e2e:
 - **Leaving the editor.** Escape leaves the editor and keeps the selection, so Delete then removes the note.
 - **`[data-tool=note]`.** It adds a note in the middle of the view and focuses its editor.
 - **Viewers.** There is no toolbar and the editor is `readonly`.
+
+## Media (M4)
+
+**Upload.** `POST /api/boards/{id}/media` takes the file itself as the request body (not a form; `multipart/form-data` gets `415`). Its original name goes in the `X-Filename` header, percent-encoded (`encodeURIComponent`), never in the query, because proxies log query strings. The client's `Content-Type` is ignored.
+- `201` with `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"|""}`.
+- `400` for an empty or interrupted body, `401`/`403`/`404` as for any board route, and `413` when the file passes `LOOM_MAX_UPLOAD` or the board's media would pass `LOOM_MAX_BOARD_BYTES`.
+
+**Kinds.** The server classifies the first 512 bytes by magic number, and never by the name or the declared type:
+- `image`: PNG, JPEG, GIF and WebP whose header also decodes. `w`/`h` are the displayed size, after JPEG EXIF orientation.
+- `video`: MP4 (ISO brands such as `isom`, `mp41`, `mp42`, `avc1`) and WebM.
+- `audio`: MP3, AAC (ADTS), M4A, Ogg (Vorbis or Opus), WAV and FLAC.
+- `file`: everything else, including SVG, HTML, Matroska, QuickTime and HEIC. Its `mime` (from `http.DetectContentType`, or `image/svg+xml`) is a label for the card only.
+
+`w` and `h` are `0` for everything but images. The canvas sizes video from `loadedmetadata`.
+
+**Thumbnails.** Every image has a `thumb` URL. An image larger than 512 px on its long side gets a thumbnail that fits a 512 px box. It is a JPEG, or a PNG when the image has transparency; a GIF's is its first frame. A smaller image (or one over 40 MP) has none, and `/thumb` serves the original. Other kinds have `thumb: ""`, and `/thumb` is `404`.
+
+**Serving.** `GET /m/{id}` and `GET /m/{id}/thumb` need viewer or above on the media's board. Anyone else, signed in or not, gets a plain `404`, never a sign-in redirect.
+- Responses carry `Content-Security-Policy: sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'`, plus `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer`.
+- Only the image, video and audio types above are `inline`, with their own type. Everything else, and anything requested with `?download=1`, is `attachment` as `application/octet-stream`, with a cleaned `filename` (and `filename*` for non-ASCII names).
+- `Range` requests are supported. The `ETag` is the sha256 (`"<sha>"`, or `"<sha>.t"` for a thumbnail), and `Cache-Control` is `private, max-age=86400`.
+
+**Copy.** `POST /api/media/{id}/copy?to={boardId}` needs editor on both boards. It answers `201` with the same JSON for a new row on the target board that shares the blob. A source the caller can't see is `404`, and a target they can't edit is `403`. The canvas calls it when nodes are pasted across boards.
+
+**Storage and GC.** Blobs live once per sha256 at `files/media/<sha[0:2]>/<sha>`, with `<sha>.thumb` beside them. Rows (`media`, migration 0400) are per board and count toward its quota in full. Sweeps run hourly:
+- A row is marked `orphaned_at` when a snapshot written after the row was created (`board_docs.snapshot_at`) leaves it out of `doc_refs`. The mark is cleared if it comes back (undo).
+- A row orphaned for 7 days and at least 24 h old is deleted, after `POST /internal/docs/{id}/flush` and a fresh look at `doc_refs`. If the flush fails, the board's rows wait for the next sweep.
+- The blob goes when no row has its sha. Media on soft-deleted boards is left alone.
+
+**Canvas.** A media node's `data` is `MediaData`:
+- While an upload runs, the uploader inserts a placeholder whose `mediaId` is `""` and which carries `name` and `mime`. Other clients show it as "uploading".
+- On success the node gets the real `mediaId` and `type` (the server's `kind`), and is resized to the media's aspect ratio. On failure it is removed.
+- `MediaData.size` (bytes, added in M4) is copied from the upload answer so file and audio cards can show it without a request.
 
 ## Ids and migrations
 

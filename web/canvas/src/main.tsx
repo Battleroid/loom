@@ -12,6 +12,7 @@ import { Session } from "./store/session.ts";
 import { UIState } from "./store/ui.ts";
 import { toast } from "./kit.ts";
 import { mountIngest } from "./interact/ingest.ts";
+import { bindMediaView } from "./media/view.ts";
 
 function boot() {
   const root = document.getElementById("canvas-root");
@@ -21,6 +22,7 @@ function boot() {
   const awareness = new Awareness(doc);
   const store = new BoardStore(doc, session);
   const ui = new UIState();
+  bindMediaView(ui.view);
   const presence = createPresence(awareness, session, { store, ui });
   ui.selection.subscribe((s) => presence.setSelection([...s]));
   ui.editing.subscribe((id) => presence.setTyping(id));

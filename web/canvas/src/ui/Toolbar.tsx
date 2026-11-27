@@ -3,6 +3,7 @@ import type { BoardStore } from "../store/board.ts";
 import { useSignal } from "../store/hooks.ts";
 import type { UIState } from "../store/ui.ts";
 import { NOTE_COLORS, noteColor } from "../nodes/note.tsx";
+import { MediaTool } from "../media/tool.tsx";
 
 /** Floating toolbar (editors only). [data-tool=note] adds a note in the middle of the view. */
 export function Toolbar({ store, ui }: { store: BoardStore; ui: UIState }) {
@@ -52,6 +53,7 @@ export function Toolbar({ store, ui }: { store: BoardStore; ui: UIState }) {
         <span class="pb-icon pb-icon--plus" aria-hidden="true"></span>
         Note
       </button>
+      <MediaTool store={store} ui={ui} />
       <span class="lc-toolbar__sep" aria-hidden="true"></span>
       <button type="button" class="pb-btn pb-btn--sm pb-btn--ghost" onClick={() => store.undoLast()} title="Undo (Ctrl+Z)">
         Undo
