@@ -1,0 +1,183 @@
+// Package app wires loom together: it opens the database, builds the
+// feature services and returns the public and internal handlers.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httputil"
+	"os"
+	"path/filepath"
+
+	"github.com/Battleroid/loom/internal/access"
+	"github.com/Battleroid/loom/internal/accounts"
+	"github.com/Battleroid/loom/internal/boards"
+	"github.com/Battleroid/loom/internal/clientip"
+	"github.com/Battleroid/loom/internal/config"
+	"github.com/Battleroid/loom/internal/db"
+	"github.com/Battleroid/loom/internal/syncapi"
+	"github.com/Battleroid/loom/internal/syncclient"
+	"github.com/Battleroid/loom/internal/synckey"
+	"github.com/Battleroid/loom/internal/web"
+)
+
+// Options are dependencies tests replace.
+type Options struct {
+	OIDCClient *http.Client // nil: a client with timeouts
+}
+
+// App is a wired loom instance.
+type App struct {
+	Cfg      *config.Config
+	Log      *slog.Logger
+	DB       *db.DB
+	Accounts *accounts.Service
+	Boards   *boards.Service
+	Access   *access.Resolver
+	SyncAPI  *syncapi.API
+	Sync     *syncclient.Client
+
+	handler  http.Handler
+	internal http.Handler
+	routes   []web.Route
+}
+
+// New opens the database under cfg.DataDir, applies migrations and builds
+// every service.
+func New(ctx context.Context, cfg *config.Config, log *slog.Logger, opts Options) (*App, error) {
+	if err := os.MkdirAll(cfg.FilesDir, 0o750); err != nil {
+		return nil, fmt.Errorf("data dir: %w", err)
+	}
+	d, err := db.Open(ctx, filepath.Join(cfg.DataDir, "loom.db"))
+	if err != nil {
+		return nil, err
+	}
+	applied, err := d.Migrate(ctx)
+	if err != nil {
+		_ = d.Close()
+		return nil, err
+	}
+	if len(applied) > 0 {
+		log.Info("migrations applied", "migrations", applied)
+	}
+	a := &App{Cfg: cfg, Log: log, DB: d, Access: access.New(d)}
+	if err := a.build(opts); err != nil {
+		_ = d.Close()
+		return nil, err
+	}
+	return a, nil
+}
+
+func (a *App) build(opts Options) error {
+	cfg := a.Cfg
+	assets, err := web.NewAssets()
+	if err != nil {
+		return err
+	}
+	site := func(*http.Request) web.Site {
+		return web.Site{Name: "loom", Host: cfg.PublicURL.Host, OIDCEnabled: cfg.OIDC.Enabled(), OIDCName: cfg.OIDC.Name, PasswordLogin: cfg.PasswordLogin}
+	}
+	render, err := web.NewRenderer(assets, site, a.Log)
+	if err != nil {
+		return err
+	}
+	errs := &web.ErrorPages{R: render}
+	if a.Accounts, err = accounts.New(accounts.Deps{Cfg: cfg, Log: a.Log, DB: a.DB, Render: render, Errors: errs, OIDCClient: opts.OIDCClient}); err != nil {
+		return err
+	}
+	a.Boards = boards.New(boards.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, TicketKey: synckey.Ticket(cfg.SyncSecret)})
+	bearer := synckey.Bearer(cfg.SyncSecret)
+	a.SyncAPI = syncapi.New(syncapi.Deps{DB: a.DB, Log: a.Log, Bearer: bearer})
+	a.Sync = syncclient.New(cfg.SyncInternalURL, bearer, nil)
+
+	rt := web.NewRouter(web.NewCSP(cfg.Origin(), cfg.WSOrigin()), errs)
+	rt.Handle("GET /static/", assets.Handler(), web.Public())
+	rt.HandleFunc("GET /healthz", a.healthz, web.Public())
+	a.Accounts.Register(rt)
+	a.Boards.Register(rt)
+	if cfg.DevWSProxy != nil {
+		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())
+		a.Log.Warn("LOOM_DEV_WS_PROXY is set: proxying /ws/* to the sync sidecar (dev only)", "target", cfg.DevWSProxy.Host)
+	}
+	a.routes = rt.Routes()
+
+	cop := http.NewCrossOriginProtection()
+	a.handler = web.Chain(rt.Handler(),
+		web.Logging(a.Log),
+		web.Recover(a.Log, errs),
+		web.SecurityHeaders(cfg.Secure()),
+		clientip.Resolver{Trusted: cfg.TrustedProxies}.Middleware,
+		web.Authenticate(a.Accounts, cop, errs, a.Log),
+	)
+	internal := a.SyncAPI.Handler()
+	a.internal = web.Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		web.SetLogPattern(r, "internal "+r.Method)
+		internal.ServeHTTP(w, r)
+	}), web.Logging(a.Log.With("listener", "internal")), web.Recover(a.Log, &web.ErrorPages{}))
+	return nil
+}
+
+// devWSProxy reverse-proxies /ws/* to the sidecar, WebSocket upgrades
+// included (httputil.ReverseProxy hijacks through the response writers'
+// Unwrap). The Origin header passes through unchanged for the sidecar's
+// check against LOOM_PUBLIC_URL.
+func devWSProxy(cfg *config.Config, log *slog.Logger) http.Handler {
+	target := cfg.DevWSProxy
+	return &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.SetXForwarded()
+			pr.Out.Host = pr.In.Host
+		},
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			log.WarnContext(r.Context(), "dev ws proxy", "err", err)
+			w.WriteHeader(http.StatusBadGateway)
+		},
+	}
+}
+
+func (a *App) healthz(w http.ResponseWriter, r *http.Request) {
+	if err := a.DB.R.PingContext(r.Context()); err != nil {
+		a.Log.ErrorContext(r.Context(), "healthz", "err", err)
+		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("ok\n"))
+}
+
+// Handler is the public listener's handler (LOOM_LISTEN).
+func (a *App) Handler() http.Handler { return a.handler }
+
+// InternalHandler is the sidecar-only listener's handler (LOOM_INTERNAL_LISTEN).
+func (a *App) InternalHandler() http.Handler { return a.internal }
+
+// Routes lists the public routes (tests audit them).
+func (a *App) Routes() []web.Route { return a.routes }
+
+// Run does background work until ctx ends.
+func (a *App) Run(ctx context.Context) { a.Accounts.Run(ctx) }
+
+// AnnounceSetup logs the first-run setup link when no account exists yet.
+func (a *App) AnnounceSetup(ctx context.Context) error {
+	link, ok, err := a.Accounts.SetupURL(ctx)
+	if err != nil || !ok {
+		return err
+	}
+	// The one log line that carries a token, on purpose: it is how the
+	// operator reaches /setup. It stops working once an account exists.
+	a.Log.Warn("first-run setup: open " + link + " to create the first admin (or use: loom-server admin create-user)")
+	return nil
+}
+
+// Close closes the database.
+func (a *App) Close() error {
+	if a.DB == nil {
+		return errors.New("app: not open")
+	}
+	return a.DB.Close()
+}
