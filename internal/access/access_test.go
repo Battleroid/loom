@@ -43,7 +43,7 @@ func TestResolve(t *testing.T) {
 		{"admin", admin, nil, Owner},
 		{"other", other, nil, None},
 		{"anonymous", nil, nil, None},
-		{"view link (M1)", nil, link, None},
+		{"view link without a row", nil, link, None},
 	} {
 		got, err := rs.Resolve(ctx, c.p, c.v, "bbbbbbbbbbbbbbbb")
 		if err != nil || got != c.want {
