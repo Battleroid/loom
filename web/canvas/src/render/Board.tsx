@@ -19,6 +19,7 @@ import type { UIState } from "../store/ui.ts";
 import { ConnStatus, BoardNoticeView } from "../ui/Status.tsx";
 import { Toolbar } from "../ui/Toolbar.tsx";
 import { ZoomControls } from "../ui/Zoom.tsx";
+import { overlays } from "../ui/registry.ts";
 import { NodeView } from "./NodeView.tsx";
 
 export interface BoardProps {
@@ -70,6 +71,8 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
   const drag = useSignal(ui.drag);
   const panning = useSignal(ui.panning);
   const tool = useSignal(ui.tool);
+  const lod = useSignal(ui.lod);
+  const extraOverlays = useSignal(overlays);
   const visible = useVisible(store, ui);
 
   // World transform and grid follow the view without re-rendering the tree.
@@ -148,6 +151,7 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
                   editing={editing === r.id}
                   autoFocus={autoFocus === r.id}
                   readOnly={readOnly}
+                  lod={lod}
                   store={store}
                   ui={ui}
                 />
@@ -160,7 +164,10 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
           <p class="lc-empty">{readOnly ? "Nothing on this board yet." : "Double-click anywhere to add a note."}</p>
         )}
       </div>
-      {!readOnly && <Toolbar store={store} ui={ui} />}
+      <Toolbar store={store} ui={ui} session={session} readOnly={readOnly} />
+      {extraOverlays.map((O, i) => (
+        <O key={i} store={store} ui={ui} session={session} readOnly={readOnly} />
+      ))}
       <div class="lc-corner">
         {role === "viewer" && <span class="lc-viewonly">view only</span>}
         <ConnStatus session={session} />

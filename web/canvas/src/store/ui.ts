@@ -2,6 +2,7 @@
 import { HOME, type View } from "../geom/viewport.ts";
 import type { Point } from "../geom/rect.ts";
 import { sameSet, Signal } from "./signal.ts";
+import { LOD_ZOOM, type NodeLod } from "../nodes/registry.ts";
 
 export type Tool = "select" | "hand";
 
@@ -22,6 +23,12 @@ export class UIState {
   readonly drag = new Signal<ReadonlyMap<string, Point> | null>(null);
   /** True while a pan gesture (space, middle button, hand tool) is in progress or armed. */
   readonly panning = new Signal(false);
+  /** Level of detail for node rendering; flips only when the zoom crosses LOD_ZOOM. */
+  readonly lod = new Signal<NodeLod>("full");
+
+  constructor() {
+    this.view.subscribe((v) => this.lod.set(v.zoom < LOD_ZOOM ? "card" : "full"));
+  }
 
   select(ids: Iterable<string>) {
     this.selection.set(new Set(ids));

@@ -213,7 +213,7 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `#canvas-root[data-board][data-role]` | Go | Canvas mount point |
 | `#board-chrome` | Go | Template-owned top bar (back link, board name, later the share button) |
 | `.lc-viewport` | canvas | Pan/zoom surface; double-clicking empty space adds a note (editors) |
-| `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y` (rounded ints). |
+| `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y`, and its size as `data-w` and `data-h` (rounded ints, the live preview while a gesture runs). |
 | `[data-note-editor]` | canvas | Editable text of a note (contenteditable or textarea) |
 | `[data-conn-status]` | canvas | Text `connecting`, `connected`, `offline` or `forbidden` |
 | `[data-tool=note]` | canvas | Toolbar "add note" |
@@ -224,7 +224,7 @@ Canvas notes for e2e:
 - **Typing.** Focusing `[data-note-editor]` by any means enters edit mode, so Playwright `fill()` and `focus()` + `type()` work directly.
 - **Leaving the editor.** Escape leaves the editor and keeps the selection, so Delete then removes the note.
 - **`[data-tool=note]`.** It adds a note in the middle of the view and focuses its editor.
-- **Viewers.** There is no toolbar and the editor is `readonly`.
+- **Viewers.** The toolbar shows only tools registered with `editorsOnly: false` (none in M1), and the editor is `readonly`.
 
 ## Ids and migrations
 

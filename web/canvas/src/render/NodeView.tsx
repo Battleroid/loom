@@ -1,6 +1,6 @@
 import { Component } from "preact";
 import { useCallback, useMemo } from "preact/hooks";
-import { getNodeDef, type NodeContext } from "../nodes/registry.ts";
+import { getNodeDef, type NodeContext, type NodeLod } from "../nodes/registry.ts";
 import type { BoardStore, NodeRec } from "../store/board.ts";
 import type { UIState } from "../store/ui.ts";
 
@@ -13,12 +13,13 @@ export interface NodeViewProps {
   editing: boolean;
   autoFocus: boolean;
   readOnly: boolean;
+  lod: NodeLod;
   store: BoardStore;
   ui: UIState;
 }
 
 /** One absolutely positioned node. Position, size and stacking go through Preact's object style (CSSOM). */
-function NodeViewImpl({ rec, x, y, selected, editing, autoFocus, readOnly, store, ui }: NodeViewProps) {
+function NodeViewImpl({ rec, x, y, selected, editing, autoFocus, readOnly, lod, store, ui }: NodeViewProps) {
   const def = getNodeDef(rec.type);
   const id = rec.id;
   const setEditing = useCallback(
@@ -32,8 +33,8 @@ function NodeViewImpl({ rec, x, y, selected, editing, autoFocus, readOnly, store
     [ui, id],
   );
   const ctx: NodeContext = useMemo(
-    () => ({ store, readOnly, selected, editing, autoFocus, setEditing }),
-    [store, readOnly, selected, editing, autoFocus, setEditing],
+    () => ({ store, readOnly, selected, editing, autoFocus, setEditing, view: ui.view }),
+    [store, readOnly, selected, editing, autoFocus, setEditing, ui],
   );
   const rot = rec.rot ? ` rotate(${rec.rot}deg)` : "";
   const cls = `lc-node lc-node--${rec.type}${selected ? " is-selected" : ""}${editing ? " is-editing" : ""}`;
@@ -44,9 +45,11 @@ function NodeViewImpl({ rec, x, y, selected, editing, autoFocus, readOnly, store
       data-node-type={rec.type}
       data-x={String(Math.round(x))}
       data-y={String(Math.round(y))}
+      data-w={String(Math.round(rec.w))}
+      data-h={String(Math.round(rec.h))}
       style={{ transform: `translate(${x}px, ${y}px)${rot}`, width: `${rec.w}px`, height: `${rec.h}px`, zIndex: String(Math.round(rec.z)) }}
     >
-      <def.Component rec={rec} ctx={ctx} />
+      <def.Component rec={rec} ctx={ctx} lod={lod} />
     </div>
   );
 }
