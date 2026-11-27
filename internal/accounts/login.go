@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"errors"
+	"github.com/Battleroid/loom/internal/clientip"
 	"net/http"
 	"strings"
 
@@ -100,6 +101,9 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.lim.loginAccount.Reset(acctKey)
+	// A correct password gives the address its token back: the per-address
+	// limit only slows guessing, never a household of people signing in.
+	s.lim.loginIP.Refund(clientip.LimitKey(clientip.From(ctx)))
 	if !u.Active() {
 		s.loginForm(w, r, http.StatusForbidden, login, next, "This account is disabled.")
 		return

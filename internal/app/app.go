@@ -121,10 +121,10 @@ func (a *App) build(opts Options) error {
 
 	cop := http.NewCrossOriginProtection()
 	a.handler = web.Chain(rt.Handler(),
+		clientip.Resolver{Trusted: cfg.TrustedProxies}.Middleware, // first, so the request log has the address
 		web.Logging(a.Log),
 		web.Recover(a.Log, errs),
 		web.SecurityHeaders(cfg.Secure()),
-		clientip.Resolver{Trusted: cfg.TrustedProxies}.Middleware,
 		web.Authenticate(a.Accounts, cop, errs, a.Log),
 	)
 	internal := a.SyncAPI.Handler()
