@@ -229,7 +229,9 @@ func TestGuestBecomesMember(t *testing.T) {
 		wantKick []kickCall
 	}{
 		{"guest", func() {}, "viewer", true, nil},
-		{"made an editor", func() { e.call(oc, "POST", "/api/boards/"+board+"/members", map[string]string{"user": "cy", "role": "editor"}, nil) }, "editor", false,
+		{"made an editor", func() {
+			e.call(oc, "POST", "/api/boards/"+board+"/members", map[string]string{"user": "cy", "role": "editor"}, nil)
+		}, "editor", false,
 			[]kickCall{{board, syncclient.Kick{UserID: cy.ID, NewRole: "editor"}}, {board, syncclient.Kick{LinkID: view.Link.ID, NewRole: "viewer"}}}},
 		{"explicit viewer beats the cookie too", func() { e.setMember(oc, board, cy.ID, "viewer") }, "viewer", false,
 			[]kickCall{{board, syncclient.Kick{UserID: cy.ID, NewRole: "viewer"}}}},
