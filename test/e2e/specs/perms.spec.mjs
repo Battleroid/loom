@@ -54,6 +54,7 @@ test("view links, edit links, revoke and demote", async ({ browser }) => {
 
   // 2. The guest sees "View only", and double-clicking adds nothing.
   await expect(guest.locator("#board-chrome [data-view-only]")).toBeVisible();
+  await expect(guest.getByText(/^view only$/i)).toHaveCount(1); // the chrome badge only, not a second one in the canvas
   await expect(guest.locator("#board-chrome button[data-share-open]")).toHaveCount(0);
   await expect(guest.locator("[data-tool=note]")).toHaveCount(0);
   await guest.locator(".lc-viewport").dblclick({ position: { x: 700, y: 450 } });
@@ -69,7 +70,8 @@ test("view links, edit links, revoke and demote", async ({ browser }) => {
   await guest.reload();
   await expect(guest.locator("#canvas-root")).toHaveCount(0); // the page itself is refused now
 
-  // 4. bob opens an edit link, signs in, lands on the board and adds a note.
+  // 4. bob opens an edit link and signs in. The link only asks: he joins with
+  // the Join button, lands on the board and adds a note.
   const editURL = await createLink(dlg, "edit");
   await bob.goto(editURL);
   await bob.waitForURL(/\/login\?next=/);
@@ -77,6 +79,15 @@ test("view links, edit links, revoke and demote", async ({ browser }) => {
   await form.locator("input[name=username]").fill(BOB.username);
   await form.locator("input[name=password]").fill(BOB.password);
   await form.locator("button[type=submit]").click();
+  const join = bob.locator("form[data-form=join]");
+  await expect(join).toBeVisible();
+  await expect(join).toContainText(board.boardName);
+  await expect(join).toContainText(board.projectName);
+  expect(bob.url()).toContain("/s/"); // nothing joined yet
+  await bob.goto("/");
+  await expect(bob.locator(`a[data-board-link][data-board-id="${board.id}"]`)).toHaveCount(0);
+  await bob.goto(editURL);
+  await bob.locator("form[data-form=join] button[data-join]").click();
   await bob.waitForURL(`**/b/${board.id}`);
   await expect(connected(bob)).toHaveText("connected");
   await expect(bob.locator("[data-view-only]")).toHaveCount(0);
@@ -93,6 +104,10 @@ test("view links, edit links, revoke and demote", async ({ browser }) => {
   await expect(dlg.locator(`[data-member-row][data-username="${BOB.username}"]`)).toHaveAttribute("data-role", "viewer");
   await expect(bob.locator("[data-tool=note]")).toHaveCount(0, { timeout: 15_000 });
   await expect(connected(bob)).toHaveText("connected");
+  // The chrome follows without a reload: one "View only" badge, in the chrome.
+  await expect(bob.locator("#board-chrome [data-view-only]")).toBeVisible();
+  await expect(bob.locator("#canvas-root")).toHaveAttribute("data-role", "viewer");
+  await expect(bob.getByText(/^view only$/i)).toHaveCount(1);
   await bob.locator(".lc-viewport").dblclick({ position: { x: 500, y: 600 } });
   await bob.waitForTimeout(500);
   await expect(notes(bob)).toHaveCount(2);
@@ -223,4 +238,90 @@ test("projects, users and settings actions", async ({ page }) => {
   await display.fill("");
   await page.locator("[data-settings-profile] button[type=submit]").click();
   await expect(page.locator("[data-settings-profile] [data-status-line]")).toHaveText("saved");
+});
+
+// An expired edit link acts like a revoke: bob, who joined through it, is
+// shut out when it expires (his socket's se is the link's expiry), and he
+// leaves the member list.
+test("an expired edit link removes bob", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { pageA: admin, pageB: bob } = await twoContexts(browser);
+  await login(admin, ADMIN);
+  await login(bob, BOB);
+  const board = await newBoard(admin);
+  await expect(connected(admin)).toHaveText("connected");
+  // The dialog offers a day at least; the API takes seconds.
+  const res = await admin.evaluate(async (id) => {
+    const r = await fetch(`/api/boards/${id}/links`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ kind: "edit", expiresIn: 12 }),
+    });
+    return { status: r.status, body: await r.json() };
+  }, board.id);
+  expect(res.status).toBe(201);
+  const madeAt = Date.now();
+  await bob.goto(res.body.url);
+  await bob.locator("form[data-form=join] button[data-join]").click();
+  await bob.waitForURL(`**/b/${board.id}`);
+  await expect(connected(bob)).toHaveText("connected");
+  await expect(bob.locator("#canvas-root")).toHaveAttribute("data-role", "editor");
+  await expect(bob.locator("[data-tool=note]")).toBeVisible();
+  const dlg = await openShare(admin);
+  await expect(dlg.locator(`[data-member-row][data-username="${BOB.username}"]`)).toHaveAttribute("data-role", "editor");
+
+  // At expiry his socket closes and the next ticket is refused.
+  await expect(connected(bob)).toHaveText("forbidden", { timeout: 30_000 });
+  expect(Date.now() - madeAt).toBeGreaterThan(10_000);
+  await openShare(admin);
+  await expect(dlg.locator(`[data-member-row][data-username="${BOB.username}"]`)).toHaveCount(0);
+  await bob.reload();
+  await expect(bob.locator("#canvas-root")).toHaveCount(0);
+  await bob.goto(res.body.url);
+  await expect(bob.locator("form[data-form=join]")).toHaveCount(0); // the link is dead
+});
+
+// A user an admin creates on /admin/users signs in with the temporary
+// password and must choose their own before anything else.
+test("a new user changes the temporary password first", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { pageA: admin, pageB: fresh } = await twoContexts(browser);
+  await login(admin, ADMIN);
+  await admin.goto("/admin/users");
+  const name = `e2e-n${Math.random().toString(36).slice(2, 7)}`;
+  await admin.locator("[data-user-new]").click();
+  const nu = admin.locator("#new-user-dialog");
+  await nu.locator("input[name=username]").fill(name);
+  await nu.locator("input[name=password]").fill("a temporary password");
+  await nu.locator("input[name=password]").press("Enter");
+  const row = admin.locator(`[data-user-row][data-username="${name}"]`);
+  await expect(row).toBeVisible();
+  await expect(row.locator("[data-temp-password]")).toBeVisible();
+
+  await login(fresh, { username: name, password: "a temporary password" });
+  await fresh.waitForURL(/\/password\?next=/);
+  const form = fresh.locator("form[data-form=password-change]");
+  await expect(form).toBeVisible();
+  // Every API refuses until then.
+  const api = await fresh.evaluate(async () => {
+    const r = await fetch("/api/users", { headers: { Accept: "application/json" } });
+    return { status: r.status, body: await r.json() };
+  });
+  expect(api.status).toBe(403);
+  expect(api.body.error).toContain("temporary password");
+  await fresh.goto("/settings");
+  await fresh.waitForURL(/\/password\?next=%2Fsettings/);
+  // Same password again is refused; a new one goes on to where they were going.
+  await form.locator("input[name=current]").fill("a temporary password");
+  await form.locator("input[name=new]").fill("a temporary password");
+  await form.locator("button[type=submit]").first().click();
+  await expect(form.locator("[data-password-err]")).toBeVisible();
+  await form.locator("input[name=new]").fill("my very own password");
+  await form.locator("button[type=submit]").first().click();
+  await fresh.waitForURL(/\/settings/);
+  await expect(fresh.locator("[data-settings-profile]")).toBeVisible();
+  await fresh.goto("/");
+  await expect(fresh.locator("form[data-form=new-project]")).toBeVisible();
+  await admin.reload();
+  await expect(admin.locator(`[data-user-row][data-username="${name}"] [data-temp-password]`)).toHaveCount(0);
 });

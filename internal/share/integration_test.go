@@ -156,6 +156,25 @@ func TestEditLinkExpiry(t *testing.T) {
 		}
 	}
 
+	// The member list agrees before the sweep too.
+	var ms struct {
+		Members []struct {
+			Username, Role string
+			ViaLink        bool
+		}
+	}
+	e.call(oc, "GET", "/api/boards/"+board+"/members", nil, &ms)
+	listed := map[string]string{}
+	for _, m := range ms.Members {
+		listed[m.Username] = m.Role
+		if m.ViaLink {
+			t.Errorf("%s still listed as joined by link", m.Username)
+		}
+	}
+	if _, ok := listed["bob"]; ok || listed["vic"] != "viewer" || listed["dee"] != "editor" || listed["pat"] != "viewer" {
+		t.Errorf("members before sweep %v", listed)
+	}
+
 	// The sweep rewrites the rows and kicks the people who lost a role.
 	s.App.Share.SweepExpired(context.Background())
 	kicks := e.sync.take()

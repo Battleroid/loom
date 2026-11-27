@@ -320,10 +320,15 @@ func (s *Store) Directory(ctx context.Context, q string, limit int) ([]UserRef, 
 // Site admins are owners of every board and are listed only when they
 // also have a row.
 func (s *Store) BoardMembers(ctx context.Context, b *access.Board) ([]Member, error) {
+	// A row from an expired edit link counts as its prior role (or nothing)
+	// at once, as in access, before the sweep rewrites it.
+	now := db.Millis(s.now())
 	rows, err := s.db.R.QueryContext(ctx, `SELECT `+refCols+`, 'p', 'owner', 0 FROM users u WHERE u.id = ?
 		UNION ALL SELECT `+refCols+`, 'm', pm.role, 0 FROM project_members pm JOIN users u ON u.id = pm.user_id WHERE pm.project_id = ?
-		UNION ALL SELECT `+refCols+`, 'b', bm.role, bm.via_link_id IS NOT NULL FROM board_members bm JOIN users u ON u.id = bm.user_id WHERE bm.board_id = ?`,
-		b.OwnerID, b.ProjectID, b.ID)
+		UNION ALL SELECT `+refCols+`, 'b', CASE WHEN l.expires_at IS NOT NULL AND l.expires_at <= ? THEN coalesce(bm.prior_role, '') ELSE bm.role END,
+			bm.via_link_id IS NOT NULL AND (l.expires_at IS NULL OR l.expires_at > ?)
+		FROM board_members bm JOIN users u ON u.id = bm.user_id LEFT JOIN share_links l ON l.id = bm.via_link_id WHERE bm.board_id = ?`,
+		b.OwnerID, b.ProjectID, now, now, b.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -344,6 +349,10 @@ func (s *Store) BoardMembers(ctx context.Context, b *access.Board) ([]Member, er
 			by[u.ID] = m
 		}
 		r := access.ParseRole(role)
+		if src == "b" && r == access.None && m.Role == access.None && !m.Owner && m.ProjectRole == access.None {
+			delete(by, u.ID) // only an expired link row: not a member
+			continue
+		}
 		switch src {
 		case "p":
 			m.Owner, m.ProjectRole = true, access.Owner
