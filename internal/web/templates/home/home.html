@@ -4,6 +4,7 @@
     <div class="pb-field"><label class="pb-field__label" for="new-project-name">New project</label><span class="pb-input"><input id="new-project-name" name="name" required maxlength="80" autocomplete="off" placeholder="Name"></span></div>
     <button type="submit" class="pb-btn pb-btn--primary"><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>Create project</button>
   </form>
+  <a class="pb-btn pb-btn--ghost pb-btn--sm loom-pagehead__aside" data-archived-toggle href="{{if .Data.ShowArchived}}/{{else}}/?archived=1#archived{{end}}"><span class="pb-icon pb-icon--inbox" aria-hidden="true"></span>{{if .Data.ShowArchived}}Hide archived{{else}}Show archived{{end}}</a>
 </header>
 {{range .Data.Projects}}<section class="loom-project" data-project-id="{{.ID}}" data-project-name="{{.Name}}" data-project-role="{{.Role}}" id="p-{{.ID}}" aria-labelledby="p-{{.ID}}-title">
   <div class="loom-project__head">
@@ -31,6 +32,29 @@
   <h3 class="pb-empty__title">No projects yet</h3>
   <p class="pb-empty__body">A project holds boards. Name one above to start.</p>
 </div>{{end}}
+
+{{if .Data.ShowArchived}}<section class="loom-listing" id="archived" data-archived aria-labelledby="archived-h">
+  <h2 class="loom-listing__title" id="archived-h">Archived</h2>
+  {{if .Data.Archived}}<ul class="loom-listing__list">{{range .Data.Archived}}
+    <li class="loom-listing__item" data-archived-project-id="{{.ID}}" data-project-name="{{.Name}}">
+      <span class="loom-listing__name">{{.Name}}</span>
+      <span class="loom-meta">{{.BoardCount}} {{plural .BoardCount "board" "boards"}}{{if ne .OwnerID $.Data.Me}} · {{.OwnerName}}’s{{end}}{{if not .ArchivedAt.IsZero}} · archived {{date .ArchivedAt}}{{end}}</span>
+      <button type="button" class="pb-btn pb-btn--sm" data-project-restore><span class="pb-icon pb-icon--refresh" aria-hidden="true"></span>Restore</button>
+    </li>{{end}}
+  </ul>{{else}}<p class="loom-quiet">Nothing archived{{if not .Data.Admin}} of yours{{end}}.</p>{{end}}
+</section>{{end}}
+
+{{if .Data.Admin}}<section class="loom-listing" data-admin-projects aria-labelledby="all-projects-h">
+  <h2 class="loom-listing__title" id="all-projects-h">All projects</h2>
+  <p class="loom-quiet">Everyone else’s projects. As a site admin you own every board in them.</p>
+  {{if .Data.AllProjects}}<ul class="loom-listing__list">{{range .Data.AllProjects}}
+    <li class="loom-listing__item" data-admin-project-id="{{.ID}}">
+      <span class="loom-listing__name">{{.Name}}</span>
+      <span class="loom-meta">{{.OwnerName}} · {{.BoardCount}} {{plural .BoardCount "board" "boards"}}</span>
+      {{if .Boards}}<span class="loom-listing__boards">{{range .Boards}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/b/{{.ID}}" data-board-id="{{.ID}}">{{.Name}}</a>{{end}}</span>{{end}}
+    </li>{{end}}
+  </ul>{{else}}<p class="loom-quiet">No one else has a project yet.</p>{{end}}
+</section>{{end}}
 
 <dialog class="pb-dialog pb-dialog--sm" id="rename-dialog">
 <form method="dialog" data-rename-form>

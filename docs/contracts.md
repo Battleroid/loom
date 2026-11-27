@@ -159,6 +159,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `PATCH /api/boards/{id}` `{"name"}`, `DELETE /api/boards/{id}` | board owner | M1 |
 | `GET/POST /api/projects/{p}/members`, `PUT/DELETE /api/projects/{p}/members/{userId}` | project owner | M1 |
 | `PATCH /api/projects/{p}` `{"name"}`, `POST /api/projects/{p}/archive` | project owner | M1 |
+| `POST /api/projects/{p}/restore` (an archived project) | the project's `owner_id` or a site admin; anyone else `404` | M1 |
 | `GET /api/users?q=` → `{"users":[{"id","username","name"}]}` (active users, at most 50, never emails) | session | M1 |
 | `GET /admin/users`, `GET/POST /api/admin/users`, `PATCH /api/admin/users/{id}` | admin | M1 |
 | `GET /settings`, `PATCH /api/me` `{"displayName"}`, `POST /api/me/password` `{"current","new"}` | session | M1 |
@@ -304,6 +305,8 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 - `DELETE /api/boards/{id}` returns `204` (a soft delete).
 - `PATCH /api/projects/{p} {"name"}` returns `200 {"id","name"}`.
 - `POST /api/projects/{p}/archive` returns `204`.
+- `POST /api/projects/{p}/restore` returns `204`: the project and the boards it had (deleted ones stay deleted) resolve again, and its share links work again unless revoked or expired. `GET /?archived=1` lists the archived projects the caller may restore (`[data-archived-project-id]`, `[data-project-restore]`): their own, or all of them for a site admin.
+- Site admins' home page also has "All projects" (`[data-admin-projects]`): every live project they are not already listed in, with its owner and boards (`[data-admin-project-id]`).
 
 **Admin** (site admins only):
 
@@ -367,7 +370,7 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `button[data-share-open]` | Go | Share button in `#board-chrome`, opening `dialog#share-dialog`. Signed-in callers always get both; the button is `hidden` unless the live role is `owner` (`js/board.js`, as above) |
 | `form[data-form=join]` with `button[data-join]`, `a[data-join-cancel]` | Go | An edit link's "Join … as an editor?" page (`GET /s/{token}`) |
 | `form[data-form=password-change]` with `input[name=current]`, `input[name=new]`, `button[data-password-logout]` | Go | `/password`: a temporary password is replaced before anything else works |
-| `[data-archived-toggle]`, `[data-project-restore]`, `[data-admin-projects] [data-project-id]` | Go | Home page: show archived projects, restore one (owner or admin), and the admins' "All projects" section |
+| `a[data-archived-toggle]`, `[data-archived-project-id] [data-project-restore]`, `[data-admin-projects] [data-admin-project-id]` | Go | Home page: show archived projects, restore one (owner or admin), and the admins' "All projects" section |
 | `#share-dialog [data-member-add]`, `[data-member-add-role]`, `[data-member-add-btn]`, `[data-member-err]` | Go | Add a member by username or email |
 | `#share-dialog [data-member-row][data-user-id][data-username][data-role]` with `select[data-member-role]`, `[data-member-remove]` | Go | One member |
 | `#share-dialog select[data-link-kind]`, `[data-link-exp] input`, `[data-link-label]`, `[data-link-create]` | Go | New link |

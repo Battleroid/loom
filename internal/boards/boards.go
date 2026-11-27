@@ -63,6 +63,7 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("POST /api/projects/{p}/boards", s.createBoard, web.SignedIn())
 	r.HandleFunc("PATCH /api/projects/{p}", s.renameProject, web.SignedIn())
 	r.HandleFunc("POST /api/projects/{p}/archive", s.archiveProject, web.SignedIn())
+	r.HandleFunc("POST /api/projects/{p}/restore", s.restoreProject, web.SignedIn())
 	r.HandleFunc("PATCH /api/boards/{id}", s.renameBoard, web.SignedIn())
 	r.HandleFunc("DELETE /api/boards/{id}", s.deleteBoard, web.SignedIn())
 	r.HandleFunc("GET /b/{id}", s.boardPage, web.Board())
@@ -80,18 +81,58 @@ func (s *Service) serverError(w http.ResponseWriter, r *http.Request, err error)
 	s.d.Errors.Error(w, r, http.StatusInternalServerError, "Something went wrong.")
 }
 
-// home handles GET /: the projects and boards the user can see.
+// home handles GET /: the projects and boards the user can see. Site admins
+// also get "All projects" (everyone else's, with their owners), and
+// ?archived=1 adds the archived projects the user may restore.
 func (s *Service) home(w http.ResponseWriter, r *http.Request) {
-	p := auth.FromContext(r.Context())
-	projects, err := s.store.Projects(r.Context(), p)
+	ctx := r.Context()
+	p := auth.FromContext(ctx)
+	projects, err := s.store.Projects(ctx, p)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
+	data := map[string]any{"Projects": projects, "Me": p.UserID, "Admin": p.IsAdmin()}
+	if p.IsAdmin() {
+		mine := map[string]bool{}
+		for _, pr := range projects {
+			mine[pr.ID] = true
+		}
+		all, err := s.store.AllProjects(ctx, mine)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		data["AllProjects"] = all
+	}
+	if r.URL.Query().Get("archived") == "1" {
+		archived, err := s.store.ArchivedProjects(ctx, p)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		data["ShowArchived"], data["Archived"] = true, archived
+	}
 	s.d.Render.Page(w, r, http.StatusOK, "home/home", web.Page{
-		Title: "Projects", Scripts: []string{"js/home.js"}, Styles: []string{"css/perms.css"},
-		Data: map[string]any{"Projects": projects, "Me": p.UserID},
+		Title: "Projects", Scripts: []string{"js/home.js"}, Styles: []string{"css/perms.css"}, Data: data,
 	})
+}
+
+// restoreProject handles POST /api/projects/{p}/restore: the project's owner
+// or a site admin brings an archived project back. Anyone else gets 404, as
+// archived projects are invisible to them.
+func (s *Service) restoreProject(w http.ResponseWriter, r *http.Request) {
+	err := s.store.RestoreProject(r.Context(), auth.FromContext(r.Context()), r.PathValue("p"), accounts.Actor(r))
+	if errors.Is(err, ErrGone) {
+		s.d.Errors.Error(w, r, http.StatusNotFound, "No archived project of yours has that id.")
+		return
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // nameFrom reads "name" from a JSON or form body.

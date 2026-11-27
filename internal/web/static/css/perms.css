@@ -66,3 +66,21 @@
   .loom-project__tools { margin-left: 0; width: 100%; }
   .loom-board__tools { opacity: 1; }
 }
+
+/* ---- home: archived projects and the admins' "All projects" ------- */
+
+.loom-pagehead__aside { align-self: center; }
+.loom-listing { margin-top: var(--space-8); display: grid; gap: var(--space-3); }
+.loom-listing__title { margin: 0; font-size: var(--pb-text-20); font-weight: 500; color: var(--ink-muted); }
+.loom-listing__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.loom-listing__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: var(--stroke-1) dashed var(--line);
+}
+.loom-listing__name { font-family: var(--font-serif); color: var(--ink); }
+.loom-listing__item > .pb-btn { margin-left: auto; }
+.loom-listing__boards { display: flex; flex-wrap: wrap; gap: var(--space-1); flex-basis: 100%; }

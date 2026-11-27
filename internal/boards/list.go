@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Battleroid/loom/internal/access"
@@ -206,4 +207,112 @@ func (s *Store) DisplayName(ctx context.Context, uid, fallback string) string {
 		return fallback
 	}
 	return n.String
+}
+
+// Listing is a project as the "All projects" (site admins) and "Archived"
+// sections of the home page show it.
+type Listing struct {
+	ID, Name, OwnerID, OwnerName string
+	CreatedAt                    time.Time
+	ArchivedAt                   time.Time // zero: live
+	Boards                       []Board   // live boards (All projects only)
+	BoardCount                   int
+}
+
+// AllProjects lists every live project with its owner and live boards, for
+// site admins, leaving out those in skip (already on their own list).
+func (s *Store) AllProjects(ctx context.Context, skip map[string]bool) ([]Listing, error) {
+	out, err := s.listings(ctx, `p.archived_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	kept := out[:0]
+	index := map[string]int{}
+	for _, l := range out {
+		if !skip[l.ID] {
+			index[l.ID] = len(kept)
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) == 0 {
+		return kept, nil
+	}
+	rows, err := s.db.R.QueryContext(ctx, `SELECT b.id, b.project_id, b.name, b.slug, b.created_at, b.updated_at FROM boards b
+		JOIN projects p ON p.id = b.project_id WHERE b.deleted_at IS NULL AND p.archived_at IS NULL ORDER BY b.updated_at DESC, b.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			b                Board
+			created, updated int64
+		)
+		if err := rows.Scan(&b.ID, &b.ProjectID, &b.Name, &b.Slug, &created, &updated); err != nil {
+			return nil, err
+		}
+		if i, ok := index[b.ProjectID]; ok {
+			b.CreatedAt, b.UpdatedAt, b.Role = db.Time(created), db.Time(updated), access.Owner
+			kept[i].Boards = append(kept[i].Boards, b)
+		}
+	}
+	return kept, rows.Err()
+}
+
+// ArchivedProjects lists the archived projects p may restore: their own,
+// or every one for a site admin. Newest archive first.
+func (s *Store) ArchivedProjects(ctx context.Context, p *auth.Principal) ([]Listing, error) {
+	if p.IsAdmin() {
+		return s.listings(ctx, `p.archived_at IS NOT NULL ORDER BY p.archived_at DESC, p.id`)
+	}
+	return s.listings(ctx, `p.archived_at IS NOT NULL AND p.owner_id = ? ORDER BY p.archived_at DESC, p.id`, p.UserID)
+}
+
+func (s *Store) listings(ctx context.Context, where string, args ...any) ([]Listing, error) {
+	if !strings.Contains(where, "ORDER BY") {
+		where += ` ORDER BY lower(p.name), p.id`
+	}
+	rows, err := s.db.R.QueryContext(ctx, `SELECT p.id, p.name, p.owner_id, coalesce(nullif(u.display_name, ''), u.username), p.created_at, p.archived_at,
+		(SELECT count(*) FROM boards b WHERE b.project_id = p.id AND b.deleted_at IS NULL)
+		FROM projects p JOIN users u ON u.id = p.owner_id WHERE `+where, args...) // #nosec G202 -- where is a constant from this file
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Listing{}
+	for rows.Next() {
+		var (
+			l        Listing
+			created  int64
+			archived sql.NullInt64
+		)
+		if err := rows.Scan(&l.ID, &l.Name, &l.OwnerID, &l.OwnerName, &created, &archived, &l.BoardCount); err != nil {
+			return nil, err
+		}
+		l.CreatedAt = db.Time(created)
+		if archived.Valid {
+			l.ArchivedAt = db.Time(archived.Int64)
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// RestoreProject brings an archived project back, with the boards it had
+// (deleted boards stay deleted). Only its owner or a site admin may.
+// ErrGone when it is unknown, not archived, or not theirs.
+func (s *Store) RestoreProject(ctx context.Context, p *auth.Principal, id string, actor accounts.AuditEntry) error {
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		q := `UPDATE projects SET archived_at = NULL WHERE id = ? AND archived_at IS NOT NULL`
+		args := []any{id}
+		if !p.IsAdmin() {
+			q += ` AND owner_id = ?`
+			args = append(args, p.UserID)
+		}
+		if err := one(tx.ExecContext(ctx, q, args...)); err != nil {
+			return err
+		}
+		actor.Action, actor.Target = "project.restore", "project:"+id
+		return accounts.AuditTx(ctx, tx, actor)
+	})
 }
