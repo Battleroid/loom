@@ -8,6 +8,9 @@ import "../src/nodes/link.tsx";
 import { clearUnfurlCache, requestUnfurl, validUnfurl } from "../src/embeds/api.ts";
 import { guessProvider, safeEmbedSrc } from "../src/embeds/classify.ts";
 import { fitSize } from "../src/embeds/layout.ts";
+import { h, render } from "preact";
+import { act } from "preact/test-utils";
+import { fakeRoot } from "./fakedom.ts";
 
 const user = { id: "u1", name: "Riley", color: "#3b5bdb" };
 const URL_X = "https://x.com/NASA/status/2041707173428748594";
@@ -97,4 +100,50 @@ test("previews are validated and only the three player origins are framed", () =
   assert.equal(guessProvider("https://example.com/"), "web");
   const v = validUnfurl(preview("x2"))!;
   assert.equal(fitSize(v, 300, "media", "x").h, 200);
+});
+
+test("at low zoom (lod card) the link node shows a still card and unmounts a playing player", async () => {
+  const root = fakeRoot();
+  clearUnfurlCache();
+  const YT = "https://youtu.be/dQw4w9WgXcQ";
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        ...preview("unfurl00000000c3"),
+        url: YT,
+        provider: "youtube",
+        text: "",
+        title: "Never Gonna Give You Up",
+        embed: { kind: "iframe", src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ", aspect: 16 / 9, height: 0 },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )) as typeof fetch;
+  const store = new BoardStore(new Y.Doc(), new Session("board1", "Board", "editor", user));
+  const u = await requestUnfurl("board1", YT);
+  const id = store.addNode({ type: "link", x: 0, y: 0, w: 340, h: 300, z: 1, rot: 0, locked: false, style: {}, by: "u1", at: 1, data: { url: YT, unfurlId: u!.id, show: "post" } })!;
+  const { Component } = getNodeDef("link");
+  const ctx = { store } as unknown as Parameters<typeof Component>[0]["ctx"];
+  const draw = (lod: "full" | "card") => act(() => render(h(Component, { rec: store.records.get(id)!, ctx, lod }), root as unknown as Element));
+
+  draw("full");
+  assert.equal(root.query("iframe").length, 0, "nothing framed before play");
+  const play = root.query("[data-link-play]");
+  assert.equal(play.length, 1);
+  act(() => play[0]!.dispatch("click"));
+  const frames = root.query("iframe");
+  assert.equal(frames.length, 1, "pressing play mounts the player");
+  assert.equal(frames[0]!.src ?? frames[0]!.getAttribute("src"), "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+
+  draw("card");
+  assert.equal(root.query("iframe").length, 0, "the card LOD never frames a player");
+  assert.equal(root.query("[data-link-play]").length, 0);
+  const card = root.findAll((e) => String(e.className ?? e.getAttribute("class")).includes("lc-link--lod"));
+  assert.equal(card.length, 1);
+  assert.equal(root.query("img").length, 1, "the thumbnail stands in");
+
+  // Back to full zoom: the player stays stopped until pressed again.
+  draw("full");
+  assert.equal(root.query("iframe").length, 0);
+  assert.equal(root.query("[data-link-play]").length, 1);
+  act(() => render(null, root as unknown as Element));
 });

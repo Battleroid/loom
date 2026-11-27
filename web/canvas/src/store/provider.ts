@@ -4,7 +4,7 @@
 //   2. open ws(s)://<host>/ws/{id}?t=<ticket>
 //   3. sync step1 / step2 / update (type 0) and awareness (type 1), lib0 varint framed
 //
-// Every attempt fetches a fresh ticket: tickets are single use and live 60 s. Network errors, 4001, 4010 and 4012
+// Every attempt fetches a fresh ticket: tickets are single use and short-lived (see docs/contracts.md). Network errors, 4001, 4010 and 4012
 // reconnect with jittered backoff (4010/4012 at once on the first try). 4003 and 4004 stop for good and show a notice.
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
