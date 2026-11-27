@@ -143,3 +143,48 @@ test("a locked note cannot be dragged", async ({ page }) => {
   await note.click({ position: { x: 30, y: 30 } });
   await expect(note).toHaveClass(/is-selected/);
 });
+
+test("one text-style button sets font and size, shows Mixed and works from the keyboard", async ({ page }) => {
+  await openBoard(page);
+  const n1 = await addNote(page, { x: 300, y: 300 }, "one");
+  const n2 = await addNote(page, { x: 640, y: 300 }, "two");
+  const menu = page.locator("[data-node-menu]");
+  await menu.locator("[data-action=text]").click();
+  const button = menu.locator("[data-text-style]");
+  // Give the second note a different font, then select both.
+  await button.click();
+  const list = page.locator("[data-text-style-menu]");
+  await expect(list.locator("[data-font=serif]")).toHaveAttribute("aria-checked", "true");
+  await list.locator("[data-font=hand]").click();
+  await expect(list).toHaveCount(0);
+  await expect(n2.locator(".lc-note")).toHaveAttribute("data-font", "hand");
+  await expect(button).toContainText("Hand");
+  await page.keyboard.down("Shift");
+  await n1.click({ position: { x: 30, y: 30 } });
+  await page.keyboard.up("Shift");
+  await expect(page.locator(".lc-node.is-selected")).toHaveCount(2);
+  await expect(button).toContainText("Mixed");
+  await expect(button).toContainText("M");
+  // Mixed: no font is checked; pick Mono for both.
+  await button.click();
+  await expect(list.locator("[role=menuitemradio][aria-checked=true][data-font]")).toHaveCount(0);
+  await list.locator("[data-font=mono]").click();
+  await expect(n1.locator(".lc-note")).toHaveAttribute("data-font", "mono");
+  await expect(n2.locator(".lc-note")).toHaveAttribute("data-font", "mono");
+  // Keyboard: open with Enter, End moves to XL, Enter picks it, focus returns to the button.
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(list.locator("[data-size='32']")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(list).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(button).toContainText("XL");
+  // Escape closes without changing anything and without clearing the selection.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(page.locator(".lc-node.is-selected")).toHaveCount(2);
+});
