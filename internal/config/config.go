@@ -38,6 +38,7 @@ type Config struct {
 
 	MaxUpload     int64  // M4, default 200 MiB
 	MaxBoardBytes int64  // M4, default 2 GiB
+	MaxImport     int64  // M6, default 2 GiB: the largest project import
 	MetaToken     string // M5: Instagram Graph oEmbed token
 	// MaxUnfurlVideo is the largest og:video loom re-hosts (M5, default 25 MiB).
 	MaxUnfurlVideo int64
@@ -119,6 +120,7 @@ func Load(getenv func(string) string) (*Config, error) {
 
 	c.MaxUpload = l.size("MAX_UPLOAD", 200<<20)
 	c.MaxBoardBytes = l.size("MAX_BOARD_BYTES", 2<<30)
+	c.MaxImport = l.size("MAX_IMPORT", 2<<30)
 	c.MetaToken = l.secret("META_TOKEN")
 	c.MaxUnfurlVideo = l.size("MAX_UNFURL_VIDEO", 25<<20)
 	c.UnfurlFixtures = l.raw("UNFURL_FIXTURES")
