@@ -674,3 +674,34 @@ func TestGCPeriodsConfigurable(t *testing.T) {
 		t.Fatalf("still served: %d", res.StatusCode)
 	}
 }
+
+// An extended (VP8X) WebP with the animation and ICC bits set: the kind of file
+// phones and GIF converters write. x/image reads its canvas size but cannot
+// decode animation, so it is an image with no thumbnail of its own.
+func TestAnimatedWebP(t *testing.T) {
+	e := newEnv(t)
+	vp8x := []byte{0x02 | 0x20, 0, 0, 0, 0x1f, 0x03, 0x00, 0x57, 0x02, 0x00} // 800 x 600 (minus one, 24-bit LE)
+	anim := []byte{0, 0, 0, 0, 0, 0}
+	var b bytes.Buffer
+	chunk := func(fcc string, data []byte) {
+		b.WriteString(fcc)
+		_ = binary.Write(&b, binary.LittleEndian, uint32(len(data)))
+		b.Write(data)
+		if len(data)%2 == 1 {
+			b.WriteByte(0)
+		}
+	}
+	chunk("VP8X", vp8x)
+	chunk("ANIM", anim)
+	body := append([]byte("RIFF"), make([]byte, 4)...)
+	binary.LittleEndian.PutUint32(body[4:], uint32(4+b.Len()))
+	body = append(append(body, "WEBP"...), b.Bytes()...)
+	in := e.mustUpload(t, "loop.webp", "image/webp", body)
+	if in.Kind != "image" || in.Mime != "image/webp" || in.W != 800 || in.H != 600 {
+		t.Fatalf("animated webp: %+v", in)
+	}
+	res, got := e.get(t, e.owner, in.Thumb)
+	if res.StatusCode != 200 || got != string(body) {
+		t.Fatalf("thumb of an animated webp: %d", res.StatusCode)
+	}
+}

@@ -73,6 +73,13 @@ test("a PNG picked from the toolbar reaches the other session, and only board vi
   // The image actually decoded in B's page.
   await expect.poll(() => node.locator("img").first().evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 
+  // Small on screen it shows the 512 px thumbnail; zoomed in past ~600 device px, the original.
+  await expect(node.locator("[data-src]")).toHaveAttribute("data-src", "thumb");
+  for (let i = 0; i < 4; i++) await pageB.getByRole("button", { name: "Zoom in" }).click();
+  await expect(node.locator("[data-src]")).toHaveAttribute("data-src", "full");
+  await expect(node.locator("img")).toHaveCount(1);
+  expect(await node.locator("img").getAttribute("src")).toBe(`/m/${id}`);
+
   // A board viewer (B's session) can load it; an anonymous context and a non-member can't.
   const ok = await pageB.request.get(`/m/${id}`);
   expect(ok.status()).toBe(200);
@@ -119,6 +126,9 @@ test("dropping several files lays them out as separate nodes of the right kinds"
   const gifImg = nodeOf(page, "image").locator("img[src$='/thumb']");
   await expect(page.locator("[data-node-type=image] img:not([src$='/thumb'])")).toHaveCount(1);
   expect(await gifImg.count()).toBe(1);
+  // A real click on the card's link downloads the file (the controller's mousedown handling must not eat it).
+  const [dl] = await Promise.all([page.waitForEvent("download"), nodeOf(page, "file").locator("a[download]").click()]);
+  expect(dl.suggestedFilename()).toBe("reading-list.txt");
   const href = await nodeOf(page, "file").locator("a[download]").getAttribute("href");
   const res = await page.request.get(href);
   expect(res.status()).toBe(200);
@@ -214,4 +224,17 @@ test("screenshots: every media kind on one board, light and dark", async ({ page
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(SHOTS, `media-board-${scheme}.png`) });
   }
+});
+
+test("a failed upload removes its placeholder and says why", async ({ page }) => {
+  await login(page, ADMIN);
+  await newBoard(page);
+  await expect(connected(page)).toHaveText("connected");
+  await page.route("**/api/boards/*/media", (route) =>
+    route.fulfill({ status: 413, contentType: "application/json", body: JSON.stringify({ error: "This board is full." }) }),
+  );
+  await pick(page, fx.png);
+  await expect(page.getByText("Couldn't add dusk.png.")).toBeVisible();
+  await expect(page.getByText("This board is full.")).toBeVisible();
+  await expect(page.locator("[data-node-id]")).toHaveCount(0);
 });

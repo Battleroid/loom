@@ -259,6 +259,7 @@ Canvas notes for e2e:
 **Canvas.** A media node's `data` is `MediaData`:
 - While an upload runs, the uploader inserts a placeholder whose `mediaId` is `""` and which carries `name` and `mime`. Other clients show it as "uploading".
 - On success the node gets the real `mediaId` and `type` (the server's `kind`), and is resized to the media's aspect ratio. On failure it is removed.
+- `MediaData.size` (bytes, added in M4) is copied from the upload answer so file and audio cards can show it without a request.
 
 ## Ids and migrations
 
