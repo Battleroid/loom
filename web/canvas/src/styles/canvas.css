@@ -126,7 +126,7 @@
 .lc-paper--mint { --lc-paper: color-mix(in oklab, var(--pop-mint) 30%, var(--paper)); }
 .lc-paper--red { --lc-paper: color-mix(in oklab, var(--pop-red) 22%, var(--paper)); }
 .lc-paper--blue { --lc-paper: color-mix(in oklab, var(--accent) 16%, var(--paper)); }
-.lc-paper--slate { --lc-paper: color-mix(in oklab, var(--ink) 14%, var(--paper)); }
+.lc-paper--slate { --lc-paper: color-mix(in oklab, var(--paper-ink) 16%, var(--paper)); }
 
 .lc-note {
   position: absolute;
@@ -399,7 +399,7 @@
   background-image: none;
 }
 .lc-board[data-bg="slate"] {
-  --lc-ground: var(--night);
+  --lc-ground: color-mix(in oklab, var(--night) 84%, var(--accent) 16%);
   --lc-dot: color-mix(in oklab, var(--on-night) 22%, transparent);
 }
 .lc-viewport[data-bg="slate"]::before {
@@ -670,7 +670,7 @@
 }
 .lc-bgswatch[data-bg="paper"] { background-image: none; background-color: color-mix(in oklab, var(--paper) 72%, var(--bg)); }
 .lc-bgswatch[data-bg="slate"] {
-  background-color: var(--night);
+  background-color: color-mix(in oklab, var(--night) 84%, var(--accent) 16%);
   background-image: radial-gradient(circle at 2px 2px, color-mix(in oklab, var(--on-night) 40%, transparent) 1px, transparent 1.4px);
 }
 

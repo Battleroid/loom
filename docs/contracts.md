@@ -131,6 +131,9 @@ The snapshot write is one transaction. It:
 - The root types are `meta` (Y.Map), `nodes` (a Y.Map of id to Y.Map) and `edges` (a Y.Map of id to Y.Map).
 - A note's `text` is a `Y.Text`, and an edge's `label` is a `Y.Text`.
 - `style` and `data` are plain JSON values, replaced whole on each change.
+- `style.sized` (notes, M2) is `true` once someone resized the note by hand. Until then, only the client whose user is typing grows or shrinks `h` to fit the text, never below 180.
+- `meta.bg` (M2) is one of `dots` (the default), `grid`, `lines`, `paper` or `slate`. Unknown values render as `dots`.
+- **Clipboard (M2).** Copied nodes travel as `application/x-loom-nodes+json`, set in the copy and cut events, as `{kind:"loom-nodes",v:1,board,bounds,nodes:NodeJSON[],edges}` (edges index into `nodes`), with the notes' text as `text/plain`. Pasting validates every node with `validNode`. A paste onto another board first runs the canvas `registerPasteRewrite` hooks; M4 copies the media there.
 
 The canvas and sync bundle this package with esbuild, and each must set `alias: { yjs: <its own node_modules/yjs> }` so that only one Yjs instance exists.
 
@@ -217,6 +220,15 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-note-editor]` | canvas | Editable text of a note (contenteditable or textarea) |
 | `[data-conn-status]` | canvas | Text `connecting`, `connected`, `offline` or `forbidden` |
 | `[data-tool=note]` | canvas | Toolbar "add note" |
+| `[data-tool=<id>]` | canvas | A toolbar button added with `registerTool` |
+| `.lc-node.is-selected`, `[data-locked]`, `[data-rot]` | canvas | Selection state, a lock, and rotation in degrees (absent when 0) on a node |
+| `[data-selection-frame] [data-handle=nw\|n\|ne\|e\|se\|s\|sw\|w\|rot]` | canvas | Resize and rotate handles (editors; none while any selected node is locked) |
+| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text\|front\|back\|duplicate\|lock\|delete\|more]`, `[data-color=<paper>]` swatches and `[data-font-option=<font>]`. Per-type actions are `[data-node-action=<id>]`, and a grouped one sits inside `[data-action-group=<group>]` |
+| `[data-context-menu]` | canvas | The right-click menu (editors). Items carry the same `data-action` or `data-node-action` ids |
+| `[data-board-menu-button]`, `[data-bg-option=<bg>]` | canvas | Board background menu (editors) |
+| `.lc-viewport[data-bg]` | canvas | The board background preset in use |
+| `dialog[data-shortcuts]`, `[data-help]` | canvas | The keyboard shortcut sheet (opened with `?`) and its button |
+| `[data-zoom=fit\|minimap]`, `[data-minimap]` | canvas | Zoom to fit, the minimap toggle, and the minimap itself |
 
 Canvas notes for e2e:
 - **`[data-conn-status]`.** It reads `forbidden` for both 4003 and 4004, and for a ticket `403`/`404`; only those four words are allowed. A kit `.pb-notice` says which case it was.
