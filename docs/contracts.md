@@ -253,7 +253,7 @@ What each role can do:
 - **Revoking.** Revoking the link deletes the rows it made. A row with a `prior_role` goes back to it.
 - **Explicit roles win.** An owner's explicit change (`PUT …/members/{userId}`) clears `via_link_id` and `prior_role`, so the role no longer depends on the link.
 - **Expiry acts like a revoke.** It stops new redemptions, and the members who joined through the link lose the role it gave them: a row with a `prior_role` goes back to it, any other row is deleted, and an explicit role (set after joining) is kept.
-  - `internal/access` already ignores such a row once `expires_at` has passed, so no new ticket carries the role, even before the sweep.
+  - `internal/access` already ignores such a row once `expires_at` has passed, so no new ticket carries the role, even before the sweep. The home page's board list reads the row the same way (`access.BoardMemberRoleSQL`).
   - While the link is live, a member whose role rests on it gets tickets whose `se` is the link's expiry, so their socket closes at that moment (`4010`) and the next ticket carries what is left.
   - A sweep every minute rewrites the rows (audited as `link.expire`) and kicks each member it changed, by the rule below.
   - Redeeming another link over an expired, unswept row first applies the expiry.
