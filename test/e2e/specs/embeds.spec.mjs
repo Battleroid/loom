@@ -17,28 +17,14 @@ async function paste(page, text) {
 const imagesLoaded = (card) =>
   card.locator("[data-link-media] img").evaluateAll((imgs) => imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0));
 
-// Picks "Post" or "Media only" for the selected link node. The node menu is canvas-core's (M2): once it is on the
-// branch, this clicks it. Until then (this branch alone) it sets data.show directly, which is the part of the
-// action other clients see (the action also resizes the node). TEMPORARY fallback: drop it when M2's
-// [data-node-menu] lands; web/canvas/test/link.test.ts runs the action itself.
+// Picks "Post" or "Media only" for the selected link node through the node menu's segmented "show" group.
 async function chooseShow(page, card, show) {
   await card.click({ position: { x: 14, y: 14 } });
   const menu = page.locator("[data-node-menu]");
-  if (await menu.count()) {
-    await menu.locator(`[data-node-action="show-${show}"]`).click();
-    return;
-  }
-  const id = await card.getAttribute("data-node-id");
-  await page.evaluate(
-    ({ id, show }) => {
-      const { store } = window.__loomCanvas;
-      store.transact(() => {
-        const m = store.nodes.get(id);
-        m.set("data", { ...m.get("data"), show });
-      });
-    },
-    { id, show },
-  );
+  await expect(menu).toBeVisible();
+  const choice = menu.locator(`[data-action-group=show] [data-node-action="show-${show}"]`);
+  await choice.click();
+  await expect(choice.locator("input[type=radio]")).toBeChecked();
 }
 
 test("a pasted link becomes a card, and Media only hides its text for everyone", async ({ browser }) => {
@@ -83,6 +69,13 @@ test("a pasted link becomes a card, and Media only hides its text for everyone",
 
   await chooseShow(pageA, cardA, "post");
   await expect(cardB.locator("[data-link-text]")).toContainText(X_TEXT);
+
+  // At low zoom the card is a still thumbnail: no player, no play button, nothing framed.
+  await pageB.evaluate(() => window.__loomCanvas.ui.view.set({ x: 40, y: 40, zoom: 0.2 }));
+  await expect(cardB.locator(".lc-link--lod")).toHaveCount(1);
+  await expect(cardB.locator("iframe")).toHaveCount(0);
+  await expect(cardB.locator("[data-link-play]")).toHaveCount(0);
+  await expect(pageB.locator("#canvas-root iframe")).toHaveCount(0);
 });
 
 test("Instagram, YouTube and a page with no preview", async ({ page }) => {
@@ -96,6 +89,10 @@ test("Instagram, YouTube and a page with no preview", async ({ page }) => {
   await expect(ig.locator(".lc-link")).toHaveAttribute("data-provider", "instagram");
   await expect.poll(() => imagesLoaded(ig)).toBe(true);
 
+  // Only the card is tested here. The live player for this video says "This video is unavailable" in any
+  // third-party embed (checked 2026-11: youtube-nocookie.com and youtube.com/embed, with and without origin=,
+  // sandbox or autoplay, while "Me at the zoo" plays in the same page). Label music videos restrict embedded
+  // playback themselves, so it is not a loom bug; the real-providers check below uses an unrestricted video.
   await paste(page, "https://youtu.be/dQw4w9WgXcQ?t=43");
   const yt = page.locator("[data-node-type=link]").nth(1);
   await expect(yt.locator("[data-link-text]")).toContainText("Never Gonna Give You Up", { timeout: 15_000 });
