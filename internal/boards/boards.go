@@ -1,6 +1,7 @@
-// Package boards serves projects and boards: the projects page, the create
-// endpoints, the board page that mounts the canvas, and the socket ticket
-// endpoint (docs/contracts.md, "Go HTTP surface" and "Socket ticket").
+// Package boards serves projects and boards: the projects page, the create,
+// rename, delete and archive endpoints, the board page that mounts the
+// canvas, and the socket ticket endpoint (docs/contracts.md, "Go HTTP
+// surface" and "Socket ticket").
 package boards
 
 import (
@@ -14,6 +15,7 @@ import (
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/auth"
 	"github.com/Battleroid/loom/internal/db"
+	"github.com/Battleroid/loom/internal/share"
 	"github.com/Battleroid/loom/internal/tickets"
 	"github.com/Battleroid/loom/internal/web"
 )
@@ -31,7 +33,8 @@ type Deps struct {
 	Render    *web.Renderer
 	Errors    *web.ErrorPages
 	Access    *access.Resolver
-	TicketKey []byte // synckey.Ticket(LOOM_SYNC_SECRET)
+	TicketKey []byte        // synckey.Ticket(LOOM_SYNC_SECRET)
+	Kick      *share.Kicker // nil: no sidecar kicks
 	Now       func() time.Time
 }
 
@@ -52,33 +55,43 @@ func New(d Deps) *Service {
 // Store returns the project and board store.
 func (s *Service) Store() *Store { return s.store }
 
-// Register adds the routes.
+// Register adds the routes. Rename, delete and archive need owner; the
+// handlers check it (boardOwner, projectOwner).
 func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("GET /{$}", s.home, web.SignedIn())
 	r.HandleFunc("POST /api/projects", s.createProject, web.SignedIn())
 	r.HandleFunc("POST /api/projects/{p}/boards", s.createBoard, web.SignedIn())
+	r.HandleFunc("PATCH /api/projects/{p}", s.renameProject, web.SignedIn())
+	r.HandleFunc("POST /api/projects/{p}/archive", s.archiveProject, web.SignedIn())
+	r.HandleFunc("PATCH /api/boards/{id}", s.renameBoard, web.SignedIn())
+	r.HandleFunc("DELETE /api/boards/{id}", s.deleteBoard, web.SignedIn())
 	r.HandleFunc("GET /b/{id}", s.boardPage, web.Board())
 	r.HandleFunc("POST /api/boards/{id}/ticket", s.ticket, web.Board())
 }
 
-// viewLink reads the anonymous viewer's share link from the loom_view
-// cookie. Share links are M1; until then there is none.
-func (s *Service) viewLink(*http.Request) *access.ViewLink { return nil }
+// viewLink reads the request's view-link grant for the board in the path
+// from the loom_view cookie.
+func (s *Service) viewLink(r *http.Request) *access.ViewLink {
+	return s.d.Access.ViewLinkFor(r, r.PathValue("id"))
+}
 
 func (s *Service) serverError(w http.ResponseWriter, r *http.Request, err error) {
 	s.d.Log.ErrorContext(r.Context(), "boards", "route", r.Pattern, "err", err)
 	s.d.Errors.Error(w, r, http.StatusInternalServerError, "Something went wrong.")
 }
 
-// home handles GET /: the user's projects and their boards.
+// home handles GET /: the projects and boards the user can see.
 func (s *Service) home(w http.ResponseWriter, r *http.Request) {
 	p := auth.FromContext(r.Context())
-	projects, err := s.store.Projects(r.Context(), p.UserID)
+	projects, err := s.store.Projects(r.Context(), p)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.d.Render.Page(w, r, http.StatusOK, "home/home", web.Page{Title: "Projects", Data: map[string]any{"Projects": projects}})
+	s.d.Render.Page(w, r, http.StatusOK, "home/home", web.Page{
+		Title: "Projects", Scripts: []string{"js/home.js"}, Styles: []string{"css/perms.css"},
+		Data: map[string]any{"Projects": projects, "Me": p.UserID},
+	})
 }
 
 // nameFrom reads "name" from a JSON or form body.
@@ -123,14 +136,8 @@ func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
 // createProject handles POST /api/projects {"name"}.
 func (s *Service) createProject(w http.ResponseWriter, r *http.Request) {
 	p := auth.FromContext(r.Context())
-	raw, err := nameFrom(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	name, err := CleanName(raw)
-	if err != nil {
-		s.d.Errors.Error(w, r, http.StatusUnprocessableEntity, err.Error())
+	name, ok := s.cleanName(w, r)
+	if !ok {
 		return
 	}
 	pr, err := s.store.CreateProject(r.Context(), p.UserID, name, accounts.Actor(r))
@@ -141,8 +148,8 @@ func (s *Service) createProject(w http.ResponseWriter, r *http.Request) {
 	created(w, r, pr.ID, map[string]any{"id": pr.ID, "slug": pr.Slug, "name": pr.Name})
 }
 
-// createBoard handles POST /api/projects/{p}/boards {"name"}. It needs owner
-// on the project (M0: its owner or an admin).
+// createBoard handles POST /api/projects/{p}/boards {"name"}. It needs
+// editor on the project.
 func (s *Service) createBoard(w http.ResponseWriter, r *http.Request) {
 	p := auth.FromContext(r.Context())
 	projectID := r.PathValue("p")
@@ -155,18 +162,12 @@ func (s *Service) createBoard(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	if !role.AtLeast(access.Owner) {
-		s.d.Errors.Error(w, r, http.StatusForbidden, "Only the project's owner can add boards.")
+	if !role.AtLeast(access.Editor) {
+		s.d.Errors.Error(w, r, http.StatusForbidden, "Only the project's owners and editors can add boards.")
 		return
 	}
-	raw, err := nameFrom(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	name, err := CleanName(raw)
-	if err != nil {
-		s.d.Errors.Error(w, r, http.StatusUnprocessableEntity, err.Error())
+	name, ok := s.cleanName(w, r)
+	if !ok {
 		return
 	}
 	b, err := s.store.CreateBoard(r.Context(), projectID, p.UserID, name, accounts.Actor(r))
@@ -186,13 +187,18 @@ type UserJSON struct {
 	Avatar string `json:"avatar"`
 }
 
-func userJSON(p *auth.Principal) UserJSON {
-	return UserJSON{ID: p.UserID, Name: p.Username, Color: tickets.Color(p.UserID), Avatar: ""}
+func (s *Service) userJSON(r *http.Request, p *auth.Principal) UserJSON {
+	name := s.store.DisplayName(r.Context(), p.UserID, p.Username)
+	return UserJSON{ID: p.UserID, Name: name, Color: tickets.Color(p.UserID), Avatar: ""}
 }
+
+// guestJSON is a view-link viewer (docs/contracts.md, "Share links").
+var guestJSON = UserJSON{ID: "", Name: "Guest", Color: tickets.GuestColor, Avatar: ""}
 
 // resolve finds the caller's role on the board in the path and answers the
 // request itself when there is none: 404 for an unknown or deleted board,
-// sign-in for an anonymous caller, 403 for a signed-in one.
+// sign-in for an anonymous caller, 403 for a signed-in one or for a view
+// cookie whose link is dead.
 func (s *Service) resolve(w http.ResponseWriter, r *http.Request) (access.Role, *access.Board, bool) {
 	p := auth.FromContext(r.Context())
 	v := s.viewLink(r)
@@ -208,8 +214,13 @@ func (s *Service) resolve(w http.ResponseWriter, r *http.Request) (access.Role, 
 	case err != nil:
 		s.serverError(w, r, err)
 		return "", nil, false
-	case role == access.None && p == nil:
+	case role == access.None && p == nil && v == nil:
 		s.d.Errors.Unauthenticated(w, r)
+		return "", nil, false
+	case role == access.None && p == nil:
+		// A view cookie for this board whose link was revoked or expired:
+		// 403, so the canvas stops instead of retrying a sign-in error.
+		s.d.Errors.Error(w, r, http.StatusForbidden, "This share link no longer works. Ask the board's owner for a new one.")
 		return "", nil, false
 	case role == access.None:
 		s.d.Errors.Error(w, r, http.StatusForbidden, "You don't have access to this board.")
@@ -224,21 +235,36 @@ func (s *Service) boardPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var user UserJSON
-	if p := auth.FromContext(r.Context()); p != nil {
-		user = userJSON(p)
+	p := auth.FromContext(r.Context())
+	user := guestJSON
+	if p != nil && !b.Guest() {
+		user = s.userJSON(r, p)
 	}
 	uj, _ := json.Marshal(user)
+	// The project name and the way back to it are for its members only;
+	// guests and people one board is shared with see the board alone.
+	showProject := false
+	if p != nil && !b.Guest() {
+		pr, err := s.d.Access.ProjectRole(r.Context(), p, b.ProjectID)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		showProject = pr != access.None
+	}
 	assets := s.d.Render.Assets()
-	page := web.Page{Title: b.Name, Data: map[string]any{
-		"ID": b.ID, "Name": b.Name, "ProjectID": b.ProjectID, "ProjectName": b.ProjectName,
+	page := web.Page{Title: b.Name, NoReferrer: b.Guest(), Data: map[string]any{
+		"ID": b.ID, "Name": b.Name, "ProjectID": b.ProjectID, "ProjectName": b.ProjectName, "ShowProject": showProject,
 		"Role": string(role), "UserJSON": string(uj), "Bundle": assets.Has(canvasJS),
+		"CanShare": role.AtLeast(access.Owner), "ViewOnly": role == access.Viewer, "Guest": b.Guest(), "SignedIn": p != nil,
 	}}
+	page.Scripts = []string{"js/share.js"}
+	page.Styles = []string{"css/perms.css"}
 	if assets.Has(canvasJS) {
-		page.Scripts = []string{canvasJS}
+		page.Scripts = append(page.Scripts, canvasJS)
 	}
 	if assets.Has(canvasCSS) {
-		page.Styles = []string{canvasCSS}
+		page.Styles = append(page.Styles, canvasCSS)
 	}
 	s.d.Render.Page(w, r, http.StatusOK, "board/board", page)
 }
@@ -251,18 +277,158 @@ func (s *Service) ticket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := auth.FromContext(r.Context())
-	if p == nil {
-		// M1: anonymous view-link viewers get L, "Guest", tickets.GuestColor.
+	var (
+		user   UserJSON
+		claims tickets.Claims
+	)
+	switch {
+	case b.Guest():
+		// A view-link viewer (anonymous, or signed in with no role of their
+		// own): the ticket names the link, so revoking it kicks them, and
+		// the socket closes when the link expires.
+		user = guestJSON
+		claims = tickets.Claims{B: b.ID, L: b.LinkID, R: string(access.Viewer), N: user.Name, C: user.Color}
+		if !b.LinkExpires.IsZero() {
+			claims.SE = b.LinkExpires.Unix()
+		}
+	case p != nil:
+		user = s.userJSON(r, p)
+		claims = tickets.Claims{B: b.ID, U: p.UserID, R: string(role), N: user.Name, C: user.Color, A: user.Avatar}
+	default:
 		s.d.Errors.Unauthenticated(w, r)
 		return
 	}
-	user := userJSON(p)
-	tok, _, err := tickets.Mint(s.d.TicketKey, tickets.Claims{
-		B: b.ID, U: p.UserID, R: string(role), N: user.Name, C: user.Color, A: user.Avatar,
-	}, s.d.Now())
+	tok, _, err := tickets.Mint(s.d.TicketKey, claims, s.d.Now())
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
 	web.JSON(w, http.StatusOK, map[string]any{"ticket": tok, "ws": "/ws/" + b.ID, "role": string(role), "user": user})
+}
+
+// projectOwner requires owner on the project in the path.
+func (s *Service) projectOwner(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := r.PathValue("p")
+	role, err := s.d.Access.ProjectRole(r.Context(), auth.FromContext(r.Context()), id)
+	switch {
+	case errors.Is(err, access.ErrNotFound):
+		s.d.Errors.NotFound(w, r)
+		return "", false
+	case err != nil:
+		s.serverError(w, r, err)
+		return "", false
+	case !role.AtLeast(access.Owner):
+		s.d.Errors.Error(w, r, http.StatusForbidden, "Only the project's owners can change it.")
+		return "", false
+	}
+	return id, true
+}
+
+// boardOwner requires owner on the board in the path.
+func (s *Service) boardOwner(w http.ResponseWriter, r *http.Request) (*access.Board, bool) {
+	role, b, err := s.d.Access.ResolveBoard(r.Context(), auth.FromContext(r.Context()), nil, r.PathValue("id"))
+	switch {
+	case errors.Is(err, access.ErrNotFound):
+		s.d.Errors.NotFound(w, r)
+		return nil, false
+	case err != nil:
+		s.serverError(w, r, err)
+		return nil, false
+	case role == access.None:
+		s.d.Errors.Error(w, r, http.StatusForbidden, "You don't have access to this board.")
+		return nil, false
+	case !role.AtLeast(access.Owner):
+		s.d.Errors.Error(w, r, http.StatusForbidden, "Only the board's owners can change it.")
+		return nil, false
+	}
+	return b, true
+}
+
+func (s *Service) cleanName(w http.ResponseWriter, r *http.Request) (string, bool) {
+	raw, err := nameFrom(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return "", false
+	}
+	name, err := CleanName(raw)
+	if err != nil {
+		s.d.Errors.Error(w, r, http.StatusUnprocessableEntity, err.Error())
+		return "", false
+	}
+	return name, true
+}
+
+func (s *Service) storeFail(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, ErrGone) {
+		s.d.Errors.NotFound(w, r)
+		return
+	}
+	s.serverError(w, r, err)
+}
+
+// renameProject handles PATCH /api/projects/{p} {"name"} (owner).
+func (s *Service) renameProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.projectOwner(w, r)
+	if !ok {
+		return
+	}
+	name, ok := s.cleanName(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.RenameProject(r.Context(), id, name, accounts.Actor(r)); err != nil {
+		s.storeFail(w, r, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]any{"id": id, "name": name})
+}
+
+// archiveProject handles POST /api/projects/{p}/archive (owner): the project
+// and its boards stop resolving, and every socket on them is closed.
+func (s *Service) archiveProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.projectOwner(w, r)
+	if !ok {
+		return
+	}
+	boards, err := s.store.ArchiveProject(r.Context(), id, accounts.Actor(r))
+	if err != nil {
+		s.storeFail(w, r, err)
+		return
+	}
+	s.d.Kick.Project(r.Context(), boards)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// renameBoard handles PATCH /api/boards/{id} {"name"} (owner).
+func (s *Service) renameBoard(w http.ResponseWriter, r *http.Request) {
+	b, ok := s.boardOwner(w, r)
+	if !ok {
+		return
+	}
+	name, ok := s.cleanName(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.RenameBoard(r.Context(), b.ID, name, accounts.Actor(r)); err != nil {
+		s.storeFail(w, r, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]any{"id": b.ID, "projectId": b.ProjectID, "name": name})
+}
+
+// deleteBoard handles DELETE /api/boards/{id} (owner): a soft delete, and
+// every socket on the board is closed.
+func (s *Service) deleteBoard(w http.ResponseWriter, r *http.Request) {
+	b, ok := s.boardOwner(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.DeleteBoard(r.Context(), b.ID, accounts.Actor(r)); err != nil {
+		s.storeFail(w, r, err)
+		return
+	}
+	s.d.Kick.Board(r.Context(), b.ID)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }

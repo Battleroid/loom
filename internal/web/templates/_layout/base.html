@@ -32,6 +32,7 @@ centred card) or the board page, which draws its own chrome. Pages define
   <a class="loom-wordmark" href="/">loom</a>
   <span class="loom-bar__spacer"></span>
   {{template "theme.switch" "app"}}
+  {{with .P}}{{if .IsAdmin}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-bar__link" href="/admin/users" data-nav-admin>users</a>{{end}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-bar__link" href="/settings" data-nav-settings><span class="pb-icon pb-icon--settings" aria-hidden="true"></span>settings</a>{{end}}
   {{with .P}}<span class="loom-bar__user">{{.Username}}</span>
   <form method="post" action="/logout" class="loom-bar__out"><button type="submit" class="pb-btn pb-btn--ghost pb-btn--sm"><span class="pb-icon pb-icon--log-out" aria-hidden="true"></span>sign out</button></form>{{end}}
 </header>

@@ -56,10 +56,7 @@ type Deps struct {
 	MaxUpload     int64  // LOOM_MAX_UPLOAD
 	MaxBoardBytes int64  // LOOM_MAX_BOARD_BYTES
 	Flusher       Flusher
-	// ViewLink reads the anonymous viewer's share link (the loom_view
-	// cookie, M1). nil: none.
-	ViewLink func(*http.Request) *access.ViewLink
-	Now      func() time.Time
+	Now           func() time.Time
 
 	// GC: how often the sweeper runs, how long a row stays orphaned before
 	// it is deleted, and how old a row must be before it can be.
@@ -107,17 +104,10 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("POST /api/media/{id}/copy", s.copy, web.Board())
 }
 
-// viewLink is the one place media reads the caller's share link.
-func (s *Service) viewLink(r *http.Request) *access.ViewLink {
-	if s.d.ViewLink == nil {
-		return nil
-	}
-	return s.d.ViewLink(r)
-}
-
 // role resolves the caller on boardID.
 func (s *Service) role(r *http.Request, boardID string) (access.Role, error) {
-	return s.d.Access.Resolve(r.Context(), auth.FromContext(r.Context()), s.viewLink(r), boardID)
+	role, _, err := s.d.Access.ResolveRequest(r, boardID)
+	return role, err
 }
 
 func (s *Service) serverError(w http.ResponseWriter, r *http.Request, err error) {

@@ -1,14 +1,59 @@
 {{define "content"}}<div class="loom-boardpage">
-<header id="board-chrome" class="loom-chrome">
-  <a class="pb-btn pb-btn--ghost pb-btn--sm loom-chrome__back" href="/#p-{{.Data.ProjectID}}"><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>{{.Data.ProjectName}}</a>
+<header id="board-chrome" class="loom-chrome" data-board-id="{{.Data.ID}}">
+  {{if .Data.ShowProject}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-chrome__back" href="/#p-{{.Data.ProjectID}}"><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>{{.Data.ProjectName}}</a>
   <span class="loom-chrome__sep" aria-hidden="true">/</span>
-  <h1 class="loom-chrome__title">{{.Data.Name}}</h1>
+  {{else if .Data.SignedIn}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-chrome__back" href="/"><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>loom</a>
+  <span class="loom-chrome__sep" aria-hidden="true">/</span>
+  {{else}}<span class="loom-wordmark loom-chrome__mark">loom</span>
+  <span class="loom-chrome__sep" aria-hidden="true">/</span>
+  {{end}}<h1 class="loom-chrome__title">{{.Data.Name}}</h1>
   <span class="loom-chrome__spacer"></span>
-  <span class="loom-meta loom-chrome__role">{{.Data.Role}}</span>
-  {{template "theme.switch" "board"}}
+  {{if .Data.ViewOnly}}<span class="pb-badge loom-chrome__viewonly" data-status="info" data-view-only><span class="pb-icon"></span>View only</span>
+  {{else}}<span class="loom-meta loom-chrome__role">{{.Data.Role}}</span>
+  {{end}}{{if .Data.CanShare}}<button type="button" class="pb-btn pb-btn--sm" data-share-open data-pb-open="#share-dialog"><span class="pb-icon pb-icon--share" aria-hidden="true"></span>Share</button>
+  {{end}}{{if .Data.Guest}}{{if not .Data.SignedIn}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/login">Sign in</a>
+  {{end}}{{end}}{{template "theme.switch" "board"}}
+  {{if .Data.CanShare}}{{template "share.dialog" .}}{{end}}
 </header>
 <div class="loom-stage">
   <div id="canvas-root" data-board="{{.Data.ID}}" data-role="{{.Data.Role}}" data-name="{{.Data.Name}}" data-user="{{.Data.UserJSON}}"></div>
   {{if not .Data.Bundle}}<div class="loom-missing"><div class="pb-notice" data-status="warn" role="status"><span class="pb-icon pb-icon--status-warn" aria-hidden="true"></span><p class="pb-notice__title">The canvas is not built</p><p class="pb-notice__body">This server has no <code>static/canvas/canvas.js</code>. Build the canvas bundle (<code>make build</code>), then rebuild loom.</p></div></div>{{end}}
 </div>
 </div>{{end}}
+
+{{/* The board's share dialog (kit ShareDialog markup, wired by js/share.js,
+not by the kit's own share hook, which models a single link). */}}
+{{define "share.dialog"}}<dialog class="pb-dialog pb-dialog--lg pb-dialog--scroll pb-share loom-share" id="share-dialog" data-board-id="{{.Data.ID}}">
+<form method="dialog">
+  <div class="pb-dialog__head">
+    <div><h3 class="pb-dialog__title">Share “{{.Data.Name}}”</h3><p class="pb-dialog__sub">People with a role, and links anyone can open.</p></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button>
+  </div>
+  <div class="pb-dialog__body loom-share__body">
+    <section class="pb-share__sec" aria-labelledby="share-people-h"><h4 id="share-people-h">people with access</h4>
+      <div class="pb-share__invite loom-share__invite" data-member-invite>
+        <div class="loom-share__picker" data-member-picker><span class="pb-input"><span class="pb-icon pb-icon--user"></span><input placeholder="username or email" data-member-add aria-label="Add someone by username or email" autocomplete="off"></span></div>
+        <span class="pb-select"><select data-member-add-role aria-label="Role for the new person"><option value="viewer">can view</option><option value="editor" selected>can edit</option><option value="owner">owner</option></select></span>
+        <button type="button" class="pb-btn" data-member-add-btn>Add</button>
+      </div>
+      <p class="pb-field__help loom-share__err" data-member-err role="alert" hidden></p>
+      <ul class="pb-share__people" data-members aria-busy="true"><li class="loom-quiet">Loading…</li></ul>
+    </section>
+    <section class="pb-share__sec" aria-labelledby="share-links-h"><h4 id="share-links-h">links</h4>
+      <div class="pb-share__row"><span>New link</span><small>A view link works without an account. An edit link asks people to sign in, then makes them editors.</small>
+        <span class="pb-select pb-select--sm"><select data-link-kind aria-label="Kind of link"><option value="view">can view</option><option value="edit">can edit</option></select></span></div>
+      <div class="pb-share__row"><span>Expires</span><small>The link stops working after this.</small>
+        <div class="pb-seg pb-seg--sm" role="radiogroup" aria-label="Expires" data-link-exp><label><input type="radio" name="link-exp" value="86400">1 day</label><label><input type="radio" name="link-exp" value="604800" checked>7 days</label><label><input type="radio" name="link-exp" value="2592000">30 days</label><label><input type="radio" name="link-exp" value="0">never</label></div></div>
+      <div class="pb-share__row"><span>Label</span><small>Optional: who the link is for.</small>
+        <span class="pb-input pb-input--sm loom-share__label"><input data-link-label maxlength="80" autocomplete="off" aria-label="Link label" placeholder="e.g. client review"></span></div>
+      <div class="loom-share__make"><button type="button" class="pb-btn pb-btn--primary" data-link-create><span class="pb-icon pb-icon--link" aria-hidden="true"></span>Create link</button></div>
+      <div class="loom-share__new" data-link-new hidden>
+        <span class="pb-input"><span class="pb-icon pb-icon--link"></span><input readonly data-link-url aria-label="New share link"><button type="button" class="pb-input__action" data-copy><span class="pb-icon pb-icon--copy"></span><span>Copy</span></button></span>
+        <p class="pb-field__help">Copy it now: loom keeps only a fingerprint of the link, so it is shown this once.</p>
+      </div>
+      <ul class="loom-links" data-links aria-busy="true"></ul>
+    </section>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--primary" value="done">Done</button></div>
+</form>
+</dialog>{{end}}
