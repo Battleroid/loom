@@ -1,0 +1,14 @@
+# Optional override: build the images from this checkout instead of pulling them.
+#   docker compose -f compose.yml -f compose.build.yml up -d --build
+# The images are tagged loom:local and loom-sync:local unless LOOM_IMAGE/SYNC_IMAGE are set.
+services:
+  loom:
+    image: ${LOOM_IMAGE:-loom}:${LOOM_VERSION:-local}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+  sync:
+    image: ${SYNC_IMAGE:-loom-sync}:${LOOM_VERSION:-local}
+    build:
+      context: ..
+      dockerfile: sync/Dockerfile

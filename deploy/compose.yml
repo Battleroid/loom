@@ -1,5 +1,7 @@
 # Example deployment: loom and its sync sidecar behind Caddy with automatic HTTPS.
 # Settings come from .env (copy .env.example). Only Caddy publishes ports.
+# Images are pulled from ghcr.io. To build them from a checkout instead, add
+# -f compose.build.yml (docs/deploy.md).
 #
 # Networks:
 #   edge      Caddy, loom and sync. Caddy routes only to loom:8080 and sync:1234.
@@ -16,10 +18,7 @@ x-hardening: &hardening
 services:
   loom:
     <<: *hardening
-    image: ${LOOM_IMAGE:-loom:dev}
-    build:
-      context: ..
-      dockerfile: Dockerfile
+    image: ${LOOM_IMAGE:-ghcr.io/battleroid/loom}:${LOOM_VERSION:-latest}
     restart: unless-stopped
     user: "10001:10001"
     env_file: .env
@@ -41,10 +40,7 @@ services:
 
   sync:
     <<: *hardening
-    image: ${SYNC_IMAGE:-loom-sync:dev}
-    build:
-      context: ..
-      dockerfile: sync/Dockerfile
+    image: ${SYNC_IMAGE:-ghcr.io/battleroid/loom-sync}:${LOOM_VERSION:-latest}
     restart: unless-stopped
     user: "10001:10001"
     # Not env_file: sync must not see LOOM_SECRET_KEY or the OIDC secrets.

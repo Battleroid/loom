@@ -1,0 +1,19 @@
+# loom documentation
+
+## Running loom
+
+- [deploy.md](deploy.md): install on a homelab server: DNS, TLS, other reverse proxies, secrets, upgrades, health checks, troubleshooting
+- [configuration.md](configuration.md): every environment variable
+- [gitea-sso.md](gitea-sso.md): sign-in with Gitea or another OIDC provider, groups, SSO-only mode
+- [backups.md](backups.md): online backup, restore and scheduling
+
+## Using loom
+
+- [sharing.md](sharing.md): roles, share links, presence and user management
+- [export-import.md](export-import.md): move a project between instances, in the browser or the CLI
+
+## Reference
+
+- [export-format.md](export-format.md): the export archive, version 1
+- [contracts.md](contracts.md): every interface between the services, the source of truth
+- [csp-spike.md](csp-spike.md): how the canvas runs under a strict Content-Security-Policy

@@ -1,12 +1,12 @@
 # Sign-in with Gitea
 
-loom uses Gitea as an OpenID Connect provider. People click **Sign in with Gitea**, approve once in Gitea, and come back signed in. Any other OIDC provider works the same way; Gitea is the one this page and the tests cover.
+loom signs people in through OpenID Connect, and Gitea is the provider this page and the tests cover. People click **Sign in with Gitea**, approve once in Gitea, and come back signed in. Any other OIDC provider (Authentik, Keycloak, Zitadel, Google and so on) works the same way: create a confidential client with the redirect URL below, set `LOOM_OIDC_ISSUER`, `LOOM_OIDC_CLIENT_ID` and `LOOM_OIDC_CLIENT_SECRET`, and set `LOOM_OIDC_NAME` to what the button should say. The group rules below assume the provider sends a `groups` claim.
 
 ## 1. Create the OAuth2 application in Gitea
 
 Either kind works:
 
-- **For the whole Gitea instance** (recommended, not tied to one person's account): sign in as a Gitea admin and open **Site Administration › Integrations › Applications**.
+- **For the whole Gitea instance** (recommended, not tied to one person's account): sign in as a Gitea admin, open **Site Administration › Integrations › Applications**, and use **Create a new OAuth2 application**.
 - **For your user**: open **Settings › Applications**, section **Manage OAuth2 Applications**.
 
 Fill in:
@@ -62,6 +62,10 @@ Removing someone from `LOOM_OIDC_ALLOWED_GROUPS` refuses their next Gitea sign-i
 A Gitea sign-in never takes over a local account with the same username: a Gitea user `ann` arriving when a local `ann` exists becomes `ann-2`.
 
 `LOOM_OIDC_LINK_BY_EMAIL=true` signs a Gitea user into a local account with the same verified address only when that account has no password (one an admin created with an email and no password). Accounts with a password are never linked by email: whoever set the password might not own the address, and would keep a way into the account that person's Gitea sign-in then lands in.
+
+## SSO only
+
+To turn password sign-in off, set `LOOM_PASSWORD_LOGIN=false` (it needs `LOOM_OIDC_ISSUER`). The sign-in page then shows only the Gitea button, the password form and `/setup` are gone, and password sign-in is refused. Accounts keep working through Gitea, and any local account that only had a password can no longer sign in, so first sign in with Gitea, put yourself in an admin group, and check that you are an admin before you switch it off. Turn it back on the same way if Gitea is ever down for long.
 
 ## First admin with Gitea only
 
