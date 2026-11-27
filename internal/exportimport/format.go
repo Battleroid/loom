@@ -156,8 +156,8 @@ var (
 	// exporters can change them).
 	sourceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	// docID is docschema's validId.
-	docID  = regexp.MustCompile(`^[A-Za-z0-9_-]{6,32}$`)
-	reSHA  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	docID = regexp.MustCompile(`^[A-Za-z0-9_-]{6,32}$`)
+	reSHA = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// entry names
 	reBoardFile  = regexp.MustCompile(`^boards/([A-Za-z0-9_-]{1,64})/(doc\.json|doc\.bin)$`)
 	reMediaFile  = regexp.MustCompile(`^media/([A-Za-z0-9_-]{1,64})$`)

@@ -343,8 +343,11 @@ func (l *limitReader) Read(p []byte) (int, error) {
 }
 
 type shaReader struct {
-	r    io.Reader
-	h    interface{ Write([]byte) (int, error); Sum([]byte) []byte }
+	r io.Reader
+	h interface {
+		Write([]byte) (int, error)
+		Sum([]byte) []byte
+	}
 	want string
 }
 
