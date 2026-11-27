@@ -29,6 +29,20 @@ export interface NodeDef {
   minSize: { w: number; h: number };
   /** Whether double-click / Enter / a second click focuses an editor inside the node ([data-note-editor]). */
   editable?: boolean;
+  /** Per-type entries for the node menu (M2 renders them for a single selected node; editors only). */
+  actions?: (rec: NodeRec, store: BoardStore) => NodeAction[];
+  /** Keep the aspect ratio while resizing (media). Shift toggles it. */
+  keepAspect?: boolean;
+}
+
+export interface NodeAction {
+  id: string;
+  label: string;
+  /** For toggles: whether the option is on, so the menu shows a check. */
+  checked?: boolean;
+  /** Radio group name: options sharing a group render as one segmented choice. */
+  group?: string;
+  run(): void;
 }
 
 const defs = new Map<string, NodeDef>();

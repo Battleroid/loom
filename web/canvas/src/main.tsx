@@ -11,6 +11,7 @@ import { LoomProvider } from "./store/provider.ts";
 import { Session } from "./store/session.ts";
 import { UIState } from "./store/ui.ts";
 import { toast } from "./kit.ts";
+import { mountIngest } from "./interact/ingest.ts";
 
 function boot() {
   const root = document.getElementById("canvas-root");
@@ -31,6 +32,7 @@ function boot() {
     onTooLarge: () => toast({ title: "That change was too large to sync.", body: "Undo it, or split it into smaller pieces.", status: "warn" }),
   });
   render(<Board store={store} ui={ui} session={session} presence={presence} awareness={awareness} />, root);
+  mountIngest(root, store, ui, session);
   // Debug and e2e handle; read-only use only.
   (window as unknown as { __loomCanvas: unknown }).__loomCanvas = { doc, store, ui, session, provider, awareness };
 }
