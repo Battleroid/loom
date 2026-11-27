@@ -9,6 +9,16 @@
 
 /* ---- image: a print laid on the board -------------------------------------------------------- */
 
+/* Shadow colour for drop-shadow(): ink-tinted on light paper, the near-black ground in the dark theme. */
+.lc-board {
+  --lc-shade: color-mix(in oklab, var(--ink) 16%, transparent);
+  --lc-shade-deep: color-mix(in oklab, var(--ink) 22%, transparent);
+}
+[data-theme="dark"] .lc-board {
+  --lc-shade: color-mix(in oklab, var(--bg) 85%, transparent);
+  --lc-shade-deep: var(--bg);
+}
+
 .lc-image {
   overflow: visible;
 }
@@ -21,8 +31,7 @@
   object-fit: contain;
   border-radius: var(--pb-r-sm);
   /* Follows the picture's own edges, so a transparent PNG casts the shadow of its shape. */
-  filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--ink) 18%, transparent))
-    drop-shadow(0 6px 14px color-mix(in oklab, var(--ink) 14%, transparent));
+  filter: drop-shadow(0 1px 1px var(--lc-shade)) drop-shadow(0 6px 14px var(--lc-shade));
   -webkit-user-drag: none;
 }
 .lc-fit--cover .lc-image__img {
@@ -35,8 +44,7 @@
   opacity: 0;
 }
 .lc-node.is-selected .lc-image__img {
-  filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--ink) 20%, transparent))
-    drop-shadow(0 10px 22px color-mix(in oklab, var(--ink) 20%, transparent));
+  filter: drop-shadow(0 1px 1px var(--lc-shade-deep)) drop-shadow(0 10px 22px var(--lc-shade-deep));
 }
 @media (prefers-reduced-motion: reduce) {
   .lc-image__full {

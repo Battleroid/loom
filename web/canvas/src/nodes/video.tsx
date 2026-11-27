@@ -11,7 +11,7 @@ import { lodOf } from "../media/view.ts";
 import { registerNode, type NodeProps } from "./registry.ts";
 
 /** Height of the native control bar (timeline, buttons) in the element's own CSS px. */
-export const CONTROLS_PX = 56;
+export const CONTROLS_PX = 72;
 
 /** Whether a pointer event on `el` lands in its control bar. Works under the world's scale transform. */
 export function inControls(el: HTMLElement, clientY: number): boolean {
