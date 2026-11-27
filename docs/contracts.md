@@ -153,6 +153,14 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /api/projects/{p}/export`, `POST /api/import` | owner / session | M6 |
 | `GET /healthz` | public | M0 |
 
+Details the Go side settled in M0:
+
+- `data-user` is the ticket response's `user` object: `{"id","name","color","avatar"}`. For an anonymous viewer (M1) its `id` is `""`.
+- Without the bundle (`static/canvas/` is gitignored) the page still renders, with a notice and no script.
+- An anonymous caller with no view cookie gets a sign-in redirect (page) or `401` (ticket), for unknown boards too, so strangers can't probe which boards exist. `404` is for signed-in callers.
+- `POST /api/projects` answers `201 {"id","slug","name"}` and `POST /api/projects/{p}/boards` answers `201 {"id","projectId","name","slug","url"}` to JSON requests (a JSON body or `Accept: application/json`). A plain form post gets a `303` to `/#p-{projectId}`. Both take `{"name"}` or a form field `name`.
+- `PUT /internal/docs/{id}/snapshot` with a `coversSeq` above the last stored seq is accepted, and the seq counter moves up to it so later updates still get seqs above `snapshotSeq`. No extra status code.
+
 `UnfurlJSON` (M5) has this shape:
 
 ```json

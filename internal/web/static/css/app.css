@@ -1,0 +1,229 @@
+/*
+ * loom page layout. Components come from the Patchbay kit (patchbay.css);
+ * this file only places them, with kit tokens. The look is quiet paper with
+ * a faint woven texture: a few warp and weft hairlines in the line colour.
+ */
+
+.loom {
+  min-height: 100vh;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-serif);
+}
+
+/* A faint weave on the paper, drawn only with the line token. */
+.loom--app,
+.loom--auth {
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 calc(var(--space-12) - 1px), color-mix(in srgb, var(--line) 38%, transparent) calc(var(--space-12) - 1px) var(--space-12)),
+    repeating-linear-gradient(0deg, transparent 0 calc(var(--space-12) - 1px), color-mix(in srgb, var(--line) 22%, transparent) calc(var(--space-12) - 1px) var(--space-12));
+  background-attachment: fixed;
+}
+
+.loom-wordmark {
+  font-family: var(--font-serif);
+  font-size: var(--pb-text-24);
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  text-decoration: none;
+}
+a.loom-wordmark:hover { color: var(--accent); }
+
+.loom-meta {
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-12);
+  color: var(--ink-muted);
+}
+
+.loom-quiet {
+  margin: 0;
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+/* ---- app frame ---------------------------------------------------- */
+
+.loom-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--pb-z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-8);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border-bottom: var(--stroke-1) solid var(--line);
+  backdrop-filter: blur(6px);
+}
+.loom-bar__spacer { flex: 1; }
+.loom-bar__user {
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-13);
+  color: var(--ink-muted);
+}
+.loom-bar__out { margin: 0; }
+
+.loom-main {
+  max-width: var(--size-page);
+  margin: 0 auto;
+  padding: var(--space-8);
+  display: grid;
+  gap: var(--space-8);
+}
+
+.loom-pagehead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+.loom-pagehead__title {
+  margin: 0;
+  font-size: var(--pb-text-40);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.loom-create {
+  display: flex;
+  align-items: end;
+  gap: var(--space-3);
+  margin: 0;
+}
+.loom-create .pb-field { min-width: 14rem; }
+
+/* ---- projects ----------------------------------------------------- */
+
+.loom-project {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  background: var(--surface);
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft-sm);
+  scroll-margin-top: calc(var(--space-12) + var(--space-6));
+}
+.loom-project:target { border-color: var(--accent); }
+.loom-project__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--stroke-1) dashed var(--line);
+}
+.loom-project__title {
+  margin: 0;
+  font-size: var(--pb-text-24);
+  font-weight: 500;
+}
+
+.loom-boards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-4);
+}
+.loom-board.pb-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-6);
+  min-height: 6.5rem;
+  padding: var(--space-4);
+  text-decoration: none;
+  color: var(--ink);
+}
+.loom-board__name {
+  font-size: var(--pb-text-19);
+  line-height: 1.25;
+}
+
+.loom-emptystate { margin-top: var(--space-8); }
+
+/* ---- auth --------------------------------------------------------- */
+
+.loom-authbrand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+/* ---- board -------------------------------------------------------- */
+
+.loom-html--board,
+.loom--board {
+  height: 100%;
+  overflow: hidden;
+}
+
+.loom-boardpage {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.loom-chrome {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg);
+  border-bottom: var(--stroke-1) solid var(--line);
+  z-index: var(--pb-z-raised);
+}
+.loom-chrome__back { flex: none; }
+.loom-chrome__sep { color: var(--ink-muted); }
+.loom-chrome__title {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--pb-text-17);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.loom-chrome__spacer { flex: 1; }
+
+/* The stage gives #canvas-root a definite size by flex, not by positioning:
+   canvas.css sets the root's own position (relative) and overflow. */
+.loom-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.loom-stage > #canvas-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+.loom-missing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-8);
+  pointer-events: none;
+}
+.loom-missing .pb-notice {
+  max-width: var(--size-measure);
+  pointer-events: auto;
+}
+
+@media (max-width: 640px) {
+  .loom-bar { padding: var(--space-3) var(--space-4); }
+  .loom-main { padding: var(--space-4); }
+  .loom-create { flex-wrap: wrap; }
+  .loom-create .pb-field { min-width: 0; flex: 1 1 12rem; }
+  .loom-chrome__role { display: none; }
+}

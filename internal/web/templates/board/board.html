@@ -1,0 +1,14 @@
+{{define "content"}}<div class="loom-boardpage">
+<header id="board-chrome" class="loom-chrome">
+  <a class="pb-btn pb-btn--ghost pb-btn--sm loom-chrome__back" href="/#p-{{.Data.ProjectID}}"><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>{{.Data.ProjectName}}</a>
+  <span class="loom-chrome__sep" aria-hidden="true">/</span>
+  <h1 class="loom-chrome__title">{{.Data.Name}}</h1>
+  <span class="loom-chrome__spacer"></span>
+  <span class="loom-meta loom-chrome__role">{{.Data.Role}}</span>
+  {{template "theme.switch" "board"}}
+</header>
+<div class="loom-stage">
+  <div id="canvas-root" data-board="{{.Data.ID}}" data-role="{{.Data.Role}}" data-name="{{.Data.Name}}" data-user="{{.Data.UserJSON}}"></div>
+  {{if not .Data.Bundle}}<div class="loom-missing"><div class="pb-notice" data-status="warn" role="status"><span class="pb-icon pb-icon--status-warn" aria-hidden="true"></span><p class="pb-notice__title">The canvas is not built</p><p class="pb-notice__body">This server has no <code>static/canvas/canvas.js</code>. Build the canvas bundle (<code>make build</code>), then rebuild loom.</p></div></div>{{end}}
+</div>
+</div>{{end}}

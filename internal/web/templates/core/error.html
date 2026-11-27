@@ -1,0 +1,9 @@
+{{define "content"}}<div class="pb-auth__card">
+  {{template "auth.brand" .}}
+  <div class="pb-result pb-result--compact" data-status="{{if ge .Data.Status 500}}down{{else}}warn{{end}}">
+    <p class="pb-result__code">{{.Data.Status}}</p>
+    <h1 class="pb-result__title">{{.Title}}</h1>
+    <p class="pb-result__body">{{.Data.Message}}</p>
+    <div class="pb-result__actions"><a class="pb-btn" href="/">Back to projects</a></div>
+  </div>
+</div>{{end}}

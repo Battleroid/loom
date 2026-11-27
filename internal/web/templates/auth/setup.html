@@ -1,0 +1,11 @@
+{{define "content"}}<form class="pb-auth__card" method="post" action="/setup" data-form="setup">
+  {{template "auth.brand" .}}
+  <h1 class="pb-auth__title">Create the first admin</h1>
+  <p class="pb-auth__sub">Setup closes as soon as an account exists.</p>
+  {{with .Data.Error}}{{template "notice.error" .}}{{end}}
+  <input type="hidden" name="token" value="{{.Data.Token}}">
+  <div class="pb-field"><label class="pb-field__label" for="setup-username">Username</label><span class="pb-input"><input id="setup-username" name="username" autocomplete="username" required maxlength="32" value="{{.Data.Username}}" autofocus></span></div>
+  <div class="pb-field"><label class="pb-field__label" for="setup-email">Email</label><span class="pb-input"><input id="setup-email" name="email" type="email" autocomplete="email" value="{{.Data.Email}}" aria-describedby="setup-email-help"></span><span class="pb-field__help" id="setup-email-help">Optional.</span></div>
+  <div class="pb-field"><label class="pb-field__label" for="setup-password">Password</label><span class="pb-input"><input id="setup-password" name="password" type="password" autocomplete="new-password" required minlength="10" aria-describedby="setup-password-help"><button type="button" class="pb-input__btn" data-reveal aria-label="Show password"><span class="pb-icon pb-icon--eye"></span></button></span><span class="pb-field__help" id="setup-password-help">At least 10 characters.</span></div>
+  <button type="submit" class="pb-btn pb-btn--primary pb-btn--block">Create admin and sign in</button>
+</form>{{end}}
