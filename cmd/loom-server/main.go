@@ -30,6 +30,8 @@ const usage = `usage:
   loom-server admin create-user --username U [--email E] [--admin] --password-stdin
   loom-server healthcheck
   loom-server unfurl-check URL...
+  loom-server export --project ID|SLUG --out FILE.zip [--include-permissions] [--stale-ok]
+  loom-server import --owner USERNAME [--add-members] FILE.zip
 `
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
@@ -45,6 +47,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 		err = admin(args, stdin, stdout, stderr, getenv)
 	case "healthcheck":
 		err = healthcheck(getenv)
+	case "export", "import":
+		err = exportImport(cmd, args, stdout, stderr, getenv)
 	case "unfurl-check":
 		err = unfurlCheck(args, stdout, getenv)
 	case "help", "-h", "--help":
