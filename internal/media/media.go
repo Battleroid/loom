@@ -230,38 +230,58 @@ func (s *Service) receive(w http.ResponseWriter, r *http.Request, boardID, name 
 		return nil, tmp, "", web.Errorf(http.StatusBadRequest, "That file is empty.")
 	}
 	m = &Media{BoardID: boardID, SHA: hex.EncodeToString(h.Sum(nil)), Size: size, Name: name}
-	m.Kind, m.Mime = classify(head.b, name)
-	if m.Kind != KindImage {
-		return m, tmp, "", nil
+	p, err := s.probe(r.Context(), tmp, m.SHA, head.b, name)
+	if err != nil {
+		return nil, tmp, "", err
+	}
+	m.Kind, m.Mime, m.W, m.H, m.ThumbMime = p.kind, p.mime, p.w, p.h, p.thumbMime
+	return m, tmp, p.thumbTmp, nil
+}
+
+// probed is what probe found out about a received file.
+type probed struct {
+	kind, mime string
+	w, h       int
+	thumbMime  string
+	thumbTmp   string // the thumbnail's temp file, "" for none
+}
+
+// probe classifies a received file from its first bytes and, for an image,
+// reads its size and makes a thumbnail when one is needed. Uploads and
+// imports share it, so an imported file ends up exactly as an upload would.
+func (s *Service) probe(ctx context.Context, tmp, sha string, head []byte, name string) (probed, error) {
+	var p probed
+	p.kind, p.mime = classify(head, name)
+	if p.kind != KindImage {
+		return p, nil
 	}
 	// Reuse what an earlier upload of the same bytes found.
-	if prev, err := s.bySHA(r.Context(), m.SHA); err != nil {
-		return nil, tmp, "", err
-	} else if prev != nil && (prev.ThumbMime == "" || exists(s.blobs.thumb(m.SHA))) {
-		m.Kind, m.Mime, m.W, m.H, m.ThumbMime = prev.Kind, prev.Mime, prev.W, prev.H, prev.ThumbMime
-		return m, tmp, "", nil
+	if prev, err := s.bySHA(ctx, sha); err != nil {
+		return probed{}, err
+	} else if prev != nil && (prev.ThumbMime == "" || exists(s.blobs.thumb(sha))) {
+		return probed{kind: prev.Kind, mime: prev.Mime, w: prev.W, h: prev.H, thumbMime: prev.ThumbMime}, nil
 	}
-	info, err := probeImage(tmp, m.Mime)
+	info, err := probeImage(tmp, p.mime)
 	if err != nil {
-		m.Kind, m.Mime = KindFile, "application/octet-stream"
-		return m, tmp, "", nil
+		p.kind, p.mime = KindFile, "application/octet-stream"
+		return p, nil
 	}
-	m.W, m.H = info.W, info.H
+	p.w, p.h = info.W, info.H
 	if needsThumb(info) {
 		s.thumbs <- struct{}{}
-		thumbTmp = tmp + ".thumb"
-		m.ThumbMime, err = makeThumb(tmp, m.Mime, info, thumbTmp)
+		p.thumbTmp = tmp + ".thumb"
+		p.thumbMime, err = makeThumb(tmp, p.mime, info, p.thumbTmp)
 		<-s.thumbs
 		if err != nil {
 			// The header decoded but the pixels did not: still shown by the
 			// browser if it can, with no thumbnail.
-			s.d.Log.WarnContext(r.Context(), "media: thumbnail", "err", err)
-			m.ThumbMime = ""
-			_ = os.Remove(thumbTmp)
-			thumbTmp = ""
+			s.d.Log.WarnContext(ctx, "media: thumbnail", "err", err)
+			p.thumbMime = ""
+			_ = os.Remove(p.thumbTmp)
+			p.thumbTmp = ""
 		}
 	}
-	return m, tmp, thumbTmp, nil
+	return p, nil
 }
 
 // commit places the blob and inserts the row, under blobMu.

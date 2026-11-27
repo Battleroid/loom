@@ -73,35 +73,12 @@ func (s *Service) Stage(ctx context.Context, r io.Reader, name string, max int64
 		return nil, ErrStageEmpty
 	}
 	st.SHA, st.Size = hex.EncodeToString(h.Sum(nil)), size
-	st.Kind, st.Mime = classify(head.b, st.Name)
-	if st.Kind != KindImage {
-		return st, nil
-	}
-	if prev, err := s.bySHA(ctx, st.SHA); err != nil {
+	p, err := s.probe(ctx, st.tmp, st.SHA, head.b, st.Name)
+	if err != nil {
 		st.Discard()
 		return nil, err
-	} else if prev != nil && (prev.ThumbMime == "" || exists(s.blobs.thumb(st.SHA))) {
-		st.Kind, st.Mime, st.W, st.H, st.ThumbMime = prev.Kind, prev.Mime, prev.W, prev.H, prev.ThumbMime
-		return st, nil
 	}
-	info, err := probeImage(st.tmp, st.Mime)
-	if err != nil {
-		st.Kind, st.Mime = KindFile, "application/octet-stream"
-		return st, nil
-	}
-	st.W, st.H = info.W, info.H
-	if needsThumb(info) {
-		s.thumbs <- struct{}{}
-		st.thumbTmp = st.tmp + ".thumb"
-		st.ThumbMime, err = makeThumb(st.tmp, st.Mime, info, st.thumbTmp)
-		<-s.thumbs
-		if err != nil {
-			s.d.Log.WarnContext(ctx, "media: thumbnail", "err", err)
-			st.ThumbMime = ""
-			_ = os.Remove(st.thumbTmp)
-			st.thumbTmp = ""
-		}
-	}
+	st.Kind, st.Mime, st.W, st.H, st.ThumbMime, st.thumbTmp = p.kind, p.mime, p.w, p.h, p.thumbMime, p.thumbTmp
 	return st, nil
 }
 
