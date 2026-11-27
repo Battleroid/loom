@@ -343,7 +343,7 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `button[data-share-open]` | Go | Share button in `#board-chrome` (owners); opens `dialog#share-dialog` |
 | `#share-dialog [data-member-add]`, `[data-member-add-role]`, `[data-member-add-btn]`, `[data-member-err]` | Go | Add a member by username or email |
 | `#share-dialog [data-member-row][data-user-id][data-username][data-role]` with `select[data-member-role]`, `[data-member-remove]` | Go | One member |
-| `#share-dialog [data-link-kind]`, `[data-link-exp] input`, `[data-link-label]`, `[data-link-create]` | Go | New link |
+| `#share-dialog select[data-link-kind]`, `[data-link-exp] input`, `[data-link-label]`, `[data-link-create]` | Go | New link |
 | `#share-dialog [data-link-url]` | Go | The new link's URL, shown once |
 | `#share-dialog [data-link-row][data-link-id][data-link-kind]` with `[data-link-revoke]` | Go | One link |
 | `[data-project-id] [data-project-members]`, `[data-project-rename]`, `[data-project-archive]`; `[data-board-item] [data-board-rename]`, `[data-board-delete]` | Go | Home page owner tools |

@@ -13,10 +13,12 @@ async function openShare(page) {
 }
 
 async function createLink(dlg, kind) {
-  await dlg.locator("[data-link-kind]").selectOption(kind);
-  await dlg.locator("[data-link-create]").click();
   const url = dlg.locator("[data-link-url]");
+  const before = await url.inputValue();
+  await dlg.locator("select[data-link-kind]").selectOption(kind);
+  await dlg.locator("[data-link-create]").click();
   await expect(url).toHaveValue(/\/s\/[A-Za-z0-9_-]{43}$/);
+  await expect(url).not.toHaveValue(before);
   return url.inputValue();
 }
 
@@ -98,4 +100,45 @@ test("view links, edit links, revoke and demote", async ({ browser }) => {
   // His editor is read-only now.
   const editable = await notes(bob).first().locator("[data-note-editor]").evaluate((el) => ("readOnly" in el ? !el.readOnly : el.isContentEditable));
   expect(editable).toBe(false);
+});
+
+// Screenshots for the record (test/e2e/out/shots/, not committed): the share
+// dialog, a guest's view, the projects page, the admin's users page and
+// settings, in light and dark.
+test("perms screens", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { pageA: admin, pageB: guest } = await twoContexts(browser);
+  await login(admin, ADMIN);
+  const board = await newBoard(admin);
+  await expect(connected(admin)).toHaveText("connected");
+  await admin.locator(".lc-viewport").dblclick({ position: { x: 420, y: 300 } });
+  await notes(admin).locator("[data-note-editor]").click();
+  await admin.keyboard.type("moodboard for the spring shoot");
+  await admin.locator(".lc-viewport").click({ position: { x: 900, y: 700 } });
+  const dlg = await openShare(admin);
+  await dlg.locator("[data-member-add]").fill(BOB.username);
+  await dlg.locator("[data-member-add-btn]").click();
+  await expect(dlg.locator(`[data-member-row][data-username="${BOB.username}"]`)).toBeVisible();
+  await dlg.locator("[data-link-label]").fill("client review");
+  const viewURL = await createLink(dlg, "view");
+  await createLink(dlg, "edit");
+  await guest.goto(viewURL);
+  await expect(connected(guest)).toHaveText("connected");
+  for (const scheme of ["light", "dark"]) {
+    for (const p of [admin, guest]) await p.emulateMedia({ colorScheme: scheme });
+    await admin.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
+    await guest.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
+    await admin.screenshot({ path: `out/shots/share-dialog-${scheme}.png` });
+    await guest.screenshot({ path: `out/shots/guest-view-${scheme}.png` });
+  }
+  await dlg.getByRole("button", { name: "Done" }).click();
+  for (const [path, name] of [["/", "home"], ["/admin/users", "admin-users"], ["/settings", "settings"]]) {
+    await admin.goto(path);
+    for (const scheme of ["light", "dark"]) {
+      await admin.emulateMedia({ colorScheme: scheme });
+      await admin.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
+      await admin.screenshot({ path: `out/shots/${name}-${scheme}.png`, fullPage: true });
+    }
+  }
+  expect(board.id).toBeTruthy();
 });

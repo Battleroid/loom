@@ -33,7 +33,7 @@ function setup(dlg) {
   });
 
   const linkList = dlg.querySelector('[data-links]');
-  const kind = dlg.querySelector('[data-link-kind]');
+  const kind = dlg.querySelector('select[data-link-kind]');
   const label = dlg.querySelector('[data-link-label]');
   const make = dlg.querySelector('[data-link-create]');
   const fresh = dlg.querySelector('[data-link-new]');
@@ -86,7 +86,10 @@ function setup(dlg) {
     if (!ok) return;
     try {
       await api('DELETE', `${base}/links/${encodeURIComponent(l.id)}`);
-      if (fresh.dataset.linkId === l.id) fresh.hidden = true;
+      if (fresh.dataset.linkId === l.id) {
+        fresh.hidden = true;
+        url.value = '';
+      }
       done('Link revoked');
       await Promise.all([loadLinks(), people.load()]);
     } catch (e) {
