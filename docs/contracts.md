@@ -217,6 +217,10 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-note-editor]` | canvas | Editable text of a note (contenteditable or textarea) |
 | `[data-conn-status]` | canvas | Text `connecting`, `connected`, `offline` or `forbidden` |
 | `[data-tool=note]` | canvas | Toolbar "add note" |
+| `[data-presence-cursor][data-user-id]` | canvas | A remote cursor in `.lc-overlay` (one per remote client sharing a cursor). `data-user-id` is the person's `user.id` (guests keep their own `anon:<l>:<clientID>`); the name label is inside. Its top-left is the pointer tip. |
+| `[data-presence-sel]` | canvas | A remote selection outline, with `data-user-id` and `data-presence-node` (the node id; not `data-node-id`, which marks rendered nodes only). A `[data-presence-badge=typing\|drag]` inside marks a node being edited or moved. |
+| `[data-presence-avatar]` | canvas | One person in the avatar strip (all of a user's tabs collapse into one), with `data-user-id`; `data-muted` when every client of theirs has sharing off. Click to jump to and follow their view. |
+| `[data-presence-toggle=show-others\|share-mine]` | canvas | The two activity switches (`input.pb-switch`), in the popover opened by `[data-presence-settings]` |
 
 Canvas notes for e2e:
 - **`[data-conn-status]`.** It reads `forbidden` for both 4003 and 4004, and for a ticket `403`/`404`; only those four words are allowed. A kit `.pb-notice` says which case it was.
