@@ -47,13 +47,14 @@ Both are per person, per browser, and take effect immediately.
 
 ## Managing people (admins)
 
-Site admins have **Users** in the account menu (`/admin/users`):
+Site admins manage people in the admin panel ([admin.md](admin.md)), under **Users** (`/admin/users`):
 
 - **New user** creates a local account with a **temporary password** you give them yourself. At their first sign-in they must choose their own (at least 10 characters) before anything else works. The list marks accounts that still have a temporary password.
-- Change someone's site role between user and admin, or **disable** the account. Disabling signs them out everywhere and disconnects their open boards.
+- From the row's **⋯** menu, change someone's site role between user and admin, or **disable** the account. Disabling signs them out everywhere and disconnects their open boards.
 - You cannot change your own role or status, and the last active admin can never be demoted or disabled.
 - The **2FA** column shows who has an authenticator app or passkeys. **Reset 2FA** removes them for someone who lost theirs: you confirm with your own password (and code), and they are signed out everywhere. See [Signing in safely](security.md#when-someone-loses-their-factors).
-- Accounts created by single sign-on appear here too, tagged "SSO". With Gitea groups configured, their site role follows their group; see [Gitea SSO](gitea-sso.md).
+- To let someone make their own account, send an **invite** (`/admin/invites`): a one-time link, or an email when SMTP is set up.
+- Accounts created by single sign-on appear here too, with their provider username in the SSO column. With Gitea groups configured, their site role follows their group; see [Gitea SSO](gitea-sso.md).
 
 Accounts can also be made from the command line, on the server:
 

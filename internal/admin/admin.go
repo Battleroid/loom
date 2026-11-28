@@ -1,4 +1,5 @@
-// Package admin serves the site admin's user management at /admin/users and
+// Package admin serves the site admin panel under /admin (overview, users,
+// invites, audit log, single sign-on; panel.go and audit.go) and
 // every user's /settings (display name and password). Account rows belong
 // to internal/accounts; this package writes the few columns it changes
 // itself, through db.Tx, and audits with accounts.AuditTx.

@@ -24,7 +24,7 @@
 
 <section class="pb-card loom-admin__card" aria-labelledby="sso-callback-h">
   <h2 id="sso-callback-h" class="loom-admin__h2">Callback URL</h2>
-  <div class="pb-field"><label class="pb-field__label" for="sso-callback">Redirect URI for the provider</label><span class="pb-input"><span class="pb-icon pb-icon--link" aria-hidden="true"></span><input id="sso-callback" readonly value="{{.Data.Callback}}" data-sso-callback aria-describedby="sso-callback-help"><button type="button" class="pb-input__action" data-copy data-copy-target="#sso-callback"><span class="pb-icon pb-icon--copy" aria-hidden="true"></span><span>Copy</span></button></span><span class="pb-field__help" id="sso-callback-help">Paste it into the OAuth2 application in Gitea (Settings, Applications) exactly as shown.</span></div>
+  <div class="pb-field"><label class="pb-field__label" for="sso-callback">Redirect URI for the provider</label><span class="pb-input"><span class="pb-icon pb-icon--link" aria-hidden="true"></span><input id="sso-callback" readonly value="{{.Data.Callback}}" data-sso-callback aria-describedby="sso-callback-help"><button type="button" class="pb-input__action" data-copy data-copy-target="#sso-callback"><span class="pb-icon pb-icon--copy" aria-hidden="true"></span><span>Copy</span></button></span><span class="pb-field__help" id="sso-callback-help">Paste it into the Redirect URIs of the OAuth2 application in Gitea, exactly as shown.</span></div>
 </section>
 
 {{if .Data.Enabled}}<section class="pb-card loom-admin__card" aria-labelledby="sso-test-h">
