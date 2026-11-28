@@ -101,7 +101,7 @@ test("settings: Sign-in lists password, two-factor and single sign-on", async ({
   const signin = page.locator("#settings-signin");
   await expect(signin.locator("[data-signin-row=password] [data-signin-state=password-set]")).toBeVisible();
   await expect(signin.locator("[data-signin-row=password] a[href='#settings-password']")).toHaveText("Change");
-  await expect(signin.locator("[data-signin-row=2fa] a[href='#settings-2fa']")).toBeVisible();
+  await expect(signin.locator("[data-signin-row=mfa] a[href='#settings-2fa']")).toBeVisible();
   const sso = signin.locator("[data-signin-row=sso]");
   await expect(sso).toHaveAttribute("data-sso-state", "off");
   await expect(sso).toContainText("Single sign-on isn't set up on this server");
