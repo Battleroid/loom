@@ -366,7 +366,7 @@ func (s *Service) auditPage(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.panel(w, r, SectionAudit, "Audit log", map[string]any{"F": f, "Page": page, "Actions": actions, "Categories": auditCategories, "FilterError": msg})
+	s.panel(w, r, SectionAudit, "Audit log", map[string]any{"F": f, "Page": page, "Table": s.auditTable(r.Context(), page.Rows), "Actions": actions, "Categories": auditCategories, "FilterError": msg})
 }
 
 // listAudit handles GET /api/admin/audit with the page's filters:

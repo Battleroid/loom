@@ -3,7 +3,7 @@
 // 2FA. Invites: make a link or email invite, revoke one. Overview: send a
 // test email. Single sign-on: test the issuer's discovery document. Pages
 // reload after a change so tables are always the server's view.
-import { pbConfirm } from '/static/vendor/patchbay/patchbay.mjs';
+import { pbConfirm, pbInit } from '/static/vendor/patchbay/patchbay.mjs';
 import { api, done, enterClicks, fail, h } from './lib.js';
 
 // Row menus are popovers: close the open one before a dialog takes focus.
@@ -265,3 +265,61 @@ document.querySelector('[data-sso-test]')?.addEventListener('click', async (e) =
     btn.disabled = false;
   }
 });
+
+// --- audit log: decorate the kit TableTools table --------------------------
+//
+// The kit draws every cell as text from the JSON block (internal/admin/
+// audittable.go) and redraws the table whenever a row opens or closes. After
+// each draw: the time becomes relative with the exact time as its tooltip,
+// the actor gets an avatar, the action its badge, and an open row a "Raw"
+// toggle with the stored JSON. Rows get data-audit-row and data-action for
+// tests; decorations add no tab stops, so the grid stays one.
+
+const WIDE = new Set(['Target', 'User agent', 'Error', 'Subject', 'Request id']);
+const audit = document.querySelector('[data-audit].pb-dt');
+if (audit) {
+  const scroll = audit.querySelector('.pb-tablescroll');
+  const rows = () => (typeof audit.pbRows === 'function' ? audit.pbRows() : []);
+  const decorate = () => {
+    const data = rows();
+    for (const tr of scroll.querySelectorAll('tbody tr[data-i]')) {
+      const r = data[Number(tr.dataset.i)];
+      if (!r || tr.dataset.auditRow !== undefined) continue;
+      tr.dataset.auditRow = '';
+      tr.dataset.action = r.action;
+      tr.dataset.actor = r.name || '';
+      const at = tr.querySelector('td[data-k=at]');
+      if (at) {
+        const t = h('time', { class: 'pb-reltime', datetime: r.atIso, title: r.atFull, tabindex: '-1' }, r.at);
+        at.replaceChildren(t);
+      }
+      const who = tr.querySelector('td[data-k=actor]');
+      if (who) {
+        who.replaceChildren(r.name
+          ? h('span', { class: 'loom-audit__who-cell' }, h('span', { class: 'pb-avatar pb-avatar--sm', 'data-avatar': true, 'data-name': r.name, 'aria-hidden': 'true' }), h('span', { class: 'pb-mono' }, r.actor))
+          : h('span', { class: 'loom-meta' }, 'system'));
+      }
+      const act = tr.querySelector('td[data-k=action]');
+      if (act) act.replaceChildren(h('span', { class: 'pb-badge', 'data-status': r.status }, h('span', { class: 'pb-icon' }), r.action));
+      const tg = tr.querySelector('td[data-k=target]');
+      if (tg) tg.title = r.target;
+      const ip = tr.querySelector('td[data-k=ip]');
+      if (ip) ip.classList.add('loom-meta');
+      const detail = tr.nextElementSibling;
+      if (detail && detail.classList.contains('pb-dt__detail')) {
+        detail.dataset.auditDetail = '';
+        // Long values (the full target, a user agent) take a whole line.
+        for (const dt of detail.querySelectorAll('dt')) {
+          if (WIDE.has(dt.textContent)) dt.parentElement.classList.add('loom-audit__wide');
+        }
+        if (r.raw) {
+          const pre = h('pre', { class: 'pb-mono loom-audit__json' }, r.raw);
+          detail.firstElementChild.append(h('details', { class: 'loom-audit__raw', 'data-audit-raw': true }, h('summary', {}, h('span', { class: 'pb-icon pb-icon--chevron-right', 'aria-hidden': 'true' }), 'Raw'), pre));
+        }
+      }
+    }
+    pbInit(scroll, { only: ['reltime', 'avatar'] });
+  };
+  new MutationObserver(decorate).observe(scroll, { childList: true });
+  decorate();
+}

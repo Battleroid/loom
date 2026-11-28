@@ -2,6 +2,7 @@ package admin_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -225,7 +226,7 @@ func TestAuditFilters(t *testing.T) {
 
 	// The page renders the same filters and the pager.
 	res, body := testutil.Do(t, rc, s.Request(t, "GET", "/admin/audit?actor=root&limit=1", nil))
-	if res.StatusCode != 200 || !strings.Contains(body, "data-audit-older") || !strings.Contains(body, `href="/admin/audit?actor=root&amp;before=`) || strings.Count(body, "data-audit-row ") != 1 {
+	if res.StatusCode != 200 || !strings.Contains(body, "data-audit-older") || !strings.Contains(body, `href="/admin/audit?actor=root&amp;before=`) || strings.Count(body, `"atIso":`) != 1 || !strings.Contains(body, `data-dt data-name="audit"`) {
 		t.Errorf("audit page %d", res.StatusCode)
 	}
 	if _, body := testutil.Do(t, rc, s.Request(t, "GET", "/admin/audit?actor=nobody", nil)); !strings.Contains(body, "No account is called nobody.") {
@@ -320,3 +321,68 @@ func TestSSOPage(t *testing.T) {
 	}
 }
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// The table's JSON block: one row per entry, with the expansion's details
+// humanised and the raw JSON kept for the toggle.
+func TestAuditTableDetails(t *testing.T) {
+	s := server(t)
+	root := s.CreateUser(t, "root", auth.RoleAdmin)
+	ann := s.CreateUser(t, "ann", auth.RoleUser)
+	rc := s.SignIn(t, root.ID)
+	st := s.App.Accounts.Store()
+	ctx := context.Background()
+	for _, e := range []accounts.AuditEntry{
+		{ActorUserID: root.ID, IP: "192.0.2.7", Action: "invite.create", Target: "invite:aaaaaaaaaaaaaaaa",
+			Details: map[string]any{"kind": "link", "role": "user", "expiresIn": 604800, "email": "dee@example.com"}},
+		{ActorUserID: ann.ID, IP: "192.0.2.8", Action: "auth.login", Target: "user:" + ann.ID, Details: map[string]any{"method": "password+totp"}},
+		{Action: "user.password_reset", Target: "user:" + ann.ID, Details: map[string]any{"via": "cli", "mustChange": true, "user": ann.ID}},
+	} {
+		if err := st.Audit(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, body := testutil.Do(t, rc, s.Request(t, "GET", "/admin/audit", nil))
+	i := strings.Index(body, `<script type="application/json" data-audit-json>`)
+	if i < 0 {
+		t.Fatal("no table JSON")
+	}
+	js := body[i+len(`<script type="application/json" data-audit-json>`):]
+	js = js[:strings.Index(js, "</script>")]
+	var tbl struct {
+		Columns []struct{ Key string }
+		Rows    []struct {
+			Action, Actor, Name, Target, IP, Status, Raw string
+			Detail                                       map[string]string
+		}
+	}
+	if err := json.Unmarshal([]byte(js), &tbl); err != nil {
+		t.Fatalf("table JSON: %v\n%s", err, js)
+	}
+	var cols []string
+	for _, c := range tbl.Columns {
+		cols = append(cols, c.Key)
+	}
+	if strings.Join(cols, ",") != "at,actor,action,target,ip" {
+		t.Errorf("columns %v: no raw details column", cols)
+	}
+	byAction := map[string]int{}
+	for i, r := range tbl.Rows {
+		byAction[r.Action] = i
+	}
+	inv := tbl.Rows[byAction["invite.create"]]
+	if inv.Actor != "@root" || inv.Detail["Expires in"] != "7 days" || inv.Detail["Role"] != "user" || inv.Detail["Email"] != "dee@example.com" ||
+		inv.Detail["Kind"] != "link" || inv.Detail["IP address"] != "192.0.2.7" || !strings.Contains(inv.Raw, `"expiresIn": 604800`) {
+		t.Errorf("invite.create row %+v", inv)
+	}
+	login := tbl.Rows[byAction["auth.login"]]
+	if login.Detail["Method"] != "password + authenticator app" || login.Target != "@ann" || login.Detail["Target"] != "@ann (user:"+ann.ID+")" || login.Status != "ok" {
+		t.Errorf("auth.login row %+v", login)
+	}
+	cli := tbl.Rows[byAction["user.password_reset"]]
+	if cli.Actor != "system" || cli.Name != "" || cli.IP != "—" || cli.Detail["Via"] != "command line" || cli.Detail["Must change password"] != "yes" || cli.Detail["User"] != "@ann" {
+		t.Errorf("user.password_reset row %+v", cli)
+	}
+	if strings.Contains(body, "{&#34;") {
+		t.Error("raw JSON escaped into the page as text")
+	}
+}

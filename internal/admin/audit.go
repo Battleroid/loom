@@ -108,6 +108,9 @@ type AuditPage struct {
 	Rows  []AuditRow
 	Older int64 // the before= cursor for the next older page; 0: none
 	Newer int64 // the after= cursor for the next newer page; 0: none
+	// From, To and Total place the page among the matching entries
+	// ("51–100 of 312"); 0 when the page is empty.
+	From, To, Total int
 }
 
 var errNoSuchActor = errors.New("admin: no such actor")
@@ -235,6 +238,19 @@ func (s *Service) audit(ctx context.Context, f AuditFilter) (*AuditPage, error) 
 		if newer {
 			p.Newer = first
 		}
+		count := func(extra string, args ...any) (int, error) {
+			var n int
+			err := s.d.DB.R.QueryRowContext(ctx, `SELECT count(*) FROM audit_log a WHERE `+base+extra, append(append([]any{}, baseArgs...), args...)...).Scan(&n) // #nosec G202 -- constants from this file
+			return n, err
+		}
+		if p.Total, err = count(""); err != nil {
+			return nil, err
+		}
+		above, err := count(" AND a.id > ?", first)
+		if err != nil {
+			return nil, err
+		}
+		p.From, p.To = above+1, above+len(out)
 	}
 	return p, s.labelTargets(ctx, p.Rows)
 }

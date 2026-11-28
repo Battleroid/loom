@@ -77,13 +77,13 @@ Security notes:
 
 ## Audit log
 
-The log shows entries newest first, 50 to a page, with **Newer** and **Older** buttons. Times are UTC. You can filter by:
+The log shows entries newest first, 50 to a page, with **Newer** and **Older** buttons and the range ("1–50 of 312"). You can filter by:
 
 - **Who:** a username, or `-` for entries with no actor (the CLI, SSO role mapping, failed sign-ins for unknown names).
 - **Action:** a kind (`auth`, `user`, `mfa`, `invite`, `sso`, `link`, `member`, `project`, `board`, `mail`), or one exact action from the list of those seen so far.
 - **From / To:** dates, inclusive.
 
-Each entry shows the actor, the action, the target (named where loom knows it: `@user`, a board or project name, an invite's address), the client IP and the details as JSON.
+Each entry is one line: when (relative; hover for the exact UTC time), who (or **system**), the action, the target (named where loom knows it: `@user`, a board or project name, an invite's address) and the client IP. Open a row with its chevron, or Enter or Space on it, for its details: the exact time, the full target and each stored field in words (**Method:** password, **Expires in:** 7 days, **Via:** command line, and so on). The stored JSON is behind **Raw** at the bottom. The table is the kit's TableTools grid: one tab stop, arrow keys move between cells.
 
 What gets logged, by the package that does it:
 

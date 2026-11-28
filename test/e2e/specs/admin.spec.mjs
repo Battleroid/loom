@@ -94,6 +94,39 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   await admin.goto("/admin/audit");
   await expect(admin.locator('[data-audit-row][data-action="auth.login"]').first()).toBeVisible();
 
+  // Rows are one line each; the invite's row opens to readable details.
+  await admin.goto("/admin/audit?action=invite.create");
+  const rows = admin.locator("[data-audit-row]");
+  await expect(rows.first()).toBeVisible();
+  for (const hgt of await rows.evaluateAll((trs) => trs.map((tr) => tr.getBoundingClientRect().height))) {
+    expect(hgt, "an audit row wraps").toBeLessThan(60);
+  }
+  const entry = admin.locator("[data-audit-row]", { has: admin.locator('td[data-k=target]', { hasText: email }) });
+  await expect(entry).toHaveCount(1);
+  await expect(entry.locator("td[data-k=actor]")).toContainText(`@${ADMIN.username}`);
+  await expect(entry.locator("td[data-k=at] time[datetime]")).toBeVisible();
+  // Enter on the row's chevron opens it, the kit's TableTools pattern.
+  await entry.locator(".pb-dt__exp").focus();
+  await admin.keyboard.press("Enter");
+  const detail = admin.locator("[data-audit-detail]");
+  await expect(detail).toHaveCount(1);
+  const pair = (label) => detail.locator(".pb-dl > div", { has: admin.locator("dt", { hasText: new RegExp(`^${label}$`) }) }).locator("dd");
+  await expect(pair("Expires in")).toHaveText("1 day");
+  await expect(pair("Role")).toHaveText("user");
+  await expect(pair("Kind")).toHaveText("link");
+  await expect(pair("Email")).toHaveText(email);
+  await expect(pair("Target")).toContainText(`invite for ${email} (invite:`);
+  // Raw JSON only behind its toggle.
+  const raw = detail.locator("[data-audit-raw]");
+  await expect(raw.locator("pre")).toBeHidden();
+  await raw.locator("summary").click();
+  await expect(raw.locator("pre")).toContainText('"expiresIn": 86400');
+  const sideways = await admin.locator(".pb-tablescroll").evaluate((s) => s.scrollWidth > s.clientWidth + 1);
+  expect(sideways, "the open row makes the table scroll sideways").toBe(false);
+  await shoot(admin, "admin-audit-expanded");
+  await admin.keyboard.press("Escape");
+  await entry.locator(".pb-dt__exp").click();
+  await expect(admin.locator("[data-audit-detail]")).toHaveCount(0);
 });
 
 test("the New user dialog lays its admin checkbox out beside one-line text", async ({ page }) => {
