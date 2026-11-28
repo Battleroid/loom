@@ -170,42 +170,24 @@ func TestVerifyBearer(t *testing.T) {
 	}
 }
 
-// Ported from snap's "keys survived sign out everywhere": a new password
-// ends every key, as it ends every session; a rehash at sign-in does not.
-func TestPasswordChangeRevokesKeys(t *testing.T) {
+// Keys outlive a password change (migration 0801, Casey's call), so a
+// userscript keeps working; disabling the account still ends them.
+func TestPasswordChangeKeepsKeys(t *testing.T) {
 	e := newTestEnv(t)
 	e.user(ann, "ann", auth.RoleUser)
 	tok, _ := e.key(ann, NewKey{})
 	tok2, _ := e.key(ann, NewKey{Name: "two"})
-	// Rehash: same updated_at.
-	if _, err := e.db.W.Exec(`UPDATE users SET password_hash = 'rehashed' WHERE id = ?`, ann); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.verify(tok, "198.51.100.7:1"); err != nil {
-		t.Fatalf("after a rehash: %v", err)
-	}
 	if _, err := e.db.W.Exec(`UPDATE users SET password_hash = 'new', updated_at = 2 WHERE id = ?`, ann); err != nil {
 		t.Fatal(err)
 	}
 	for _, k := range []string{tok, tok2} {
-		if _, err := e.verify(k, "198.51.100.7:1"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		if _, err := e.verify(k, "198.51.100.7:1"); err != nil {
 			t.Errorf("after a password change: %v", err)
 		}
 	}
 	var n int
-	var details string
-	if err := e.db.R.QueryRow(`SELECT count(*), max(details) FROM audit_log WHERE action = 'key.revoke_all' AND target = ?`, "user:"+ann).Scan(&n, &details); err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 || !strings.Contains(details, `"reason":"password"`) || !strings.Contains(details, `"keys":2`) {
-		t.Errorf("audit: %d %s", n, details)
-	}
-	// No live keys left: a second change writes no audit row.
-	if _, err := e.db.W.Exec(`UPDATE users SET password_hash = 'newer', updated_at = 3 WHERE id = ?`, ann); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.db.R.QueryRow(`SELECT count(*) FROM audit_log WHERE action = 'key.revoke_all'`).Scan(&n); err != nil || n != 1 {
-		t.Errorf("second change audited: %d %v", n, err)
+	if err := e.db.R.QueryRow(`SELECT count(*) FROM audit_log WHERE action = 'key.revoke_all'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("a password change revoked keys: %d %v", n, err)
 	}
 }
 
@@ -426,5 +408,22 @@ func TestConcurrentValidRequestsPassTheBadTokenGate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("a concurrent valid request: %v", err)
 		}
+	}
+}
+
+// Disabling an account still ends every key, audited once.
+func TestDisableRevokesKeys(t *testing.T) {
+	e := newTestEnv(t)
+	e.user(ann, "ann", auth.RoleUser)
+	tok, _ := e.key(ann, NewKey{})
+	if _, err := e.db.W.Exec(`UPDATE users SET status = 'disabled' WHERE id = ?`, ann); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.verify(tok, "198.51.100.7:1"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Errorf("after disable: %v", err)
+	}
+	var details string
+	if err := e.db.R.QueryRow(`SELECT details FROM audit_log WHERE action = 'key.revoke_all'`).Scan(&details); err != nil || !strings.Contains(details, `"reason":"disabled"`) {
+		t.Errorf("audit: %q %v", details, err)
 	}
 }
