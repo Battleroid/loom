@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/Battleroid/loom/compare/v0.3.0...v0.4.0) (2026-11-28)
+
+
+### Features
+
+* **home:** boards as CollectionCards with live board previews ([#29](https://github.com/Battleroid/loom/issues/29)) ([20df2fb](https://github.com/Battleroid/loom/commit/20df2fbd9c16e798e2c0b8a2fd2a6bbe5e4857b1))
+
 ## [0.3.0](https://github.com/Battleroid/loom/compare/v0.2.0...v0.3.0) (2026-11-28)
 
 
