@@ -52,7 +52,7 @@ test("the link node's actions: Post / Media only, Refresh preview, Open original
   const actions = () => getNodeDef("link").actions!(store.records.get(id)!, store);
 
   const ids = actions().map((a) => a.id);
-  assert.deepEqual(ids, ["show-post", "show-media", "refresh", "open"]);
+  assert.deepEqual(ids, ["show-post", "show-media", "refresh", "open", "caption-add"]);
   const [post, media] = actions();
   assert.equal(post.group, "show");
   assert.equal(media.group, "show");

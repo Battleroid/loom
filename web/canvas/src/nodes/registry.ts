@@ -45,6 +45,11 @@ export interface NodeDef {
   actions?: (rec: NodeRec, store: BoardStore) => NodeAction[];
   /** Keep the aspect ratio while resizing (media). Shift toggles it. */
   keepAspect?: boolean | ((rec: NodeRec) => boolean);
+  /**
+   * World px at the bottom of the node that sit outside the media box (a caption block, ./caption.tsx). Resizing
+   * keeps the aspect of the box above it only, and minSize applies to that box. Default 0.
+   */
+  aspectExtra?: (rec: NodeRec) => number;
   /** Plain text for the clipboard's text/plain fallback and for search (default: a note's text, else nothing). */
   plainText?: (rec: NodeRec) => string;
 }
@@ -52,6 +57,8 @@ export interface NodeDef {
 export interface NodeAction {
   id: string;
   label: string;
+  /** Tooltip, when the label alone is terse. */
+  title?: string;
   /** For toggles: whether the option is on, so the menu shows a check. */
   checked?: boolean;
   /** Radio group name: options sharing a group render as one segmented choice. */
@@ -63,6 +70,12 @@ export interface NodeAction {
 export function keepsAspect(rec: NodeRec): boolean {
   const k = getNodeDef(rec.type).keepAspect;
   return typeof k === "function" ? !!k(rec) : !!k;
+}
+
+/** The height at the bottom of `rec` that its aspect lock leaves out (NodeDef.aspectExtra). */
+export function aspectExtraOf(rec: NodeRec): number {
+  const v = getNodeDef(rec.type).aspectExtra?.(rec) ?? 0;
+  return Number.isFinite(v) && v > 0 ? Math.min(v, Math.max(0, rec.h - 1)) : 0;
 }
 
 const defs = new Map<string, NodeDef>();

@@ -116,6 +116,7 @@ test("image actions: fit and alt", () => {
       ["fit-contain", "fit", true],
       ["fit-cover", "fit", false],
       ["alt", "", false],
+      ["caption-add", "", false], // ../src/nodes/caption.tsx, tested in caption.test.ts
     ],
   );
   acts.find((a) => a.id === "fit-cover")!.run();

@@ -119,7 +119,7 @@ export function TypeActions({ actions }: { actions: NodeAction[] }) {
           name={`lc-nm-act-${g}`}
           group={g}
           value={list.find((a) => a.checked)?.id}
-          options={list.map((a) => ({ value: a.id, label: a.label, attrs: { "data-node-action": a.id } }))}
+          options={list.map((a) => ({ value: a.id, label: a.label, title: a.title, attrs: { "data-node-action": a.id } }))}
           onPick={(id) => list.find((a) => a.id === id)?.run()}
         />
       ))}
@@ -129,6 +129,7 @@ export function TypeActions({ actions }: { actions: NodeAction[] }) {
           type="button"
           class="pb-btn pb-btn--sm pb-btn--ghost"
           data-node-action={a.id}
+          title={a.title}
           aria-pressed={a.checked == null ? undefined : a.checked}
           onClick={() => a.run()}
         >

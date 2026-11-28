@@ -31,7 +31,7 @@ export const NOTE_BASE_H = 180;
 const MOVE_SLOP = 4;
 
 /** Rendered markdown-lite, refreshed whenever the text changes. Links open in a new tab, but not after a drag. */
-function NoteMarkdown({ text }: { text: Y.Text }) {
+export function NoteMarkdown({ text, cls = "lc-note__md" }: { text: Y.Text; cls?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -57,7 +57,7 @@ function NoteMarkdown({ text }: { text: Y.Text }) {
       el.removeEventListener("click", onClick);
     };
   }, []);
-  return <div ref={ref} class="lc-note__md"></div>;
+  return <div ref={ref} class={cls}></div>;
 }
 
 /** Height the textarea's content needs, measured by collapsing it for a moment. */
