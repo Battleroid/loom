@@ -88,29 +88,42 @@ function cursorEl(): { el: HTMLElement; name: HTMLElement } {
   return { el, name };
 }
 
+// The marker pin in a 36 × 24 box: a disc of radius 11 centred at (12, 12) whose outline runs out along the
+// tangents (60° either side) to a tip at (34, 12), pointing right before rotation; and the solid tail, from the disc
+// edge at ±45° to the tip.
+const PIN = "M34 12 L17.5 2.47 A11 11 0 1 0 17.5 21.53 Z";
+const TAIL = "M34 12 L19.78 4.22 Q21.6 12 19.78 19.78 Z";
+
 function markerEl(onGo: () => void): MarkerEl {
   const el = document.createElement("button");
   el.type = "button";
   el.className = "lc-pr-off";
   el.setAttribute("data-presence-offscreen", "");
-  const arrow = document.createElementNS(SVG, "svg");
-  arrow.setAttribute("class", "lc-pr-off__arrow");
-  arrow.setAttribute("viewBox", "0 0 12 12");
-  arrow.setAttribute("width", "16");
-  arrow.setAttribute("height", "16");
-  arrow.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(SVG, "path");
-  path.setAttribute("d", "M2.5 1.5 L10.5 6 L2.5 10.5 L4.6 6 Z");
-  arrow.appendChild(path);
-  const chip = document.createElement("span");
-  chip.className = "lc-pr-off__chip";
-  chip.setAttribute("aria-hidden", "true");
+  // One pointer shape, turned toward the person about the disc centre: a halo for contrast on any board, the disc
+  // with a full-strength ring that runs out into the tail, and the tail itself filled solid.
+  const pin = document.createElementNS(SVG, "svg");
+  pin.setAttribute("class", "lc-pr-off__pin");
+  pin.setAttribute("viewBox", "0 0 36 24");
+  pin.setAttribute("width", "36");
+  pin.setAttribute("height", "24");
+  pin.setAttribute("aria-hidden", "true");
+  for (const [cls, d] of [
+    ["lc-pr-off__halo", PIN],
+    ["lc-pr-off__body", PIN],
+    ["lc-pr-off__tail", TAIL],
+  ]) {
+    const p = document.createElementNS(SVG, "path");
+    p.setAttribute("class", cls);
+    p.setAttribute("d", d);
+    pin.appendChild(p);
+  }
   const letters = document.createElement("span");
   letters.className = "lc-pr-off__letters";
+  letters.setAttribute("aria-hidden", "true");
   const name = document.createElement("span");
   name.className = "lc-pr-off__name";
-  chip.append(letters, name);
-  el.append(arrow, chip);
+  name.setAttribute("aria-hidden", "true");
+  el.append(pin, letters, name);
   // The marker sits inside the viewport: keep its presses from starting a pan, marquee or double-click note.
   const stop = (e: Event) => e.stopPropagation();
   el.addEventListener("pointerdown", stop);

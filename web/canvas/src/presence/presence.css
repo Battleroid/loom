@@ -203,18 +203,19 @@
 }
 
 /* ---- off-screen markers ----
-   One per remote cursor outside the viewport, pinned inside the edge (offscreen.ts). The transform puts the
-   chip centre on the marker point; --lc-pr-angle turns the arrow toward the person and --lc-pr-fade dims it with distance. */
+   One per remote cursor outside the viewport, pinned inside the edge (offscreen.ts). The button is the 24px disc,
+   centred on the marker point by the transform; the pin SVG turns about the disc centre by --lc-pr-angle so its tail
+   points at the person, while the initials stay upright. --lc-pr-fade dims far-away people a little. */
 .lc-pr-off {
   position: absolute;
   left: 0;
   top: 0;
-  width: 22px;
-  height: 22px;
-  margin: -11px 0 0 -11px; /* the transform places the centre */
-  border-radius: var(--radius-pill);
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--ink);
   cursor: pointer;
@@ -232,45 +233,41 @@
 }
 .lc-pr-off:hover,
 .lc-pr-off:focus-visible { opacity: 1; }
-.lc-pr-off:focus-visible { outline: none; }
-.lc-pr-off:focus-visible .lc-pr-off__chip { box-shadow: 0 0 0 2px var(--lc-pr-color), 0 0 0 4px var(--pb-focus-color, var(--accent)); }
-.lc-pr-off__arrow {
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  overflow: visible;
-  transform: rotate(var(--lc-pr-angle, 0deg)) translateX(17px);
-  filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--ink) 30%, transparent));
-}
-.lc-pr-off__arrow path {
-  fill: var(--lc-pr-color);
-  stroke: var(--surface);
-  stroke-width: 1.2;
-  stroke-linejoin: round;
-}
-.lc-pr-off__chip {
+.lc-pr-off:focus-visible { outline: var(--pb-focus-width, 2px) solid var(--pb-focus-color, var(--accent)); outline-offset: 3px; }
+.lc-pr-off__pin {
   position: absolute;
   left: 0;
   top: 0;
+  overflow: visible;
+  transform-origin: 12px 12px;
+  transform: rotate(var(--lc-pr-angle, 0deg));
+  filter: drop-shadow(0 1px 1.5px color-mix(in oklab, var(--ink) 35%, transparent));
+}
+.lc-pr-off__halo {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 4.5;
+  stroke-linejoin: round;
+}
+.lc-pr-off__body {
+  fill: color-mix(in oklab, var(--lc-pr-color) 22%, var(--surface));
+  stroke: var(--lc-pr-color);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.lc-pr-off__tail { fill: var(--lc-pr-color); }
+.lc-pr-off:hover .lc-pr-off__body { fill: color-mix(in oklab, var(--lc-pr-color) 34%, var(--surface)); }
+.lc-pr-off__letters {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  box-sizing: border-box;
-  border: var(--stroke-1) solid var(--lc-pr-color);
-  border-radius: var(--radius-pill);
-  background: color-mix(in oklab, var(--lc-pr-color) 16%, var(--surface));
-  box-shadow: var(--pb-shadow-sm, none);
-  transition: transform 120ms ease;
-}
-.lc-pr-off:hover .lc-pr-off__chip { transform: scale(1.08); }
-.lc-pr-off__letters {
   font: 600 10px/1 var(--font-mono);
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
-/* The full name shows on hover or focus, on the side facing into the board. */
+/* The full name shows on hover or focus, on the side facing into the board, clear of the tail. */
 .lc-pr-off__name {
   position: absolute;
   display: none;
@@ -285,10 +282,10 @@
 }
 .lc-pr-off:hover .lc-pr-off__name,
 .lc-pr-off:focus-visible .lc-pr-off__name { display: block; }
-.lc-pr-off[data-edge="right"] .lc-pr-off__name { right: calc(100% + 6px); }
-.lc-pr-off[data-edge="left"] .lc-pr-off__name { left: calc(100% + 6px); }
-.lc-pr-off[data-edge="top"] .lc-pr-off__name { top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
-.lc-pr-off[data-edge="bottom"] .lc-pr-off__name { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.lc-pr-off[data-edge="right"] .lc-pr-off__name { right: calc(100% + 8px); top: 3px; }
+.lc-pr-off[data-edge="left"] .lc-pr-off__name { left: calc(100% + 8px); top: 3px; }
+.lc-pr-off[data-edge="top"] .lc-pr-off__name { top: calc(100% + 8px); left: 50%; transform: translateX(-50%); }
+.lc-pr-off[data-edge="bottom"] .lc-pr-off__name { bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); }
 @media (prefers-reduced-motion: reduce) {
-  .lc-pr-off, .lc-pr-off.is-idle, .lc-pr-off__chip { transition: none; }
+  .lc-pr-off, .lc-pr-off.is-idle { transition: none; }
 }

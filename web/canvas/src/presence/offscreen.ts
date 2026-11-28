@@ -64,10 +64,10 @@ export function overshoot(size: Size, p: Point): number {
   return Math.hypot(ox, oy) / diag;
 }
 
-/** Marker opacity: full just past the edge, settling to 0.65 about ten screens away. Never zero, never a number. */
+/** Marker opacity: full for anyone within a screen of the edge, then easing to 0.7 about ten screens out. */
 export const distanceFade = (over: number): number => {
-  const k = Math.min(1, Math.log1p(Math.max(0, over)) / Math.log1p(10));
-  return Math.round((1 - 0.35 * k) * 100) / 100;
+  const k = Math.min(1, Math.log1p(Math.max(0, over - 1)) / Math.log1p(9));
+  return Math.round((1 - 0.3 * k) * 100) / 100;
 };
 
 /** Which way a screen direction points, in words, for the marker's label. */
