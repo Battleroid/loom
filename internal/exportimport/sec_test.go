@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Battleroid/loom/internal/exportimport"
 )
@@ -309,4 +310,56 @@ type clientBoard struct {
 func sha256Hex(b []byte) string {
 	s := sha256.Sum256(b)
 	return hex.EncodeToString(s[:])
+}
+
+// A board member's exported role is what they hold without an edit link:
+// a row a revoked (or expired, or deleted) edit link upgraded exports its
+// prior role, and one the link alone made is left out.
+func TestSecExportBoardRoleFromDeadLink(t *testing.T) {
+	e := newInst(t)
+	src := e.seed()
+	db := e.s.App.DB.W
+	now := time.Now().UnixMilli()
+	if _, err := db.Exec(`INSERT INTO share_links (id, board_id, kind, token_hash, created_at, revoked_at) VALUES ('lnk0000000000001', ?, 'edit', x'01', ?, ?)`, src.board, now, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []struct{ name, role, link, prior string }{
+		{"vic", "editor", "lnk0000000000001", "viewer"}, // an explicit viewer the revoked link upgraded (row not yet swept)
+		{"gus", "editor", "lnk0000000000001", ""},       // joined through the revoked link only
+		{"hal", "editor", "", "viewer"},                 // upgraded by a link since deleted (via_link_id set NULL)
+		{"ivy", "editor", "", ""},                       // a plain editor
+	} {
+		u := e.s.CreateUser(t, r.name, "user")
+		var link, prior any
+		if r.link != "" {
+			link = r.link
+		}
+		if r.prior != "" {
+			prior = r.prior
+		}
+		if _, err := db.Exec(`INSERT INTO board_members (board_id, user_id, role, via_link_id, prior_role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			src.board, u.ID, r.role, link, prior, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	admin := e.s.CreateUser(t, "root", "admin")
+	r, z := e.export(e.s.SignIn(t, admin.ID), src.project, "?include=permissions")
+	if r.StatusCode != 200 {
+		t.Fatalf("export: %d", r.StatusCode)
+	}
+	var m exportimport.Manifest
+	_ = json.Unmarshal(readZip(t, z)["manifest.json"], &m)
+	got := map[string]string{}
+	for _, mm := range m.Members.Boards {
+		got[mm.Username] = mm.Role
+	}
+	want := map[string]string{"vic": "viewer", "hal": "viewer", "ivy": "editor"}
+	if len(got) != len(want) {
+		t.Fatalf("board members %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("board members %v, want %v", got, want)
+		}
+	}
 }

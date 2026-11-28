@@ -473,7 +473,7 @@ func (p *ExportPlan) mayShowEmail(ctx context.Context, userID string) (bool, err
 		EXISTS (SELECT 1 FROM projects WHERE id = ?1 AND owner_id = ?2) OR
 		EXISTS (SELECT 1 FROM project_members WHERE project_id = ?1 AND user_id = ?2) OR
 		EXISTS (SELECT 1 FROM board_members bm JOIN boards b ON b.id = bm.board_id
-			WHERE b.project_id = ?1 AND b.deleted_at IS NULL AND bm.user_id = ?2 AND bm.via_link_id IS NULL)`, p.id, userID).Scan(&ok)
+			WHERE b.project_id = ?1 AND b.deleted_at IS NULL AND bm.user_id = ?2 AND `+exportedBoardRole+` != '')`, p.id, userID).Scan(&ok)
 	return ok, err
 }
 
@@ -511,8 +511,8 @@ func (p *ExportPlan) permissions(ctx context.Context, m *Manifest, boards map[st
 		WHERE pm.project_id = ? ORDER BY u.username`, []any{p.id}, &m.Members.Project, false); err != nil {
 		return err
 	}
-	if err := scan(`SELECT u.id, u.username, u.display_name, u.email, bm.role, bm.board_id FROM board_members bm JOIN users u ON u.id = bm.user_id
-		JOIN boards b ON b.id = bm.board_id WHERE b.project_id = ? AND bm.via_link_id IS NULL ORDER BY bm.board_id, u.username`, []any{p.id}, &m.Members.Boards, true); err != nil {
+	if err := scan(`SELECT u.id, u.username, u.display_name, u.email, `+exportedBoardRole+`, bm.board_id FROM board_members bm JOIN users u ON u.id = bm.user_id
+		JOIN boards b ON b.id = bm.board_id WHERE b.project_id = ? AND `+exportedBoardRole+` != '' ORDER BY bm.board_id, u.username`, []any{p.id}, &m.Members.Boards, true); err != nil {
 		return err
 	}
 	rows, err := db.QueryContext(ctx, `SELECT l.board_id, l.kind, l.label, l.created_at, l.expires_at, l.last_used_at, l.uses FROM share_links l
@@ -551,3 +551,12 @@ func humanSize(n int64) string {
 	}
 	return strings.TrimSuffix(strings.TrimSuffix(fmt.Sprintf("%.1f", f), "0"), ".") + " " + units[i]
 }
+
+// exportedBoardRole is the role a board_members row (bm) is exported with:
+// the role it grants without any edit link. A row an edit link made or
+// upgraded (via_link_id set, or prior_role kept for when the grant ends)
+// exports its prior_role, or nothing, whether the link is live, expired or
+// revoked; the share sweeper rewrites such rows the same way, and
+// access.BoardMemberRoleSQL already treats a dead link's row so. Links are
+// never re-created on import, so neither is what they granted.
+const exportedBoardRole = `(CASE WHEN bm.via_link_id IS NOT NULL OR bm.prior_role IS NOT NULL THEN coalesce(bm.prior_role, '') ELSE bm.role END)`
