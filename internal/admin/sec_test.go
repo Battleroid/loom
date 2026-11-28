@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/Battleroid/loom/internal/auth"
-	"github.com/Battleroid/loom/internal/testutil"
 )
 
 // A5: a password change rotates the session it was made from. The browser
@@ -52,5 +51,4 @@ func TestSecA5PasswordChangeRotatesSession(t *testing.T) {
 	if n != 1 {
 		t.Errorf("%d sessions left, want the new one only", n)
 	}
-	_ = testutil.Do
 }

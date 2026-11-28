@@ -72,7 +72,7 @@ A Gitea sign-in never takes over a local account with the same username: a Gitea
 
 In practice few accounts qualify. Accounts made at `/setup` or with `loom-server admin create-user` always have a password. Accounts an admin makes in **Users** without a password (possible only while password sign-in is off) have an address that counts as unverified. So linking by email mostly fires for an account an earlier SSO sign-in created (its address came from the provider), for example when `LOOM_OIDC_ISSUER` changes and the old identity no longer matches.
 
-Gitea's `email_verified` claim may not mean that anyone confirmed the address: depending on its mail settings (`REGISTER_EMAIL_CONFIRM`, admin-created users), Gitea can report an address as verified that no one ever proved they own. Turn linking on only if you trust the addresses your Gitea reports.
+Gitea's `email_verified` claim may not mean that anyone confirmed the address: depending on how the Gitea instance is set up, it can report an address as verified that no one ever proved they own. Turn linking on only if you trust the addresses your Gitea reports.
 
 ## SSO only
 

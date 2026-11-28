@@ -295,7 +295,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   ```
 
   `owner` is true for the project owner. Their role can't be changed or removed here (`409`). Project lists have `boardRole: ""`.
-- **Adding.** `POST …/members {"user":"<username or email>","role"}` returns `201` with the list. It answers `404` when there is no active user by that name or email, and `422` for a bad role. An email must be a whole address; it matches case-insensitively and nothing else (no prefixes). A miss stays a `404`: the `201`'s list shows a hit, so a uniform answer would hide nothing. Instead lookups are limited to 30 an hour per user (`429` with `Retry-After`); an add counts, hit or miss, and so does a `PUT` for someone not yet in the list.
+- **Adding.** `POST …/members {"user":"<username or email>","role"}` returns `201` with the list. It answers `404` when there is no active user by that name or email, and `422` for a bad role. An email must be a whole address; it matches case-insensitively and nothing else (no prefixes). A miss stays a `404`: the `201`'s list shows a hit, so a uniform answer would hide nothing. Instead lookups are limited to 30 an hour per user (`429` with `Retry-After`); an add counts, hit or miss, and so does a `PUT` for someone not yet in the list. Site admins are exempt.
 - **Changing.** `PUT …/members/{userId} {"role"}` returns `200` with the list. For someone not yet in the list it costs one lookup (see Adding).
 - **Removing.** `DELETE …/members/{userId}` returns `200` with the list, or `404` when the user has no row.
 

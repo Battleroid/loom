@@ -78,6 +78,20 @@ func TestSecP5RedeemRacesRevoke(t *testing.T) {
 	if strings.Contains(body, board) {
 		t.Error("bob's home page lists the board")
 	}
+	// A fresh edit link still works for bob: the leftover row is not
+	// mistaken for an editor role, and the sweep rewrites the rest.
+	bc := s.SignIn(t, bob.ID)
+	if st, _ := e.join(bc, e.link(oc, board, "edit", 0).URL); st != http.StatusSeeOther {
+		t.Fatalf("join a new link: %d", st)
+	}
+	if r := e.role(bob.ID, board); r != access.Editor {
+		t.Errorf("bob after joining a new link: %q", r)
+	}
+	s.App.Share.SweepExpired(ctx)
+	var left int
+	if err := s.App.DB.R.QueryRow(`SELECT count(*) FROM board_members WHERE via_link_id = ?`, l.Link.ID).Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d rows still name the revoked link (%v)", left, err)
+	}
 }
 
 // A2 / P6: member lookups (by name or email, and a PUT for someone not

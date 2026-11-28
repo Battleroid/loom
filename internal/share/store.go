@@ -552,12 +552,14 @@ func (s *Store) strings(ctx context.Context, q string, args ...any) ([]string, e
 
 // expireTx rewrites the board_members rows that edit links made once those
 // links have expired, as a revoke does: a row with a prior_role goes back to
-// it, any other row is deleted. With boardID and userID set it touches only
+// it, any other row is deleted. Rows left behind by a revoked link (a
+// redemption that raced the revoke) are rewritten the same way. With
+// boardID and userID set it touches only
 // that one row (RedeemEdit); empty, every expired row (the sweeper). It
 // returns the pairs it changed.
 func (s *Store) expireTx(ctx context.Context, tx *sql.Tx, boardID, userID string) ([]Pair, error) {
 	q := `SELECT bm.board_id, bm.user_id, bm.via_link_id FROM board_members bm JOIN share_links l ON l.id = bm.via_link_id
-		WHERE l.expires_at IS NOT NULL AND l.expires_at <= ?`
+		WHERE (l.revoked_at IS NOT NULL OR (l.expires_at IS NOT NULL AND l.expires_at <= ?))`
 	args := []any{db.Millis(s.now())}
 	if boardID != "" {
 		q += ` AND bm.board_id = ? AND bm.user_id = ?`

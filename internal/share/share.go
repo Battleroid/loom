@@ -308,9 +308,14 @@ func readMember(r *http.Request, needUser bool) (memberIn, access.Role, error) {
 // Finding someone by name or address, or giving a role to someone who has
 // none here, tells the caller who that is (the answer lists them), so it is
 // limited per user: enough to share with a household, too few to map
-// addresses or the user ids guests see to people.
+// addresses or the user ids guests see to people. Site admins are exempt:
+// /api/admin/users already shows them every account.
 func (s *Service) memberLookup(w http.ResponseWriter, r *http.Request) bool {
-	ok, wait := s.members.Allow("members:" + auth.FromContext(r.Context()).UserID)
+	p := auth.FromContext(r.Context())
+	if p.IsAdmin() {
+		return true // admins see every account in /api/admin/users anyway
+	}
+	ok, wait := s.members.Allow("members:" + p.UserID)
 	if !ok {
 		w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
 		s.d.Errors.Error(w, r, http.StatusTooManyRequests, "Too many people looked up. Try again in "+waitWords(wait)+".")
