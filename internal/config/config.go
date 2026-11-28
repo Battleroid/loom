@@ -35,6 +35,9 @@ type Config struct {
 
 	OIDC          OIDC
 	PasswordLogin bool // default true; false allows SSO only
+	// RequireMFA is who must set up a second factor for password sign-in:
+	// "off" (default), "admins" or "all" (LOOM_REQUIRE_MFA).
+	RequireMFA string
 
 	MaxUpload     int64  // M4, default 200 MiB
 	MaxBoardBytes int64  // M4, default 2 GiB
@@ -116,6 +119,12 @@ func Load(getenv func(string) string) (*Config, error) {
 	c.PasswordLogin = l.boolean("PASSWORD_LOGIN", true)
 	if !c.PasswordLogin && !c.OIDC.Enabled() {
 		l.fail("LOOM_PASSWORD_LOGIN=false needs SSO (LOOM_OIDC_ISSUER), or nobody can sign in")
+	}
+
+	switch c.RequireMFA = strings.ToLower(l.str("REQUIRE_MFA", "off")); c.RequireMFA {
+	case "off", "admins", "all":
+	default:
+		l.fail("LOOM_REQUIRE_MFA must be off, admins or all")
 	}
 
 	c.MaxUpload = l.size("MAX_UPLOAD", 200<<20)

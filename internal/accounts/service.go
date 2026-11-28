@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/Battleroid/loom/internal/auth"
@@ -43,7 +44,10 @@ type Service struct {
 	lim      limits
 	kick     Kicker // nil until SetKicker
 
-	cookieSession, cookieOIDC string
+	totpSeal *auth.Sealer              // authenticator-app secrets at rest (totp.go)
+	totpAt   atomic.Pointer[time.Time] // nil: codes are checked against the clock; tests fix it
+
+	cookieSession, cookieOIDC, cookieAuthPrefix string
 }
 
 type limits struct {
@@ -51,6 +55,11 @@ type limits struct {
 	loginAccount *ratelimit.Limiter // failed attempts per (account, address); unknown names per (name, address)
 	oidc         *ratelimit.Limiter
 	setup        *ratelimit.Limiter
+	// mfa: second-factor codes per (account, client address), like
+	// loginAccount but its own budget: only a good factor resets it, never
+	// the password step.
+	mfa          *ratelimit.Limiter
+	passkeyBegin *ratelimit.Limiter // passkey ceremonies started, per client address
 }
 
 // New builds the service. Call Register to add its routes.
@@ -64,13 +73,19 @@ func New(d Deps) (*Service, error) {
 			loginAccount: ratelimit.New(5, 15*time.Minute, 5),
 			oidc:         ratelimit.New(20, time.Minute, 20),
 			setup:        ratelimit.New(10, time.Minute, 10),
+			mfa:          ratelimit.New(5, 15*time.Minute, 5),
+			passkeyBegin: ratelimit.New(30, time.Minute, 30),
 		},
 	}
 	prefix := ""
 	if d.Cfg.Secure() {
 		prefix = "__Host-" // requires Secure, Path=/ and no Domain
 	}
-	s.cookieSession, s.cookieOIDC = prefix+"loom_session", prefix+"loom_oidc"
+	s.cookieSession, s.cookieOIDC, s.cookieAuthPrefix = prefix+"loom_session", prefix+"loom_oidc", prefix+"loom_auth_"
+	var err error
+	if s.totpSeal, err = auth.NewSealer(totpSealLabel, d.Cfg.SecretKey); err != nil {
+		return nil, err
+	}
 	if d.Cfg.OIDC.Enabled() {
 		var err error
 		if s.oidc, err = newOIDCFlow(d.Cfg, d.OIDCClient); err != nil {
@@ -136,6 +151,7 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("POST /setup", s.setupSubmit, web.Public(), web.Redact())
 	r.HandleFunc("GET /auth/oidc/start", s.oidcStart, web.Public())
 	r.HandleFunc("GET /auth/oidc/callback", s.oidcCallback, web.Public(), web.Redact())
+	s.registerMFA(r)
 }
 
 // Run does the background work until ctx ends: it writes batched
@@ -160,6 +176,9 @@ func (s *Service) Run(ctx context.Context) {
 			if err := s.sessions.Sweep(ctx); err != nil {
 				s.d.Log.Warn("session sweep", "err", err)
 			}
+			if err := s.sweepChallenges(ctx); err != nil {
+				s.d.Log.Warn("challenge sweep", "err", err)
+			}
 		}
 	}
 }
@@ -170,12 +189,18 @@ func (s *Service) Authenticate(r *http.Request) (*auth.Principal, error) {
 	if err != nil || c.Value == "" {
 		return nil, nil
 	}
-	p, err := s.sessions.Principal(r.Context(), c.Value)
+	p, si, err := s.sessions.lookup(r.Context(), c.Value)
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil // a stale or unknown cookie is just anonymous
 	}
 	if p != nil && !s.d.Cfg.PasswordLogin {
 		p.MustChangePassword = false // it could never be changed: passwords are off
+	}
+	// LOOM_REQUIRE_MFA covers password sessions only: an SSO sign-in
+	// leaves the second factor to the provider, and a passkey sign-in is
+	// one. Decided per request from the factor tables.
+	if p != nil && s.mfaOffered(si.HasPassword) && si.Method == MethodPassword && !si.HasMFA && s.policyCovers(p.Role) {
+		p.MustEnrollMFA = true
 	}
 	return p, err
 }
@@ -216,7 +241,7 @@ func (s *Service) signIn(ctx context.Context, w http.ResponseWriter, r *http.Req
 	var raw string
 	err := s.d.DB.Tx(ctx, func(tx *sql.Tx) error {
 		var err error
-		if raw, err = s.sessions.Create(ctx, tx, u.ID, actor.IP, r.UserAgent()); err != nil {
+		if raw, err = s.sessions.CreateVia(ctx, tx, u.ID, actor.IP, r.UserAgent(), sessionMethod(method)); err != nil {
 			return err
 		}
 		if err := s.store.touchLoginTx(ctx, tx, u.ID); err != nil {

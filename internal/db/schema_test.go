@@ -37,7 +37,7 @@ func TestSchemaRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ranges := [][2]int{{100, 199}, {200, 299}, {400, 499}, {500, 599}, {600, 699}, {700, 799}}
+	ranges := [][2]int{{100, 199}, {200, 299}, {300, 399}, {400, 499}, {500, 599}, {600, 699}, {700, 799}}
 	for _, m := range ms {
 		ok := false
 		for _, r := range ranges {

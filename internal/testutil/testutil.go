@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -39,6 +40,7 @@ type setup struct {
 	env        map[string]string
 	oidcClient *http.Client
 	logw       io.Writer
+	host       string
 }
 
 // Env sets a LOOM_* variable (without the prefix), e.g. Env("OIDC_NAME", "Gitea").
@@ -46,6 +48,12 @@ func Env(k, v string) Option { return func(s *setup) { s.env["LOOM_"+k] = v } }
 
 // OIDCClient sets the HTTP client the server uses to reach the OIDC provider.
 func OIDCClient(c *http.Client) Option { return func(s *setup) { s.oidcClient = c } }
+
+// Host serves the instance as https://host:<port> (LOOM_PUBLIC_URL) instead
+// of 127.0.0.1, for passkeys: WebAuthn refuses IP addresses. Clients
+// still reach the test listener. host must be in the test certificate
+// ("example.com").
+func Host(host string) Option { return func(s *setup) { s.host = host } }
 
 // LogTo sends the server's log to w (safe for concurrent writes).
 func LogTo(w io.Writer) Option { return func(s *setup) { s.logw = w } }
@@ -68,6 +76,9 @@ func NewServer(t testing.TB, opts ...Option) *Server {
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
 	s.env["LOOM_PUBLIC_URL"] = ts.URL
+	if s.host != "" {
+		s.env["LOOM_PUBLIC_URL"] = "https://" + net.JoinHostPort(s.host, ts.URL[strings.LastIndex(ts.URL, ":")+1:])
+	}
 	cfg, err := config.Load(func(k string) string { return s.env[k] })
 	if err != nil {
 		t.Fatalf("config: %v", err)
@@ -88,7 +99,7 @@ func NewServer(t testing.TB, opts ...Option) *Server {
 	h.Store(a.Handler())
 	in := httptest.NewServer(a.InternalHandler())
 	t.Cleanup(in.Close)
-	return &Server{App: a, URL: ts.URL, Internal: in, srv: ts}
+	return &Server{App: a, URL: s.env["LOOM_PUBLIC_URL"], Internal: in, srv: ts}
 }
 
 // Client returns an HTTPS client with its own cookie jar (one browser) that
@@ -96,7 +107,7 @@ func NewServer(t testing.TB, opts ...Option) *Server {
 func (s *Server) Client() *http.Client {
 	jar, _ := cookiejar.New(nil)
 	return &http.Client{
-		Transport:     s.srv.Client().Transport,
+		Transport:     s.transport(),
 		Jar:           jar,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -157,4 +168,20 @@ func (s *Server) SignIn(t testing.TB, uid string) *http.Client {
 	u, _ := url.Parse(s.URL)
 	c.Jar.SetCookies(u, []*http.Cookie{{Name: s.App.Accounts.SessionCookie(), Value: raw, Path: "/", Secure: true}})
 	return c
+}
+
+// transport trusts the test certificate and dials the test listener
+// whatever host the URL names (Host).
+func (s *Server) transport() http.RoundTripper {
+	t := s.srv.Client().Transport.(*http.Transport).Clone()
+	addr := s.srv.Listener.Addr().String()
+	public := strings.TrimPrefix(s.URL, "https://")
+	t.DialContext = func(ctx context.Context, network, to string) (net.Conn, error) {
+		if to == public {
+			to = addr
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, network, to)
+	}
+	return t
 }

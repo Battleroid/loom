@@ -30,6 +30,12 @@ type Principal struct {
 	// admin gave it. Until it is changed, pages redirect to /password and
 	// APIs answer 403 (web.Router).
 	MustChangePassword bool
+
+	// MustEnrollMFA: LOOM_REQUIRE_MFA covers this password session's user
+	// and they have no second factor yet. Until they set one up, pages
+	// redirect to the two-factor settings and other APIs answer 403
+	// (web.Router), after any temporary password is changed.
+	MustEnrollMFA bool
 }
 
 // IsAdmin reports whether the principal is a site admin. Nil is not.

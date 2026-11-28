@@ -1,0 +1,11 @@
+/* Two-factor authentication: the settings section (templates/_partials/mfa.html)
+   and the second sign-in step (templates/auth/mfa.html). Kit components do the
+   rest; this only tints the round leads and spaces the QR code. */
+.loom-mfa { margin-block: var(--space-4); }
+.loom-mfa__lead { border-radius: 50%; }
+.loom-mfa__lead[data-status="ok"] { color: var(--ok); background: var(--ok-tint); }
+.loom-mfa__lead[data-status="warn"] { color: var(--warn); background: var(--warn-tint); }
+.loom-mfa .pb-item__desc { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.loom-mfa__qr { justify-self: center; }
+.loom-mfa-code { letter-spacing: 0.2em; }
+.loom-mfa-form { display: grid; gap: var(--space-3); }

@@ -57,8 +57,9 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("GET /api/admin/users", s.listUsers, web.Admin())
 	r.HandleFunc("POST /api/admin/users", s.createUser, web.Admin())
 	r.HandleFunc("PATCH /api/admin/users/{id}", s.updateUser, web.Admin())
+	r.HandleFunc("POST /api/admin/users/{id}/mfa/reset", s.resetMFA, web.Admin())
 
-	r.HandleFunc("GET /settings", s.settingsPage, web.SignedIn())
+	r.HandleFunc("GET /settings", s.settingsPage, web.SignedIn(), web.MFASetup())
 	r.HandleFunc("PATCH /api/me", s.updateMe, web.SignedIn())
 	r.HandleFunc("GET /password", s.passwordPage, web.SignedIn(), web.PasswordChange())
 	r.HandleFunc("POST /api/me/password", s.changePassword, web.SignedIn(), web.PasswordChange())
@@ -107,6 +108,15 @@ type User struct {
 	CreatedAt   time.Time  `json:"createdAt"`
 	LastLoginAt *time.Time `json:"lastLoginAt"`
 	Identities  []Identity `json:"identities"`
+	MFA         MFA        `json:"mfa"`
+}
+
+// MFA is a user's second factors as the admin page shows them.
+type MFA struct {
+	Enabled      bool `json:"enabled"` // a passkey or an authenticator app
+	TOTP         bool `json:"totp"`
+	Passkeys     int  `json:"passkeys"`
+	RecoveryLeft int  `json:"recoveryLeft"`
 }
 
 func (s *Service) users(ctx context.Context, where string, args ...any) ([]User, error) {
@@ -134,6 +144,14 @@ func (s *Service) users(ctx context.Context, where string, args ...any) ([]User,
 	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	factors, err := s.d.Accounts.Store().AllFactors(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		f := factors[out[i].ID]
+		out[i].MFA = MFA{Enabled: f.Any(), TOTP: f.TOTP, Passkeys: f.Passkeys, RecoveryLeft: f.RecoveryLeft}
 	}
 	irows, err := s.d.DB.R.QueryContext(ctx, `SELECT user_id, provider, coalesce(username, ''), coalesce(email, '') FROM user_identities ORDER BY created_at`)
 	if err != nil {
@@ -171,9 +189,15 @@ func (s *Service) usersPage(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	me := auth.FromContext(r.Context()).UserID
+	mine, err := s.d.Accounts.MFAStatus(r.Context(), me) // what the reset dialog asks the admin for
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	s.d.Render.Page(w, r, http.StatusOK, "admin/users", web.Page{
 		Title: "Users", Scripts: []string{"js/admin.js"}, Styles: []string{"css/perms.css"},
-		Data: map[string]any{"Users": us, "Me": auth.FromContext(r.Context()).UserID, "PasswordLogin": s.d.PasswordLogin},
+		Data: map[string]any{"Users": us, "Me": me, "PasswordLogin": s.d.PasswordLogin, "MyMFA": mine, "OIDCName": s.d.OIDCName},
 	})
 }
 
@@ -378,9 +402,19 @@ func (s *Service) settingsPage(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	mfa, err := s.d.Accounts.MFAStatus(r.Context(), p.UserID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	scripts := []string{"js/settings.js"}
+	if mfa.Available {
+		scripts = append(scripts, "js/mfa.js")
+	}
 	s.d.Render.Page(w, r, http.StatusOK, "admin/settings", web.Page{
-		Title: "Settings", Scripts: []string{"js/settings.js"}, Styles: []string{"css/perms.css"},
-		Data: map[string]any{"User": u, "DisplayName": display.String, "PasswordLogin": s.d.PasswordLogin, "OIDCName": s.d.OIDCName},
+		Title: "Settings", Scripts: scripts, Styles: []string{"css/perms.css", "css/mfa.css"},
+		Data: map[string]any{"User": u, "DisplayName": display.String, "PasswordLogin": s.d.PasswordLogin, "OIDCName": s.d.OIDCName,
+			"MFA": mfa, "MustEnrollMFA": p.MustEnrollMFA},
 	})
 }
 
@@ -482,6 +516,7 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
 	// gets a fresh one, so a copy of its old cookie is worth nothing.
 	actor := accounts.Actor(r)
 	var fresh string
+	method := s.d.Accounts.Sessions().MethodOf(ctx, p.SessionID) // the new session signed in the same way
 	err = s.d.DB.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?`, hash, db.Millis(s.now()), p.UserID); err != nil {
 			return err
@@ -490,7 +525,7 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var err error
-		if fresh, err = s.d.Accounts.Sessions().Create(ctx, tx, p.UserID, actor.IP, r.UserAgent()); err != nil {
+		if fresh, err = s.d.Accounts.Sessions().CreateVia(ctx, tx, p.UserID, actor.IP, r.UserAgent(), method); err != nil {
 			return err
 		}
 		a := actor
@@ -524,4 +559,32 @@ func (s *Service) passwordPage(w http.ResponseWriter, r *http.Request) {
 		Title: "Choose a password", Scripts: []string{"js/password.js"}, NoReferrer: true,
 		Data: map[string]any{"Username": p.Username, "Next": next},
 	})
+}
+
+// resetMFA handles POST /api/admin/users/{id}/mfa/reset with the admin's
+// own proof ({"current","code"|"passkey"}, as in accounts.Proof): every
+// second factor of the user goes, their sessions end and their sockets
+// close (accounts.AdminResetMFA). They sign in with the password alone
+// next time and can set a factor up again.
+func (s *Service) resetMFA(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("id")
+	if !ids.Valid(uid) {
+		s.fail(w, r, accounts.ErrNotFound)
+		return
+	}
+	var pr accounts.Proof
+	if err := web.DecodeJSON(r, &pr); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.d.Accounts.AdminResetMFA(r, uid, pr); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	u, err := s.user(r.Context(), uid)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]any{"user": u})
 }

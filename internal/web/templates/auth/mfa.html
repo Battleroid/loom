@@ -1,0 +1,35 @@
+{{/* The second step of a password sign-in (internal/accounts/mfalogin.go),
+     ported from snap-share. The code forms post to /login/2fa (totp.go);
+     the passkey button is js/webauthn.js (data-webauthn="mfa"). */}}
+{{define "content"}}{{$d := .Data}}<div class="pb-auth__card" data-mfa-step>
+  {{template "auth.brand" .}}
+  <h1 class="pb-auth__title">Two-factor authentication</h1>
+  {{with $d.Username}}<p class="pb-auth__sub">Signing in as <b>{{.}}</b>.</p>{{end}}
+  {{with $d.Error}}{{template "notice.error" .}}{{end}}
+
+  {{if $d.Passkeys}}
+  <div class="pb-notice" data-status="down" role="alert" data-webauthn-error hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title"></p></div>
+  <button class="pb-btn{{if not $d.TOTP}} pb-btn--primary{{end}} pb-btn--block" type="button" data-webauthn="mfa"><span class="pb-icon pb-icon--key" aria-hidden="true"></span>Use a passkey or security key</button>
+  {{if $d.TOTP}}<div class="pb-auth__or">or</div>{{end}}
+  {{end}}
+
+  {{if $d.TOTP}}<form class="pb-form loom-mfa-form" method="post" action="/login/2fa" autocomplete="off" data-form="mfa-totp">
+    <input type="hidden" name="kind" value="totp">
+    <div class="pb-field"{{if $d.Error}} data-invalid{{end}}><label class="pb-field__label" for="mfa-code">Code from your authenticator app</label><span class="pb-input"><input id="mfa-code" class="pb-mono loom-mfa-code" name="code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus spellcheck="false"></span></div>
+    <button class="pb-btn pb-btn--primary pb-btn--block" type="submit">Continue</button>
+  </form>{{end}}
+
+  {{if $d.RecoveryLeft}}<details class="pb-details"{{if not (or $d.TOTP $d.Passkeys)}} open{{end}} data-mfa-recovery>
+    <summary>Use a recovery code<span class="pb-details__meta">{{$d.RecoveryLeft}} left</span></summary>
+    <div class="pb-details__body">
+      <form class="pb-form loom-mfa-form" method="post" action="/login/2fa" autocomplete="off" data-form="mfa-recovery">
+        <input type="hidden" name="kind" value="recovery">
+        <div class="pb-field"><label class="pb-field__label" for="mfa-recovery">Recovery code</label><span class="pb-input"><input id="mfa-recovery" class="pb-mono" name="code" maxlength="24" required autocomplete="off" spellcheck="false"></span><p class="pb-field__help">Each one works once.</p></div>
+        <button class="pb-btn pb-btn--block" type="submit">Continue</button>
+      </form>
+    </div>
+  </details>{{end}}
+
+  {{if not (or $d.TOTP $d.Passkeys $d.RecoveryLeft)}}<div class="pb-notice" data-status="warn" role="status"><span class="pb-icon pb-icon--status-warn" aria-hidden="true"></span><p class="pb-notice__title">No way to finish signing in.</p><p class="pb-notice__body">Ask an admin to reset two-factor authentication for your account (<code>loom-server admin reset-mfa</code>).</p></div>{{end}}
+  <p class="pb-auth__foot"><a class="pb-link pb-link--quiet" href="/login">Cancel</a></p>
+</div>{{end}}

@@ -52,6 +52,7 @@ Site admins have **Users** in the account menu (`/admin/users`):
 - **New user** creates a local account with a **temporary password** you give them yourself. At their first sign-in they must choose their own (at least 10 characters) before anything else works. The list marks accounts that still have a temporary password.
 - Change someone's site role between user and admin, or **disable** the account. Disabling signs them out everywhere and disconnects their open boards.
 - You cannot change your own role or status, and the last active admin can never be demoted or disabled.
+- The **2FA** column shows who has an authenticator app or passkeys. **Reset 2FA** removes them for someone who lost theirs: you confirm with your own password (and code), and they are signed out everywhere. See [Signing in safely](security.md#when-someone-loses-their-factors).
 - Accounts created by single sign-on appear here too, tagged "SSO". With Gitea groups configured, their site role follows their group; see [Gitea SSO](gitea-sso.md).
 
 Accounts can also be made from the command line, on the server:
@@ -73,6 +74,14 @@ printf '%s\n' 'a new long password' | docker compose exec -T loom \
 They must change it at their next sign-in (unless you add `--keep-password`), and every session they had ends at once, along with any boards they have open. The command waits about half a minute before it finishes, to close any board that was opening at that moment.
 
 Too many wrong passwords from one place lock sign-in for that account from that place only, for a few minutes; the account's owner can still sign in from anywhere else.
+
+If someone lost their authenticator app and passkeys (and their recovery codes), reset their two-factor authentication on the server:
+
+```sh
+docker compose exec loom loom-server admin reset-mfa --username ines
+```
+
+Their password stays; every session ends and their open boards close. Everyone with a password can turn on two-factor authentication in Settings, and `LOOM_REQUIRE_MFA` can require it; see [Signing in safely](security.md).
 
 ## Archived and deleted
 

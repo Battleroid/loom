@@ -59,3 +59,43 @@ document.addEventListener('click', async (e) => {
 });
 
 if (dlg) enterClicks(dlg, () => dlg.querySelector('[data-user-create]'));
+
+// Reset 2FA: the admin confirms it's them (password and, with their own
+// second factor, a code) in dialog#mfa-reset-dialog; the user's factors go,
+// their sessions end and their boards close (POST /api/admin/users/{id}/mfa/reset).
+const resetDlg = document.getElementById('mfa-reset-dialog');
+let resetting = null;
+document.addEventListener('click', (e) => {
+  const b = e.target instanceof Element ? e.target.closest('button[data-user-mfa-reset]') : null;
+  if (!b || !resetDlg) return;
+  const row = b.closest('[data-user-row]');
+  resetting = row.dataset.userId;
+  resetDlg.querySelector('form').reset();
+  resetDlg.querySelector('[data-mfa-reset-title]').textContent = `Reset two-factor authentication for ${row.dataset.username}?`;
+  resetDlg.querySelector('[data-mfa-reset-err]').hidden = true;
+  resetDlg.showModal();
+});
+resetDlg?.querySelector('form').addEventListener('submit', async (e) => {
+  if (e.submitter?.value !== 'go') return;
+  e.preventDefault();
+  const form = e.currentTarget;
+  if (!form.reportValidity()) return;
+  const f = new FormData(form);
+  const btn = e.submitter;
+  const box = resetDlg.querySelector('[data-mfa-reset-err]');
+  btn.disabled = true;
+  box.hidden = true;
+  try {
+    await api('POST', `/api/admin/users/${encodeURIComponent(resetting)}/mfa/reset`, {
+      current: String(f.get('current') || ''), code: String(f.get('code') || '').trim(),
+    });
+    resetDlg.close('done');
+    location.reload();
+  } catch (x) {
+    box.querySelector('[data-mfa-reset-err-text]').textContent = x.message;
+    box.hidden = false;
+  } finally {
+    btn.disabled = false;
+  }
+});
+if (resetDlg) enterClicks(resetDlg, () => resetDlg.querySelector('[data-mfa-reset-go]'));

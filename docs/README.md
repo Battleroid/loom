@@ -5,6 +5,7 @@
 - [deploy.md](deploy.md): install on a homelab server: DNS, TLS, other reverse proxies, secrets, upgrades, health checks, troubleshooting
 - [configuration.md](configuration.md): every environment variable
 - [gitea-sso.md](gitea-sso.md): sign-in with Gitea or another OIDC provider, groups, SSO-only mode
+- [security.md](security.md): two-factor authentication (authenticator apps, passkeys, recovery codes), `LOOM_REQUIRE_MFA`, sign-in limits and account recovery
 - [backups.md](backups.md): online backup, restore and scheduling
 - [maintenance.md](maintenance.md): dependency updates, vulnerability scanning, which checks to require
 
