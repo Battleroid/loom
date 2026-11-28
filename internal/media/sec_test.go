@@ -56,6 +56,10 @@ func TestSecC1BombUploadsStayCheap(t *testing.T) {
 		if tm != "" {
 			t.Fatalf("a bomb got a thumbnail (%s)", tm)
 		}
+		// And /thumb never serves the bomb itself in its place.
+		if r, _ := e.get(t, e.owner, "/m/"+id+"/thumb"); r.StatusCode != http.StatusNotFound || r.Header.Get(media.NoThumbHeader) != "large" {
+			t.Fatalf("a bomb's /thumb: %d %q", r.StatusCode, r.Header.Get(media.NoThumbHeader))
+		}
 	}
 }
 

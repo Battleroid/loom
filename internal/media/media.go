@@ -602,17 +602,18 @@ func humanSize(n int64) string {
 	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64) + " " + units[i]
 }
 
-// maxStandIn is the largest original /thumb serves for an image that has no
-// thumbnail but would need one (one the server can't decode, such as an
-// animated WebP).
+// maxStandIn is the largest original /thumb serves for a WebP that has no
+// thumbnail but would need one: the decoder can't read animated WebP, which
+// browsers play.
 const maxStandIn = 16 << 20
 
 // standsIn reports whether an image without a thumbnail is served as its
-// own: small enough not to need one, or within the decode caps and small
-// on disk. Anything bigger is a 404 on /thumb (C4).
+// own: small enough not to need one, or a WebP within the decode caps and
+// small on disk. Anything else (too large, too costly, a failed or timed-out
+// decode) is a 404 on /thumb (C4).
 func standsIn(m *Media) bool {
 	if max(m.W, m.H) <= ThumbSize {
 		return true
 	}
-	return int64(m.W)*int64(m.H) <= maxPixels && m.Size <= maxStandIn
+	return m.Mime == "image/webp" && int64(m.W)*int64(m.H) <= maxPixels && m.Size <= maxStandIn
 }

@@ -4,6 +4,7 @@ package exportimport_test
 // O2, O5, O6): each one is a proof of concept turned around.
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Battleroid/loom/internal/exportimport"
+	"github.com/Battleroid/loom/internal/testutil"
 )
 
 // forgeUnfurls rewrites unfurls.json in an export of src.
@@ -362,4 +364,74 @@ func TestSecExportBoardRoleFromDeadLink(t *testing.T) {
 			t.Fatalf("board members %v, want %v", got, want)
 		}
 	}
+}
+
+// C3: an import's new link previews count toward the board quota, and a
+// preview may carry no more assets than a fetch would keep.
+func TestSecC3ImportPreviewQuota(t *testing.T) {
+	a := newInst(t)
+	src := a.seed()
+	zipb := mustExport(t, a, src, "")
+
+	// Room for the board's media, not for its preview's assets as well.
+	b := newInst(t, testutil.Env("MAX_BOARD_BYTES", strconv.Itoa(len(src.png)+100)), testutil.Env("MAX_UPLOAD", strconv.Itoa(len(src.png)+100)))
+	imp, _ := b.userBoard("imp")
+	if res, body := b.importZip(imp.c, zipb, ""); res.StatusCode != 413 {
+		t.Fatalf("over quota with previews: %d %s", res.StatusCode, body)
+	}
+
+	// Ten assets on one preview.
+	files := readZip(t, zipb)
+	var us []map[string]any
+	_ = json.Unmarshal(files["unfurls.json"], &us)
+	as := us[0]["assets"].([]any)
+	first := as[0].(map[string]any)
+	add := map[string][]byte{}
+	for i := len(as); i < 10; i++ {
+		c := map[string]any{}
+		for k, v := range first {
+			c[k] = v
+		}
+		c["id"] = "extra" + strconv.Itoa(i)
+		add["unfurl-assets/extra"+strconv.Itoa(i)] = files["unfurl-assets/"+first["id"].(string)]
+		as = append(as, c)
+	}
+	us[0]["assets"] = as
+	add["unfurls.json"], _ = json.Marshal(us)
+	forged := repack(t, files, add)
+	if res, body := a.importZip(src.ann, forged, ""); res.StatusCode != 422 || !strings.Contains(string(body), "more assets") {
+		t.Fatalf("ten assets: %d %s", res.StatusCode, body)
+	}
+}
+
+// repack writes files (with add over them) as an archive whose manifest
+// lists every entry.
+func repack(t *testing.T, files, add map[string][]byte) []byte {
+	t.Helper()
+	all := map[string][]byte{}
+	for k, v := range files {
+		all[k] = v
+	}
+	for k, v := range add {
+		all[k] = v
+	}
+	var m map[string]any
+	_ = json.Unmarshal(all["manifest.json"], &m)
+	delete(all, "manifest.json")
+	var list []map[string]any
+	for k, v := range all {
+		list = append(list, map[string]any{"path": k, "size": len(v), "sha256": sha256Hex(v)})
+	}
+	m["files"] = list
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for k, v := range all {
+		w, _ := zw.Create(k)
+		_, _ = w.Write(v)
+	}
+	mb, _ := json.Marshal(m)
+	w, _ := zw.Create("manifest.json")
+	_, _ = w.Write(mb)
+	_ = zw.Close()
+	return out.Bytes()
 }

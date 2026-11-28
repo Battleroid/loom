@@ -200,6 +200,21 @@ func (s *Service) Import(ctx context.Context, zipPath string, who Importer, opts
 			rm.unfurls[u.ID] = local
 		}
 	}
+	// New previews' assets count toward the boards that show them; any board
+	// may show them all, so together they must fit one board (C3).
+	var ubytes int64
+	for _, u := range unfurls {
+		for _, as := range u.assets {
+			ubytes += as.Size
+		}
+	}
+	var most int64
+	for _, n := range perBoard {
+		most = max(most, n)
+	}
+	if s.d.Cfg.MaxBoardBytes > 0 && most+ubytes > s.d.Cfg.MaxBoardBytes {
+		return nil, web.Errorf(http.StatusRequestEntityTooLarge, "A board in this export has more than %s of media and link previews, the most this server keeps per board.", humanSize(s.d.Cfg.MaxBoardBytes))
+	}
 
 	// Docs: validate, rewrite, and build the Yjs state through the sidecar.
 	minted := map[string]bool{}
@@ -403,7 +418,16 @@ func (s *Service) stageUnfurl(ctx context.Context, a *archive, u UnfurlMeta) (nu
 	// Everything is checked even when this server keeps its own preview of
 	// the URL: a bad archive is refused whatever is already here.
 	amap := map[string]string{}
+	// A fetch keeps at most 4 media, their posters and an icon, within the
+	// per-preview budget; an archive gets no more (C3).
+	if len(u.Assets) > 9 {
+		return nil, "", bad("unfurl %q has more assets than a preview may.", u.ID)
+	}
+	var total int64
 	for _, as := range u.Assets {
+		if total += as.Size; total > unfurl.MaxAssetTotal+s.d.Cfg.MaxUnfurlVideo {
+			return nil, "", bad("unfurl %q has more bytes than a preview may.", u.ID)
+		}
 		name := "unfurl-assets/" + as.ID
 		if as.Kind != "image" && as.Kind != "video" && as.Kind != "icon" {
 			return nil, "", bad("unfurl asset %q has an unknown kind.", as.ID)

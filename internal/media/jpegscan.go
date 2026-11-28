@@ -17,8 +17,9 @@ const (
 	// maxJPEGPasses caps the blocks all scans decode, in multiples of the
 	// image's own block count (one baseline pass). Progressive encoders
 	// write about 2-6 passes' worth (a DC scan over every component, then
-	// AC bands per component).
-	maxJPEGPasses = 12
+	// AC bands per component): 3,250 progressive JPEGs from a browser cache
+	// came to at most 5.3, Go's own progressive test files to 6.
+	maxJPEGPasses = 16
 )
 
 var errJPEGCost = errors.New("media: jpeg has too many scans to thumbnail")
