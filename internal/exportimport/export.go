@@ -30,6 +30,15 @@ type ExportOptions struct {
 	// StaleOK exports the last snapshot of a board whose newer edits could
 	// not be flushed (the CLI's --stale-ok), instead of failing.
 	StaleOK bool
+	// Exporter is the user id of whoever exports (the HTTP caller). Their
+	// own email is always written.
+	Exporter string
+	// Admin: the exporter is a site admin or the server operator (CLI).
+	// Only then do the emails of the project's owner and members go into
+	// the manifest. Anyone else's email is never written: authors are
+	// whatever user ids a doc names, and an owner can add any account as a
+	// member, so neither says the person agreed to share it (O2).
+	Admin bool
 }
 
 // ErrSyncDown is the answer when a board has edits newer than its snapshot
@@ -437,10 +446,35 @@ func (p *ExportPlan) users(ctx context.Context, ids []string) ([]UserMeta, error
 		if err != nil {
 			return nil, err
 		}
-		u.DisplayName, u.Email = display.String, email.String
+		u.DisplayName = display.String
+		if ok, err := p.mayShowEmail(ctx, u.ID); err != nil {
+			return nil, err
+		} else if ok {
+			u.Email = email.String
+		}
 		out = append(out, u)
 	}
 	return out, nil
+}
+
+// mayShowEmail is the email rule (O2): the exporter's own, and, for a site
+// admin or the CLI, that of the project's owner and of its project and
+// board members (not link guests). Everyone else ships username and
+// display name only.
+func (p *ExportPlan) mayShowEmail(ctx context.Context, userID string) (bool, error) {
+	if userID != "" && userID == p.opts.Exporter {
+		return true, nil
+	}
+	if !p.opts.Admin {
+		return false, nil
+	}
+	var ok bool
+	err := p.s.d.DB.R.QueryRowContext(ctx, `SELECT
+		EXISTS (SELECT 1 FROM projects WHERE id = ?1 AND owner_id = ?2) OR
+		EXISTS (SELECT 1 FROM project_members WHERE project_id = ?1 AND user_id = ?2) OR
+		EXISTS (SELECT 1 FROM board_members bm JOIN boards b ON b.id = bm.board_id
+			WHERE b.project_id = ?1 AND b.deleted_at IS NULL AND bm.user_id = ?2 AND bm.via_link_id IS NULL)`, p.id, userID).Scan(&ok)
+	return ok, err
 }
 
 func (p *ExportPlan) permissions(ctx context.Context, m *Manifest, boards map[string]bool) error {
@@ -454,26 +488,30 @@ func (p *ExportPlan) permissions(ctx context.Context, m *Manifest, boards map[st
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var mm MemberMeta
+			var uid string
 			var display, email sql.NullString
-			dst := []any{&mm.Username, &display, &email, &mm.Role}
+			dst := []any{&uid, &mm.Username, &display, &email, &mm.Role}
 			if withBoard {
 				dst = append(dst, &mm.Board)
 			}
 			if err := rows.Scan(dst...); err != nil {
 				return err
 			}
-			mm.DisplayName, mm.Email = display.String, email.String
+			mm.DisplayName = display.String
+			if p.opts.Admin || uid == p.opts.Exporter { // members are the owner's pick, not their own (O2)
+				mm.Email = email.String
+			}
 			if !withBoard || boards[mm.Board] {
 				*into = append(*into, mm)
 			}
 		}
 		return rows.Err()
 	}
-	if err := scan(`SELECT u.username, u.display_name, u.email, pm.role FROM project_members pm JOIN users u ON u.id = pm.user_id
+	if err := scan(`SELECT u.id, u.username, u.display_name, u.email, pm.role FROM project_members pm JOIN users u ON u.id = pm.user_id
 		WHERE pm.project_id = ? ORDER BY u.username`, []any{p.id}, &m.Members.Project, false); err != nil {
 		return err
 	}
-	if err := scan(`SELECT u.username, u.display_name, u.email, bm.role, bm.board_id FROM board_members bm JOIN users u ON u.id = bm.user_id
+	if err := scan(`SELECT u.id, u.username, u.display_name, u.email, bm.role, bm.board_id FROM board_members bm JOIN users u ON u.id = bm.user_id
 		JOIN boards b ON b.id = bm.board_id WHERE b.project_id = ? AND bm.via_link_id IS NULL ORDER BY bm.board_id, u.username`, []any{p.id}, &m.Members.Boards, true); err != nil {
 		return err
 	}

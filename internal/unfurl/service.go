@@ -646,7 +646,13 @@ func (s *Service) asset(w http.ResponseWriter, r *http.Request) {
 	web.SetRawHeaders(h)
 	h.Set("Content-Type", a.Mime)
 	h.Set("Cache-Control", "private, max-age=86400")
-	h.Set("ETag", fmt.Sprintf(`"%s"`, a.SHA256[:32]))
+	// Fetches and imports both hash the bytes, so the sha is always 64 hex;
+	// an older imported row may still carry a short one (O6).
+	etag := a.ID
+	if len(a.SHA256) >= 32 {
+		etag = a.SHA256[:32]
+	}
+	h.Set("ETag", fmt.Sprintf(`"%s"`, etag))
 	http.ServeContent(w, r, "", a.Created, f)
 }
 

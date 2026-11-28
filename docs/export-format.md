@@ -51,9 +51,9 @@ Nothing else may appear. An importer refuses an archive with any other entry. Ex
 - **`format`** is the version of this specification. Readers refuse a higher number ("Export format N is newer than this server supports.") and anything without one.
 - **`source`** is informational: `version` is the exporting server's release (`dev` for local builds), and `host` is the host part of its `LOOM_PUBLIC_URL`, never a scheme or path.
 - **`project`, `boards`.** A board's `settings` is its `settings_json` object. Boards are listed by creation time; deleted boards are not exported, nor are archived projects.
-- **`users`** holds only the authors that nodes and edges name in `by`, and only those that still have an account. Their emails are in the file, so treat an export as personal data.
+- **`users`** holds only the authors that nodes and edges name in `by`, and only those that still have an account. `email` is written only for the exporter themself, and, when a site admin (or the CLI) exports, for the project's owner and its project and direct board members. Everyone else has `username` and `displayName` only: a doc can name any account as an author, and an owner can add any account as a member, so neither means that person agreed to have their address shared. Treat an export as personal data all the same.
 - **`members`, `links`** appear only in an export made with `include=permissions`.
-  - `MemberMeta` is `{"board"?: boardId, "username", "displayName", "email", "role": "viewer|editor|owner"}`. Project members have no `board`. Board members joined through an edit link are left out (the link is what gives them their role).
+  - `MemberMeta` is `{"board"?: boardId, "username", "displayName", "email", "role": "viewer|editor|owner"}`. `email` follows the same rule as in `users`: it is `""` unless a site admin (or the CLI) exports, or the member is the exporter. Project members have no `board`. Board members joined through an edit link are left out (the link is what gives them their role).
   - `LinkMeta` is `{"board", "kind": "view|edit", "label", "created", "expires": ms|null, "lastUsed": ms|null, "uses"}`, for live (unrevoked) links. Tokens can't be exported, because only their hashes are stored, so links are listed for information and are never re-created.
 - **`files`** lists every other entry exactly once, with its uncompressed size and the sha256 of its bytes. `manifest.json` itself is not listed.
 
@@ -102,8 +102,9 @@ Every check runs before anything is written. Any failure refuses the whole archi
 - **Sizes.** The sum of declared uncompressed sizes may be at most twice `LOOM_MAX_IMPORT`. An entry over 1 MiB may expand at most 100 times its compressed size. The same limits are enforced on the bytes actually decompressed, whatever the headers say.
 - **Per-entry caps.**
   - `manifest.json`, `media.json` and `unfurls.json`: 16 MiB each.
-  - `doc.json` and `doc.bin`: 64 MiB each.
-  - One unfurl asset: 64 MiB.
+  - `doc.json`: 50 MiB, the sidecar's document cap; `doc.bin`: 64 MiB.
+  - Before a `doc.json` is decoded it is walked as a token stream, and refused past: 4,000,000 keys, values and brackets in all; 64 keys in any object but the `nodes` and `edges` maps; 1,024 items in a list; 32 levels of nesting; 1 KiB per key; 1 MiB per string, except a node's `text` (32 MiB); 1 MiB for one node's or edge's encoded `data` or `style`. These bound the heap an import needs, whatever the bytes are, and are well above what the canvas writes.
+  - One unfurl asset: 5 MiB for an image or icon, `LOOM_MAX_UNFURL_VIDEO` for a video, as for a fetch.
   - At most 1,000 boards, and 50,000 nodes and 50,000 edges per doc.
   - The rebuilt Yjs state of a board: at most 50 MiB, the sidecar's document cap.
 - **The manifest.**
@@ -131,17 +132,17 @@ Every check runs before anything is written. Any failure refuses the whole archi
 
 Every id is new: project, boards, media, previews and assets. Node and edge ids stay, because they are local to the doc.
 
-- **Authors.** Each `users` entry is matched to a local account by email, then by username, and `by` is rewritten to that account's id. With no match it becomes `""`, an imported user.
+- **Authors.** Each `users` entry is matched to a local account by email only, never by username (anyone can claim one), and only to an active account that is the importer or already shares a project with them, as owner or member. `by` is rewritten to that account's id. With no match it becomes `""`, an imported user. An address with an account the importer shares nothing with is unmatched exactly like one with no account, so the answer is no email oracle.
 - **Media.**
   - The bytes go through the same steps as an upload: hashed, sniffed from their first bytes, probed and thumbnailed (`media.Service.Stage`).
   - The blob is stored once per sha256, shared with any existing upload of the same bytes.
   - Each row is created on the new board and owned by the importer.
   - `data.mediaId` is rewritten. A `mediaId` that the archive does not carry gets a fresh id that exists nowhere, so the node shows as unavailable and can never point at someone else's media.
 - **Previews.** A preview is matched by its URL's cache key.
-  - If this server already has one for the URL, the import reuses it and the archive's copy is only checked.
-  - Otherwise the import inserts a new row with new asset ids and rewrites every `/u/…` path.
+  - If this server already has one it fetched for the URL, the import reuses it and the archive's copy is only checked.
+  - Otherwise the import inserts a new **private** row (`imported = 1`, `url_key` `imp:<id>`) with new asset ids and rewrites every `/u/…` path. A private row is only ever shown on the boards whose docs reference it: it never answers `POST /api/unfurl` for anyone, is never refreshed in place (a refresh fetches a separate, shared row and the link moves to it), and a failed refresh never falls back to it. Each import makes its own.
+  - Each asset's `sha256` is computed from its bytes, and its type and size are sniffed from them; the archive's claims are ignored.
   - It recomputes `embed` from the URL (only the CSP's frame origins can appear) and caps the text fields.
-  - It keeps `fetchedAt` but sets `expiresAt` to the import time, so the next unfurl of that URL refreshes it from the provider.
   - `data.unfurlId` is rewritten. An unknown `unfurlId` is dropped, and the link falls back to its URL.
 - **Docs.**
   - The rewritten projection is sent to the sidecar (`POST /internal/encode`).
@@ -153,8 +154,8 @@ Every id is new: project, boards, media, previews and assets. Node and edge ids 
   - Slugs are made again from the names and kept free of clashes.
   - Creation times are the import time.
 - **Members.**
-  - Without `addMembers`, members are listed in the answer with the matching local account, if any, and never added.
-  - With it, every member who matches an active local account (other than the importer) is added with the exported role, to the project or to that board.
+  - Members are matched like authors: by email, to an active account that already shares a project with the importer. Without `addMembers`, they are listed in the answer with that account as `local`, and never added. Everyone else has `local: null`, to be invited by hand.
+  - With it, every matched member (other than the importer) is added with the exported role, to the project or to that board.
   - Share links are never re-created.
 
 ### Atomicity

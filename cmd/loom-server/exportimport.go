@@ -55,7 +55,7 @@ func exportImport(cmd string, args []string, stdout, stderr io.Writer, getenv fu
 	svc := exportimport.New(exportimport.Deps{DB: a.DB, Log: log, Access: a.Access, Cfg: cfg, Sync: a.Sync, Media: a.Media, MaxImport: cfg.MaxImport})
 
 	if cmd == "export" {
-		return runExport(ctx, svc, *project, *out, exportimport.ExportOptions{Permissions: *perms, StaleOK: *staleOK}, stdout)
+		return runExport(ctx, svc, *project, *out, exportimport.ExportOptions{Permissions: *perms, StaleOK: *staleOK, Admin: true}, stdout)
 	}
 	u, err := a.Accounts.Store().UserByUsername(ctx, *owner)
 	if err != nil {
