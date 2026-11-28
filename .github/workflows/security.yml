@@ -1,0 +1,67 @@
+# Vulnerability scanning: Go (govulncheck) and npm (npm audit), on every PR, every push to
+# main, and weekly, because new advisories appear without any change to this repo.
+#
+# - govulncheck reports only vulnerabilities whose vulnerable symbols the code reaches.
+# - npm audit gates on high+ advisories in production dependencies. The full audit (dev
+#   dependencies too) is a report that never fails the job.
+# See docs/maintenance.md for how to respond to a failure.
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          # The newest patch of the go.mod version, so stdlib fixes are picked up.
+          go-version-file: go.mod
+          cache: false
+      - name: govulncheck
+        # Pinned module version; the Go toolchain verifies it against go.sum / the checksum DB.
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  npm-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [web/canvas, sync]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: npm audit (production dependencies, fails on high or critical)
+        working-directory: ${{ matrix.dir }}
+        run: npm audit --omit=dev --audit-level=high
+      - name: npm audit (all dependencies, report only)
+        if: always()
+        working-directory: ${{ matrix.dir }}
+        run: |
+          npm audit || echo "::warning title=npm audit (${{ matrix.dir }})::the full audit, dev dependencies included, reports advisories"

@@ -36,6 +36,14 @@ jobs:
           path: ~/.cache/loom
           key: loom-${{ hashFiles('go.sum', 'docker/dev.Dockerfile', '**/package-lock.json') }}
           restore-keys: loom-
+      - name: Playwright npm version matches the Playwright image
+        # Dependabot cannot see PW_IMAGE, so the two are bumped by hand (docs/maintenance.md).
+        run: |
+          image=$(sed -n 's/^PW_IMAGE := .*playwright:v\([0-9.]*\)-.*/\1/p' Makefile)
+          npm=$(node -p "require('./test/e2e/package.json').devDependencies['@playwright/test']")
+          lock=$(node -p "require('./test/e2e/package-lock.json').packages['node_modules/@playwright/test'].version")
+          echo "image=$image package.json=$npm lockfile=$lock"
+          [ -n "$image" ] && [ "$image" = "$npm" ] && [ "$image" = "$lock" ]
       - name: make test
         run: make test
       - name: Deploy script checks (Caddy log redaction, backup hardening)
