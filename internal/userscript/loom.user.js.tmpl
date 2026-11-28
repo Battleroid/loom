@@ -385,8 +385,9 @@
   function run() {
     try { scan(); theme(); } catch (e) { console.warn('loom userscript:', e); }
   }
-  // The scan runs in the observer's callback, before the browser paints, so
-  // a new post never shows without its pill and then jumps when it gets one.
+  // The scan runs in the observer's callback, a microtask before the next
+  // paint, so a post rendered after start-up is first painted with its pill
+  // already in place. Posts already on screen at start-up reflow once.
   // Every write above is guarded by a read, so the observer settles: our own
   // inserts trigger one more scan, which changes nothing. href changes catch
   // a recycled node that now shows another post.

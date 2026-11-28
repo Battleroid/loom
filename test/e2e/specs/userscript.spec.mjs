@@ -284,10 +284,10 @@ test("screenshots: the pill on X and Instagram posts, light and dark", async ({ 
 // The real round trip. Needs the API keys and library features (separate PRs); skipped until both exist.
 test("a click with a real key puts the post in the library", async ({ page, request }) => {
   await login(page);
-  const minted = await page.request.post("/api/me/keys", { data: { name: "userscript e2e", scopes: ["library:write", "library:read"] } });
-  test.skip(minted.status() === 404, "POST /api/me/keys is not on this build yet (api-keys)");
   const probe = await page.request.get("/api/library/items");
   test.skip(probe.status() === 404, "GET /api/library/items is not on this build yet (library)");
+  const minted = await page.request.post("/api/me/keys", { data: { name: "userscript e2e", scopes: ["library:write", "library:read"] } });
+  test.skip(minted.status() === 404, "POST /api/me/keys is not on this build yet (api-keys)");
   expect(minted.status()).toBe(201);
   const { key, token } = await minted.json();
   expect(token).toMatch(/^loom_/);
