@@ -116,7 +116,7 @@ Every check runs before anything is written. Any failure refuses the whole archi
   - node and edge ids match `^[A-Za-z0-9_-]{6,32}$`;
   - `type` is one of `note`, `image`, `video`, `audio`, `file` or `link`;
   - the numeric fields are finite numbers;
-  - `locked` is a boolean, and `by` and `text` are strings;
+  - `locked` is a boolean, and `by`, `text` and `caption` are strings (a caption longer than 2,000 characters is cut on import, as docschema caps it);
   - `style` and `data` are objects;
   - a link has an http(s) `data.url`, and a media node has a string `data.mediaId`;
   - an edge's `from.node` and `to.node` exist.

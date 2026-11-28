@@ -13,7 +13,7 @@ loom runs as a small docker compose stack on your own server. Your boards stay o
 
 - **Projects and boards.** Group boards by project, archive or restore a project, and keep deleted boards for a while before they are purged.
 - **Notes.** Paper colours, four fonts, resize and rotate, snap guides, multi-select, copy and paste, undo.
-- **Media.** Drop in images, GIFs, video, audio and files.
+- **Media.** Drop in images, GIFs, video, audio and files. Put a note on any of them, or on a link card: over the picture (translucent or solid) or below it, like a post's text.
 - **Link cards.** Paste an X, YouTube or Instagram post, or any web page, and get a card. Each card shows either the whole post or only its media.
 - **Arrows.** Straight or curved, with labels, that follow the notes they join.
 - **Themes.** Paper, Darkroom, Blueprint and Riso, per board.

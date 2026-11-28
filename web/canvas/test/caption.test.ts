@@ -75,7 +75,7 @@ test("caption layout: defaults, video at the top, cards always below", () => {
 });
 
 test("menu actions: add, switch to below and back, remove, and undo", () => {
-  globalThis.requestAnimationFrame ??= ((fn: FrameRequestCallback) => setTimeout(() => fn(0), 0)) as typeof requestAnimationFrame;
+  globalThis.requestAnimationFrame ??= ((fn: FrameRequestCallback) => setTimeout(() => fn(0), 0)) as unknown as typeof requestAnimationFrame;
   const store = mk();
   const id = store.addNode(image())!;
   const rec = () => store.records.get(id)!;

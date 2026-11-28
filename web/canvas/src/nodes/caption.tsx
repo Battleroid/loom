@@ -402,6 +402,10 @@ export function withCaptions(def: NodeDef): NodeDef {
     Component,
     actions: (rec, store) => [...(def.actions?.(rec, store) ?? []), ...captionActions(rec, store)],
     aspectExtra: (rec) => captionExtra(rec),
-    plainText: (rec) => def.plainText?.(rec) || captionText(rec)?.toString() || "",
+    // The clipboard's text/plain fallback: what the type gave before (a link's URL), then the note.
+    plainText: (rec) => {
+      const base = def.plainText ? def.plainText(rec) : ((rec.data as { url?: unknown } | undefined)?.url as string | undefined) ?? "";
+      return [base, captionText(rec)?.toString() ?? ""].filter(Boolean).join("\n");
+    },
   };
 }

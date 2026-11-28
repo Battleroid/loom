@@ -38,6 +38,7 @@
 .lc-cap .lc-cap__md h1 { font-size: 1.3em; }
 .lc-cap .lc-cap__md h2 { font-size: 1.15em; }
 .lc-cap .lc-cap__md li::marker { color: color-mix(in oklab, currentColor 60%, transparent); }
+.lc-cap .lc-cap__md strong { font-weight: 700; }
 .lc-cap .lc-cap__md code { background: color-mix(in oklab, currentColor 14%, transparent); }
 
 .lc-cap__editor {
@@ -116,11 +117,13 @@
 .lc-cap--solid[data-caption-pos="bottom"] {
   bottom: 0;
   border-top: var(--stroke-1) solid var(--line);
+  box-shadow: 0 -6px 12px -8px var(--lc-shade-deep, var(--scrim-soft));
   border-radius: 0 0 var(--pb-r-sm) var(--pb-r-sm);
 }
 .lc-cap--solid[data-caption-pos="top"] {
   top: 0;
   border-bottom: var(--stroke-1) solid var(--line);
+  box-shadow: 0 6px 12px -8px var(--lc-shade-deep, var(--scrim-soft));
   border-radius: var(--pb-r-sm) var(--pb-r-sm) 0 0;
 }
 
