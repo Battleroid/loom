@@ -30,7 +30,7 @@ export interface MediaData {
 export interface LinkData {
   url: string;
   unfurlId?: string;
-  /** "post" = media plus the source text, author and site (default). "media" = media only, no text. */
+  /** "post" = media plus the source text, author and site. "media" = media only, no text. Absent: the board's meta.linkShow, else "post". */
   show?: "post" | "media";
 }
 
@@ -70,6 +70,8 @@ export interface MetaJSON {
   schema: number;
   bg?: string; // background preset name
   theme?: string;
+  /** The layout a newly pasted link card takes on this board; absent: each editor's own default (Settings). Link nodes without data.show render with it. */
+  linkShow?: "post" | "media";
 }
 
 export interface Projection {
