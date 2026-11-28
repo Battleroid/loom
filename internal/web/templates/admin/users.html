@@ -1,41 +1,49 @@
-{{define "content"}}<header class="loom-pagehead">
-  <h1 class="loom-pagehead__title">Users</h1>
-  <button type="button" class="pb-btn pb-btn--primary" data-pb-open="#new-user-dialog" data-user-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New user</button>
+{{define "content"}}<div class="loom-admin">
+{{template "admin.nav" .Data.Section}}
+<div class="loom-admin__main">
+<header class="pb-pagehead">
+  <h1 class="pb-pagehead__title" id="users-h">Users</h1>
+  <p class="pb-pagehead__desc">Everyone with an account here. To let someone make their own, <a class="pb-link" href="/admin/invites">invite them</a>.</p>
+  <div class="pb-pagehead__actions"><button type="button" class="pb-btn pb-btn--primary" data-pb-open="#new-user-dialog" data-user-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New user</button></div>
 </header>
 <div class="pb-tablewrap loom-users">
   <div class="pb-tablescroll" data-stack>
-    <table class="pb-table" data-users-table>
-      <thead><tr><th scope="col">User</th><th scope="col">Email</th><th scope="col">Sign-in</th><th scope="col">2FA</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Last sign-in</th><th scope="col" class="pb-cell-actions"><span class="pb-sr-only">Actions</span></th></tr></thead>
+    <table class="pb-table pb-table--compact" data-users-table aria-labelledby="users-h">
+      <thead><tr><th scope="col">User</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">2FA</th><th scope="col">SSO</th><th scope="col" class="pb-num">Last sign-in</th><th scope="col">Status</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
       <tbody>{{range .Data.Users}}
         <tr data-user-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-role="{{.Role}}" data-status="{{.Status}}">
           <td><div class="pb-person"><span class="pb-avatar pb-avatar--sm" data-avatar data-name="{{.Name}}"></span><span><span class="pb-person__name pb-table__name">{{.Name}}</span><span class="pb-person__meta pb-mono">@{{.Username}}{{if eq .ID $.Data.Me}} · you{{end}}</span></span></div></td>
           <td>{{if .Email}}<span class="pb-mono">{{.Email}}</span>{{else}}—{{end}}</td>
-          <td>{{if .HasPassword}}{{if .MustChange}}<span class="pb-status" data-status="warn" data-temp-password><span class="pb-icon"></span>temporary password</span>{{else}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>password</span>{{end}}{{end}}{{range .Identities}}<span class="pb-status loom-sso" data-status="info" title="{{.Provider}}"><span class="pb-icon"></span>SSO{{with .Username}} · {{.}}{{end}}</span>{{end}}{{if and (not .HasPassword) (not .Identities)}}—{{end}}</td>
-          <td>{{if .MFA.Enabled}}<span class="pb-status" data-status="ok" data-mfa-state="on"><span class="pb-icon"></span>on</span> <span class="loom-meta">{{if .MFA.TOTP}}app{{end}}{{if and .MFA.TOTP .MFA.Passkeys}} · {{end}}{{with .MFA.Passkeys}}{{.}} {{plural . "passkey" "passkeys"}}{{end}}</span>{{else if .HasPassword}}<span class="pb-status" data-status="paused" data-mfa-state="off"><span class="pb-icon"></span>off</span>{{else}}<span class="loom-meta" data-mfa-state="sso" title="SSO sign-in leaves two-factor to the provider">via SSO</span>{{end}}</td>
           <td><span class="pb-badge" data-status="{{if eq .Role "admin"}}maint{{else}}unknown{{end}}"><span class="pb-icon"></span>{{.Role}}</span></td>
-          <td><span class="pb-badge" data-status="{{if eq .Status "active"}}ok{{else}}paused{{end}}"><span class="pb-icon"></span>{{.Status}}</span></td>
-          <td>{{with .LastLoginAt}}{{date .}}{{else}}never{{end}}</td>
-          <td class="pb-cell-actions">{{if ne .ID $.Data.Me}}<span class="loom-row-tools">
-            {{if eq .Role "admin"}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-user-role="user">Make user</button>{{else}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-user-role="admin">Make admin</button>{{end}}
-            {{if .MFA.Enabled}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-user-mfa-reset>Reset 2FA</button>{{end}}
-            {{if eq .Status "active"}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm pb-btn--danger" data-user-status="disabled">Disable</button>{{else}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-user-status="active">Enable</button>{{end}}
-          </span>{{end}}</td>
+          <td>{{if .MFA.Enabled}}<span class="pb-badge" data-status="ok" data-mfa-state="on" title="{{if .MFA.TOTP}}authenticator app{{end}}{{if and .MFA.TOTP .MFA.Passkeys}}, {{end}}{{with .MFA.Passkeys}}{{.}} {{plural . "passkey" "passkeys"}}{{end}}"><span class="pb-icon"></span>on</span>{{else if .HasPassword}}<span class="pb-badge" data-status="paused" data-mfa-state="off"><span class="pb-icon"></span>off</span>{{else}}<span class="pb-badge" data-status="unknown" data-mfa-state="sso" title="SSO sign-in leaves two-factor to the provider"><span class="pb-icon"></span>via SSO</span>{{end}}</td>
+          <td>{{with .Identities}}{{range $i, $id := .}}{{if $i}}, {{end}}<span class="pb-mono" data-sso-identity title="{{$id.Provider}}">{{if $id.Username}}{{$id.Username}}{{else}}linked{{end}}</span>{{end}}{{else}}—{{end}}</td>
+          <td class="pb-num pb-mono">{{with .LastLoginAt}}{{template "admin.time" .}}{{else}}never{{end}}</td>
+          <td>{{if ne .Status "active"}}<span class="pb-badge" data-status="paused"><span class="pb-icon"></span>{{.Status}}</span>{{else if .MustChange}}<span class="pb-badge" data-status="warn" data-temp-password title="They choose their own password at their first sign-in"><span class="pb-icon"></span>temporary password</span>{{else}}<span class="pb-badge" data-status="ok"><span class="pb-icon"></span>active</span>{{end}}</td>
+          <td class="pb-cell-actions">{{if ne .ID $.Data.Me}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="user-menu-{{.ID}}" aria-label="More for {{.Username}}" data-user-menu><span class="pb-icon pb-icon--more" aria-hidden="true"></span></button>
+            <div class="pb-menu" id="user-menu-{{.ID}}" popover role="menu" data-align="end">
+              {{if eq .Role "admin"}}<button type="button" class="pb-menu__item" role="menuitem" data-user-role="user"><span class="pb-icon pb-icon--user" aria-hidden="true"></span>Make regular user</button>{{else}}<button type="button" class="pb-menu__item" role="menuitem" data-user-role="admin"><span class="pb-icon pb-icon--shield" aria-hidden="true"></span>Make admin</button>{{end}}
+              {{if .MFA.Enabled}}<button type="button" class="pb-menu__item" role="menuitem" data-user-mfa-reset><span class="pb-icon pb-icon--key" aria-hidden="true"></span>Reset 2FA…</button>{{end}}
+              <hr class="pb-menu__sep">
+              {{if eq .Status "active"}}<button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-user-status="disabled"><span class="pb-icon pb-icon--lock" aria-hidden="true"></span>Disable</button>{{else}}<button type="button" class="pb-menu__item" role="menuitem" data-user-status="active"><span class="pb-icon pb-icon--unlock" aria-hidden="true"></span>Enable</button>{{end}}
+            </div>{{else}}<span class="pb-sr">Your own account: change it in settings</span>{{end}}</td>
         </tr>{{end}}
       </tbody>
     </table>
   </div>
 </div>
+</div>
+</div>
 
 <dialog class="pb-dialog" id="new-user-dialog">
 <form method="dialog" data-user-form>
-  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New user</h3><p class="pb-dialog__sub">Give them the password yourself. It is temporary: they choose their own when they first sign in.</p></div>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New user</h3><p class="pb-dialog__sub">{{if .Data.PasswordLogin}}Give them the password yourself. It is temporary: they choose their own when they first sign in.{{else}}They sign in with {{if .Data.OIDCName}}{{.Data.OIDCName}}{{else}}single sign-on{{end}}.{{end}}</p></div>
     <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
   <div class="pb-dialog__body pb-form">
     <div class="pb-field"><label class="pb-field__label" for="nu-username">Username</label><span class="pb-input"><input id="nu-username" name="username" required maxlength="32" autocomplete="off" autofocus></span></div>
     <div class="pb-field"><label class="pb-field__label" for="nu-email">Email <span class="pb-field__opt">optional</span></label><span class="pb-input"><input id="nu-email" name="email" type="email" autocomplete="off"></span></div>
-    {{if .Data.PasswordLogin}}<div class="pb-field"><label class="pb-field__label" for="nu-password">Temporary password</label><span class="pb-input"><input id="nu-password" name="password" type="password" minlength="10" required autocomplete="new-password"><button type="button" class="pb-input__btn" data-reveal aria-label="Show password"><span class="pb-icon pb-icon--eye"></span></button></span><p class="pb-field__help">At least 10 characters.</p></div>{{end}}
-    <label class="pb-check"><input type="checkbox" name="admin"> Site admin (owner of every board)</label>
-    <p class="pb-field__help loom-share__err" data-user-err role="alert" hidden></p>
+    {{if .Data.PasswordLogin}}<div class="pb-field"><label class="pb-field__label" for="nu-password">Temporary password</label><span class="pb-input"><input id="nu-password" name="password" type="password" minlength="10" required autocomplete="new-password" aria-describedby="nu-password-help"><button type="button" class="pb-input__btn" data-reveal aria-label="Show password"><span class="pb-icon pb-icon--eye"></span></button></span><span class="pb-field__help" id="nu-password-help">At least 10 characters.</span></div>{{end}}
+    <label class="pb-choice" data-user-admin-choice><input type="checkbox" class="pb-check" name="admin" data-user-admin><span data-user-admin-label>Site admin<span class="pb-choice__hint">Owns every board and project, and manages users.</span></span></label>
+    <div class="pb-notice" data-status="down" role="alert" data-user-err hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title" data-user-err-text></p></div>
   </div>
   <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="create" data-user-create>Create user</button></div>
 </form>

@@ -1,0 +1,59 @@
+{{define "content"}}<div class="loom-admin">
+{{template "admin.nav" .Data.Section}}
+<div class="loom-admin__main">
+<header class="pb-pagehead">
+  <h1 class="pb-pagehead__title" id="invites-h">Invites</h1>
+  <p class="pb-pagehead__desc">An invite lets one person make their own account{{if .Data.SSOName}}, with a password or with {{.Data.SSOName}}{{end}}. Each one works once.{{if not .Data.Mail}} Email isn't set up on this server, so invites are links you hand over yourself.{{end}}</p>
+  <div class="pb-pagehead__actions"><button type="button" class="pb-btn pb-btn--primary" data-pb-open="#invite-dialog" data-invite-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New invite</button></div>
+</header>
+<div class="pb-tablewrap">
+  <div class="pb-tablescroll" data-stack>
+    <table class="pb-table pb-table--compact" data-invites-table aria-labelledby="invites-h">
+      <thead><tr><th scope="col">Invite</th><th scope="col">Delivery</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Made by</th><th scope="col" class="pb-num">Created</th><th scope="col" class="pb-num">Expires</th><th scope="col">Account</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
+      <tbody>{{range .Data.Invites}}
+        <tr data-invite-row data-invite-id="{{.ID}}" data-invite-state="{{.State}}" data-invite-kind="{{.Kind}}">
+          <td class="pb-table__name">{{if .Email}}{{.Email}}{{else}}Link invite{{end}}</td>
+          <td>{{if eq .Kind "email"}}email{{else}}link{{end}}</td>
+          <td><span class="pb-badge" data-status="{{if eq .Role "admin"}}maint{{else}}unknown{{end}}"><span class="pb-icon"></span>{{.Role}}</span></td>
+          <td><span class="pb-badge" data-status="{{if eq .State "pending"}}info{{else if eq .State "used"}}ok{{else}}paused{{end}}" data-invite-status><span class="pb-icon"></span>{{.State}}</span></td>
+          <td>{{if .CreatedByName}}{{.CreatedByName}}{{else}}—{{end}}</td>
+          <td class="pb-num pb-mono">{{template "admin.time" .CreatedAt}}</td>
+          <td class="pb-num pb-mono">{{with .ExpiresAt}}{{template "admin.time" .}}{{else}}never{{end}}</td>
+          <td>{{if .UsedByName}}<span class="pb-mono">{{.UsedByName}}</span>{{else}}—{{end}}</td>
+          <td class="pb-cell-actions">{{if .Pending}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="invite-menu-{{.ID}}" aria-label="More for the invite {{if .Email}}for {{.Email}}{{else}}made {{.CreatedAt.UTC.Format "2006-01-02 15:04"}}{{end}}" data-invite-menu><span class="pb-icon pb-icon--more" aria-hidden="true"></span></button>
+            <div class="pb-menu" id="invite-menu-{{.ID}}" popover role="menu" data-align="end">
+              <button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-invite-revoke><span class="pb-icon pb-icon--trash" aria-hidden="true"></span>Revoke</button>
+            </div>{{else}}—{{end}}</td>
+        </tr>{{else}}
+        <tr><td class="pb-table__empty" colspan="9">No invites yet. Make one to let someone join.</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+</div>
+</div>
+
+<dialog class="pb-dialog" id="invite-dialog">
+<form method="dialog" data-invite-form>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New invite</h3><p class="pb-dialog__sub">Whoever opens it picks their own username and password{{if .Data.SSOName}}, or continues with {{.Data.SSOName}}{{end}}.</p></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body pb-form" data-invite-step="form">
+    {{if .Data.Mail}}<div class="pb-field" role="group" aria-labelledby="inv-kind-l"><span class="pb-field__label" id="inv-kind-l">Deliver</span>
+      <div class="pb-seg pb-seg--block" role="radiogroup" aria-labelledby="inv-kind-l" data-invite-kind>
+        <label><input type="radio" name="kind" value="link" checked>Copy a link</label>
+        <label><input type="radio" name="kind" value="email">Send by email</label>
+      </div></div>{{else}}<input type="hidden" name="kind" value="link">{{end}}
+    <div class="pb-field"><label class="pb-field__label" for="inv-email" data-invite-email-label>Email <span class="pb-field__opt" data-invite-email-opt>optional</span></label><span class="pb-input"><input id="inv-email" name="email" type="email" autocomplete="off" aria-describedby="inv-email-help"></span><span class="pb-field__help" id="inv-email-help" data-invite-email-help>Pre-fills their form. They can change it.</span></div>
+    <div class="pb-form__row">
+      <div class="pb-field"><label class="pb-field__label" for="inv-role">Role</label><span class="pb-select"><select id="inv-role" name="role"><option value="user" selected>user</option><option value="admin">admin</option></select></span></div>
+      <div class="pb-field"><label class="pb-field__label" for="inv-expires">Expires</label><span class="pb-select"><select id="inv-expires" name="expiresIn"><option value="86400">in 1 day</option><option value="604800" selected>in 7 days</option><option value="2592000">in 30 days</option><option value="0">never</option></select></span></div>
+    </div>
+    <div class="pb-notice" data-status="down" role="alert" data-invite-err hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title" data-invite-err-text></p></div>
+  </div>
+  <div class="pb-dialog__body pb-form" data-invite-step="done" hidden>
+    <div class="pb-field" data-invite-link hidden><label class="pb-field__label" for="inv-url">Invite link</label><span class="pb-input"><span class="pb-icon pb-icon--link" aria-hidden="true"></span><input id="inv-url" readonly data-invite-url aria-describedby="inv-url-help"><button type="button" class="pb-input__action" data-copy data-copy-target="#inv-url"><span class="pb-icon pb-icon--copy" aria-hidden="true"></span><span>Copy</span></button></span><span class="pb-field__help" id="inv-url-help">Shown once. It works for one account; revoke it here if it goes astray.</span></div>
+    <div class="pb-notice" data-status="ok" role="status" data-invite-sent hidden><span class="pb-icon pb-icon--status-ok" aria-hidden="true"></span><p class="pb-notice__title" data-invite-sent-text></p></div>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate data-invite-cancel>Cancel</button><button class="pb-btn pb-btn--primary" value="create" data-invite-create>Create invite</button><button class="pb-btn pb-btn--primary" value="done" data-invite-done hidden>Done</button></div>
+</form>
+</dialog>{{end}}

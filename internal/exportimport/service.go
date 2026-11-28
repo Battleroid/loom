@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/Battleroid/loom/internal/access"
+	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/auth"
 	"github.com/Battleroid/loom/internal/config"
 	"github.com/Battleroid/loom/internal/db"
@@ -148,6 +149,9 @@ func (s *Service) export(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 		return
+	}
+	if err := accounts.Record(r, s.d.DB, "project.export", "project:"+id, map[string]any{"permissions": opts.Permissions}); err != nil {
+		s.d.Log.WarnContext(r.Context(), "audit export", "err", err)
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/zip")

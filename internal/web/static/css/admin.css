@@ -1,0 +1,95 @@
+/* The admin panel (/admin/*) and the invite page. Kit components carry the
+   look; these rules only lay them out. */
+
+/* ---- frame: section nav beside the section ------------------------ */
+
+/* Admin tables are wide: the admin pages get a wider column than the rest. */
+.loom-main:has(> .loom-admin) { max-width: 1360px; }
+
+.loom-admin {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+.loom-admin__nav {
+  position: sticky;
+  top: var(--space-6);
+}
+.loom-admin__nav .pb-nav { list-style: none; margin: 0; padding: 0; }
+.loom-admin__main {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.loom-admin__main .pb-pagehead { margin: 0; }
+
+@media (max-width: 760px) {
+  .loom-admin { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .loom-admin__nav { position: static; overflow-x: auto; }
+  .loom-admin__nav .pb-nav__heading { display: none; }
+  .loom-admin__nav .pb-nav { display: flex; gap: var(--space-1); }
+  .loom-admin__nav .pb-nav__item { white-space: nowrap; }
+}
+
+/* ---- sections ----------------------------------------------------- */
+
+.loom-admin__h2 {
+  margin: 0;
+  font-size: var(--pb-text-20);
+  font-weight: 500;
+}
+.loom-admin__card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+.loom-admin__card .pb-field__help { margin: 0; }
+.loom-admin__section { display: grid; gap: var(--space-3); }
+.loom-admin__sectionhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.loom-admin__cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--space-6);
+  align-items: start;
+}
+
+/* Count tiles carry no sparkline: drop the strip kept for one. */
+.loom-admin__tiles .pb-tile { min-height: 0; padding-bottom: var(--space-4); }
+
+/* ---- users -------------------------------------------------------- */
+
+/* The kit choice row: box and label side by side, the hint under the label. */
+#new-user-dialog .pb-choice { align-items: start; }
+
+/* ---- audit log ---------------------------------------------------- */
+
+.loom-audit__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+.loom-audit__filters .pb-field { flex: 1 1 10rem; min-width: 0; margin: 0; }
+.loom-audit__go { display: flex; gap: var(--space-2); }
+.loom-audit__details {
+  display: inline-block;
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-size: var(--pb-text-12);
+  color: var(--ink-muted);
+}
+.loom-audit__pager { display: flex; justify-content: space-between; gap: var(--space-2); }
+
+/* ---- invite page -------------------------------------------------- */
+
+.loom-invite__form { display: grid; gap: var(--space-4); margin: 0; }

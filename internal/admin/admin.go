@@ -17,8 +17,12 @@ import (
 
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/auth"
+	"github.com/Battleroid/loom/internal/config"
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/ids"
+	"github.com/Battleroid/loom/internal/invites"
+	"github.com/Battleroid/loom/internal/mail"
+	"github.com/Battleroid/loom/internal/netguard"
 	"github.com/Battleroid/loom/internal/ratelimit"
 	"github.com/Battleroid/loom/internal/share"
 	"github.com/Battleroid/loom/internal/web"
@@ -37,22 +41,40 @@ type Deps struct {
 	Kick          *share.Kicker // nil: no sidecar kicks
 	PasswordLogin bool          // LOOM_PASSWORD_LOGIN
 	OIDCName      string
+
+	// The admin panel (panel.go).
+	Invites    *invites.Service // nil: no invites section
+	Mail       mail.Sender      // nil: mail.Disabled
+	OIDC       config.OIDC      // as configured; the secret is never shown
+	Origin     string           // LOOM_PUBLIC_URL
+	OIDCClient *http.Client     // the SSO discovery test's client for a private issuer; nil: a plain one
+	Guard      *netguard.Client // the discovery test's client for a public issuer; nil: netguard.New
+	Resolver   netguard.Resolver
 }
 
 // Service is the admin and settings feature.
 type Service struct {
-	d   Deps
-	pw  *ratelimit.Limiter // password changes per user
-	now func() time.Time
+	d        Deps
+	pw       *ratelimit.Limiter // password changes per user
+	mailTest *ratelimit.Limiter // test emails per admin
+	ssoTest  *ratelimit.Limiter // discovery tests per admin
+	now      func() time.Time
 }
 
 // New builds the service.
 func New(d Deps) *Service {
-	return &Service{d: d, pw: ratelimit.New(5, 15*time.Minute, 5), now: time.Now}
+	return &Service{d: d, pw: ratelimit.New(5, 15*time.Minute, 5), mailTest: ratelimit.New(3, time.Minute, 3), ssoTest: ratelimit.New(10, time.Minute, 10), now: time.Now}
 }
 
 // Register adds the routes.
 func (s *Service) Register(r *web.Router) {
+	r.HandleFunc("GET /admin", s.overviewPage, web.Admin())
+	r.HandleFunc("GET /admin/invites", s.invitesPage, web.Admin())
+	r.HandleFunc("GET /admin/audit", s.auditPage, web.Admin())
+	r.HandleFunc("GET /admin/sso", s.ssoPage, web.Admin())
+	r.HandleFunc("GET /api/admin/audit", s.listAudit, web.Admin())
+	r.HandleFunc("POST /api/admin/mail/test", s.sendTestEmail, web.Admin())
+	r.HandleFunc("POST /api/admin/sso/test", s.testDiscovery, web.Admin())
 	r.HandleFunc("GET /admin/users", s.usersPage, web.Admin())
 	r.HandleFunc("GET /api/admin/users", s.listUsers, web.Admin())
 	r.HandleFunc("POST /api/admin/users", s.createUser, web.Admin())
@@ -195,10 +217,7 @@ func (s *Service) usersPage(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.d.Render.Page(w, r, http.StatusOK, "admin/users", web.Page{
-		Title: "Users", Scripts: []string{"js/admin.js"}, Styles: []string{"css/perms.css"},
-		Data: map[string]any{"Users": us, "Me": me, "PasswordLogin": s.d.PasswordLogin, "MyMFA": mine, "OIDCName": s.d.OIDCName},
-	})
+	s.panel(w, r, SectionUsers, "Users", map[string]any{"Users": us, "Me": me, "PasswordLogin": s.d.PasswordLogin, "MyMFA": mine, "OIDCName": s.d.OIDCName})
 }
 
 // listUsers handles GET /api/admin/users.

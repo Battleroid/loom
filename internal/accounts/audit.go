@@ -42,6 +42,15 @@ func (s *Store) Audit(ctx context.Context, e AuditEntry) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error { return auditTx(ctx, tx, e, s.now()) })
 }
 
+// Record writes one entry for the request's actor in its own transaction:
+// the one-line audit call for handlers without a transaction of their own
+// (an export, a test email).
+func Record(r *http.Request, d *db.DB, action, target string, details map[string]any) error {
+	e := Actor(r)
+	e.Action, e.Target, e.Details = action, target, details
+	return d.Tx(r.Context(), func(tx *sql.Tx) error { return auditTx(r.Context(), tx, e, time.Now()) })
+}
+
 // AuditTx writes one entry inside the caller's transaction (other packages:
 // project and board changes).
 func AuditTx(ctx context.Context, tx *sql.Tx, e AuditEntry) error {

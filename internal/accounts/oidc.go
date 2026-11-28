@@ -112,7 +112,8 @@ type oidcState struct {
 	Nonce    string `json:"n"`
 	Verifier string `json:"v"`
 	Next     string `json:"r,omitempty"`
-	Expires  int64  `json:"e"` // unix seconds
+	Invite   string `json:"i,omitempty"` // a site invite token (StartInviteSSO, setup.go)
+	Expires  int64  `json:"e"`           // unix seconds
 }
 
 func (f *oidcFlow) mac(key []byte, payload string) []byte {
@@ -364,6 +365,9 @@ func (s *Service) completeSSO(w http.ResponseWriter, r *http.Request, st *oidcSt
 			return err
 		}
 		return s.ssoSignInKick(w, r, u.ID, st.Next, changed)
+	}
+	if st.Invite != "" { // a site invite provisions this identity (setup.go)
+		return s.completeInviteSSO(w, r, st, prof, role, mapped)
 	}
 
 	if cfg.LinkByEmail && prof.EmailVerified && prof.Email != "" {

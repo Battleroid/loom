@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/db"
 )
 
@@ -116,6 +117,7 @@ func (p *Purger) Sweep(ctx context.Context) (Stats, error) {
 			continue
 		}
 		st.Boards++
+		_ = accounts.NewStore(p.d.DB).Audit(ctx, accounts.AuditEntry{Action: "board.purge", Target: "board:" + b, Details: map[string]any{"via": "retention"}})
 		st.Media += media
 		st.Blobs += blobs
 		n, err := p.d.Unfurls.Collect(ctx, unfurls)

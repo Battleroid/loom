@@ -1,0 +1,39 @@
+{{define "content"}}{{$f := .Data.F}}{{$p := .Data.Page}}<div class="loom-admin">
+{{template "admin.nav" .Data.Section}}
+<div class="loom-admin__main">
+<header class="pb-pagehead">
+  <h1 class="pb-pagehead__title" id="audit-h">Audit log</h1>
+  <p class="pb-pagehead__desc">Sign-ins, account and permission changes, invites, shares, exports and deletions, newest first. Times are UTC.</p>
+</header>
+<div class="pb-tablewrap">
+  <form class="pb-toolbar loom-audit__filters" method="get" action="/admin/audit" data-audit-filter>
+    <div class="pb-field"><label class="pb-field__label" for="af-actor">Who</label><span class="pb-input"><input id="af-actor" name="actor" value="{{$f.Actor}}" placeholder="username, or - for system" maxlength="64" autocomplete="off" spellcheck="false"></span></div>
+    <div class="pb-field"><label class="pb-field__label" for="af-action">Action</label><span class="pb-select"><select id="af-action" name="action">
+      <option value="">all actions</option>
+      <optgroup label="kinds">{{range .Data.Categories}}<option value="{{.}}"{{if eq . $f.Action}} selected{{end}}>{{.}}.*</option>{{end}}</optgroup>
+      <optgroup label="actions">{{range .Data.Actions}}<option value="{{.}}"{{if eq . $f.Action}} selected{{end}}>{{.}}</option>{{end}}</optgroup>
+    </select></span></div>
+    <div class="pb-field"><label class="pb-field__label" for="af-from">From</label><span class="pb-input"><input id="af-from" name="from" type="date" value="{{$f.From}}"></span></div>
+    <div class="pb-field"><label class="pb-field__label" for="af-to">To</label><span class="pb-input"><input id="af-to" name="to" type="date" value="{{$f.To}}"></span></div>
+    <div class="loom-audit__go"><button type="submit" class="pb-btn pb-btn--primary pb-btn--sm" data-audit-apply><span class="pb-icon pb-icon--filter" aria-hidden="true"></span>Filter</button>{{if $f.Active}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/admin/audit" data-audit-clear>Clear</a>{{end}}</div>
+  </form>
+  {{with .Data.FilterError}}<div class="pb-notice" data-status="warn" role="status"><span class="pb-icon pb-icon--status-warn" aria-hidden="true"></span><p class="pb-notice__title">{{.}}</p></div>{{end}}
+  <div class="pb-tablescroll" data-stack>
+    <table class="pb-table pb-table--compact" data-audit-table aria-labelledby="audit-h">
+      <thead><tr><th scope="col" class="pb-num">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">IP</th><th scope="col">Details</th></tr></thead>
+      <tbody>{{range $p.Rows}}
+        <tr data-audit-row data-audit-id="{{.ID}}" data-action="{{.Action}}" data-actor="{{.Actor}}">{{template "admin.audit.cells" .}}
+          <td>{{if .IP}}<span class="pb-mono">{{.IP}}</span>{{else}}—{{end}}</td>
+          <td>{{with .DetailText}}<code class="loom-audit__details">{{.}}</code>{{else}}—{{end}}</td>
+        </tr>{{else}}
+        <tr><td class="pb-table__empty" colspan="6">{{if $f.Active}}No entries match these filters.{{else}}Nothing has been logged yet.{{end}}</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{if or $p.Newer $p.Older}}<nav class="pb-table__foot loom-audit__pager" aria-label="Audit log pages">
+    {{if $p.Newer}}<a class="pb-btn pb-btn--sm" href="{{$f.Href "after" $p.Newer}}" data-audit-newer><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>Newer</a>{{else}}<span></span>{{end}}
+    {{if $p.Older}}<a class="pb-btn pb-btn--sm" href="{{$f.Href "before" $p.Older}}" data-audit-older>Older<span class="pb-icon pb-icon--chevron-right" aria-hidden="true"></span></a>{{end}}
+  </nav>{{end}}
+</div>
+</div>
+</div>{{end}}

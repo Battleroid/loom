@@ -1,0 +1,39 @@
+{{define "content"}}{{$o := .Data.OIDC}}<div class="loom-admin">
+{{template "admin.nav" .Data.Section}}
+<div class="loom-admin__main">
+<header class="pb-pagehead">
+  <h1 class="pb-pagehead__title">Single sign-on</h1>
+  <p class="pb-pagehead__desc">OpenID Connect, as this server read it from its <code>LOOM_OIDC_*</code> settings. Change them in the environment and restart; <a class="pb-link" href="https://github.com/Battleroid/loom/blob/main/docs/gitea-sso.md" rel="noopener noreferrer" target="_blank" data-sso-docs>Gitea setup guide</a>.</p>
+</header>
+
+<section class="pb-card loom-admin__card" aria-labelledby="sso-status-h">
+  <h2 id="sso-status-h" class="loom-admin__h2">Status</h2>
+  <dl class="pb-dl" data-sso-status="{{if .Data.Enabled}}on{{else}}off{{end}}">
+    <div><dt>Sign-on</dt><dd>{{if .Data.Enabled}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>configured</span>{{else}}<span class="pb-status" data-status="unknown"><span class="pb-icon"></span>not configured</span>{{end}}</dd></div>
+    <div><dt>Passwords</dt><dd>{{if .Data.PasswordLogin}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>on</span>{{else}}<span class="pb-status" data-status="paused"><span class="pb-icon"></span>off: SSO only</span>{{end}}</dd></div>
+    {{if .Data.Enabled}}<div><dt>Button</dt><dd>Sign in with {{$o.Name}}</dd></div>
+    <div><dt>Issuer</dt><dd class="pb-mono" data-sso-issuer>{{$o.Issuer}}</dd></div>
+    <div><dt>Client id</dt><dd class="pb-mono" data-sso-client>{{$o.ClientID}}</dd></div>
+    <div><dt>Secret</dt><dd>{{if .Data.HasSecret}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>set (not shown)</span>{{else}}<span class="pb-status" data-status="down"><span class="pb-icon"></span>missing</span>{{end}}</dd></div>
+    <div><dt>Allowed groups</dt><dd>{{with $o.AllowedGroups}}{{range $i, $g := .}}{{if $i}}, {{end}}<span class="pb-mono">{{$g}}</span>{{end}}{{else}}<span class="loom-meta">anyone the provider signs in</span>{{end}}</dd></div>
+    <div><dt>Admin groups</dt><dd>{{with $o.AdminGroups}}{{range $i, $g := .}}{{if $i}}, {{end}}<span class="pb-mono">{{$g}}</span>{{end}}{{else}}<span class="loom-meta">none: roles are set here</span>{{end}}</dd></div>
+    <div><dt>Auto-provision</dt><dd>{{if $o.AutoProvision}}on: a first sign-in makes an account{{else}}off: only invited or existing accounts{{end}}</dd></div>
+    <div><dt>Link by email</dt><dd>{{if $o.LinkByEmail}}on: a verified email links to a passwordless account{{else}}off{{end}}</dd></div>{{end}}
+  </dl>
+</section>
+
+<section class="pb-card loom-admin__card" aria-labelledby="sso-callback-h">
+  <h2 id="sso-callback-h" class="loom-admin__h2">Callback URL</h2>
+  <div class="pb-field"><label class="pb-field__label" for="sso-callback">Redirect URI for the provider</label><span class="pb-input"><span class="pb-icon pb-icon--link" aria-hidden="true"></span><input id="sso-callback" readonly value="{{.Data.Callback}}" data-sso-callback aria-describedby="sso-callback-help"><button type="button" class="pb-input__action" data-copy data-copy-target="#sso-callback"><span class="pb-icon pb-icon--copy" aria-hidden="true"></span><span>Copy</span></button></span><span class="pb-field__help" id="sso-callback-help">Paste it into the OAuth2 application in Gitea (Settings, Applications) exactly as shown.</span></div>
+</section>
+
+{{if .Data.Enabled}}<section class="pb-card loom-admin__card" aria-labelledby="sso-test-h">
+  <div class="loom-admin__sectionhead"><h2 id="sso-test-h" class="loom-admin__h2">Discovery</h2><button type="button" class="pb-btn pb-btn--sm" data-sso-test><span class="pb-icon pb-icon--refresh" aria-hidden="true"></span>Test discovery</button></div>
+  <p class="pb-field__help">Fetches <span class="pb-mono">{{$o.Issuer}}/.well-known/openid-configuration</span> from this server, the way sign-in does.</p>
+  <div data-sso-result hidden>
+    <div class="pb-notice" role="status" data-sso-result-notice><span class="pb-icon" aria-hidden="true" data-sso-result-icon></span><p class="pb-notice__title" data-sso-result-title></p><p class="pb-notice__body" data-sso-result-body></p></div>
+    <dl class="pb-dl pb-dl--stack" data-sso-endpoints></dl>
+  </div>
+</section>{{end}}
+</div>
+</div>{{end}}
