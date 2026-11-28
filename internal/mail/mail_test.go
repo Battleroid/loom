@@ -123,6 +123,24 @@ func cfgFor(f *fakeSMTP) config.SMTP {
 	return config.SMTP{Host: "127.0.0.1", Port: f.port(), TLS: "none", From: "loom <loom@example.com>"}
 }
 
+// syncBuf is a log sink the worker goroutine and the test can share.
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
 func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
 func waitFor(t *testing.T, ok func() bool) {
@@ -190,7 +208,7 @@ func TestSMTPAuthFailureLeaksNothing(t *testing.T) {
 	f.auth = true
 	c := cfgFor(f)
 	c.Username, c.Password = "mailer", "hunter2-very-secret"
-	var logs bytes.Buffer
+	var logs syncBuf
 	q := NewQueue(NewSMTP(c), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), 4)
 	q.attempts = 3
 	q.backoff = time.Millisecond
@@ -240,7 +258,7 @@ func TestQueueRetriesTemporaryFailures(t *testing.T) {
 func TestQueueGivesUpAfterAttempts(t *testing.T) {
 	f := newFakeSMTP(t)
 	f.temp = 100
-	var logs bytes.Buffer
+	var logs syncBuf
 	q := NewQueue(NewSMTP(cfgFor(f)), slog.New(slog.NewTextHandler(&logs, nil)), 4)
 	q.backoff = time.Millisecond
 	ctx, stop := runQueue(q)

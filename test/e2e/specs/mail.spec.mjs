@@ -67,10 +67,12 @@ test("email a share link, then follow it", async ({ browser, request }) => {
   await dlg.locator("[data-mail-send]").click();
   await expect(dlg.locator("[data-mail-err]")).toContainText("is not an email address");
   await dlg.locator("[data-mail-to]").fill(friend);
+  await dlg.locator("[data-mail-err]").evaluate((el) => { el.hidden = true; }); // for the screenshots: the page hides it on the next try
   for (const scheme of ["light", "dark"]) {
     await admin.emulateMedia({ colorScheme: scheme });
     await admin.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
-    await admin.screenshot({ path: `${SHOTS}/mail-share-dialog-${scheme}.png` });
+    await dlg.locator("[data-mail-form]").scrollIntoViewIfNeeded();
+    await dlg.screenshot({ path: `${SHOTS}/mail-share-dialog-link-${scheme}.png` });
   }
   await dlg.locator("[data-mail-send]").click();
   await expect(dlg.locator("[data-mail-form]")).toBeHidden();
@@ -86,12 +88,10 @@ test("email a share link, then follow it", async ({ browser, request }) => {
   expect(msg.HTML).not.toContain("<b>spring</b>");
 
   // The rendered email, as Mailpit shows it.
-  for (const scheme of ["light", "dark"]) {
-    await guest.emulateMedia({ colorScheme: scheme });
-    await guest.setViewportSize({ width: 760, height: 760 });
-    await guest.goto(`${MAILPIT}/view/${msg.ID}.html`);
-    await guest.screenshot({ path: `${SHOTS}/mail-email-${scheme}.png` });
-  }
+  // (Email is light-only by design: <meta name="color-scheme" content="light">, so one picture.)
+  await guest.setViewportSize({ width: 760, height: 620 });
+  await guest.goto(`${MAILPIT}/view/${msg.ID}.html`);
+  await guest.screenshot({ path: `${SHOTS}/mail-email.png` });
 
   // Following the emailed link, with no account, opens the board.
   await guest.setViewportSize({ width: 1280, height: 900 });
@@ -109,6 +109,7 @@ test("email a share link, then follow it", async ({ browser, request }) => {
 
 test("adding a member can notify them by email", async ({ browser, request }) => {
   test.setTimeout(120_000);
+  mkdirSync(SHOTS, { recursive: true });
   const { pageA: admin } = await twoContexts(browser);
   await login(admin, ADMIN);
   const board = await newBoard(admin);
@@ -118,6 +119,12 @@ test("adding a member can notify them by email", async ({ browser, request }) =>
 
   // Checked by default: Bob gets a message with the way in.
   await expect(dlg.locator("[data-member-notify]")).toBeChecked();
+  for (const scheme of ["light", "dark"]) {
+    await admin.emulateMedia({ colorScheme: scheme });
+    await admin.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
+    await dlg.locator("[data-member-notify]").scrollIntoViewIfNeeded();
+    await dlg.screenshot({ path: `${SHOTS}/mail-share-dialog-member-${scheme}.png` });
+  }
   await dlg.locator("[data-member-add]").fill(BOB.username);
   await dlg.locator("[data-member-add-role]").selectOption("editor");
   await dlg.locator("[data-member-add-btn]").click();
