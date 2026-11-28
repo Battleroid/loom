@@ -40,9 +40,11 @@ A share link gives access to one board without adding anyone by name. Make one f
 
 Everyone on a board sees the others' avatars in the top right (their profile picture if they set one under Settings, otherwise their initials in their colour), and, as they work, their cursors, selections, and a small badge on a note being typed in or moved. Click an avatar to jump to where that person is looking.
 
+When someone's cursor is off your screen, a small arrow in their colour, with their initials, sits at the edge of the board and points toward them. It fades a little the further away they are, and fades out with their cursor when they go idle. Hover it for their name; click it to glide over to their cursor.
+
 The eye button next to the avatars opens two switches:
 
-- **Show others' activity** off hides other people's cursors, selections and badges on your screen. The avatars stay.
+- **Show others' activity** off hides other people's cursors, off-screen arrows, selections and badges on your screen. The avatars stay.
 - **Share my activity** off stops sending yours. Others still see that you are on the board, but not where your cursor is or what you have selected.
 
 Both are per person, per browser, and take effect immediately.

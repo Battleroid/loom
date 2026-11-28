@@ -239,7 +239,7 @@ export function Board({ store, ui, session, presence, awareness }: BoardProps) {
             })}
           </div>
         </div>
-        <div ref={overlay} class="lc-overlay" aria-hidden="true"></div>
+        <div ref={overlay} class="lc-overlay"></div>
         <SelectionLayer store={store} ui={ui} readOnly={readOnly} />
         {empty && (
           <p class="lc-empty">{readOnly ? "Nothing on this board yet." : "Double-click anywhere to add a note."}</p>
