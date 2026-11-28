@@ -187,9 +187,9 @@ func TestRedteamKeyOnEveryOtherRoute(t *testing.T) {
 	}
 }
 
-// A password change through the API ends the user's keys, as it ends every
-// session (snap's "keys survived sign out everywhere").
-func TestRedteamPasswordChangeEndsKeys(t *testing.T) {
+// A password reset leaves the user's keys working (migration 0801); only
+// disabling the account or revoking the key ends one.
+func TestPasswordResetKeepsKeys(t *testing.T) {
 	s := testutil.NewServer(t)
 	ann := s.CreateUser(t, "ann", auth.RoleUser)
 	c := s.SignIn(t, ann.ID)
@@ -201,11 +201,11 @@ func TestRedteamPasswordChangeEndsKeys(t *testing.T) {
 	if res, _ := call(t, s, b, "GET", "/api/me/keys", nil, bearer); res.StatusCode != 403 {
 		t.Fatalf("before: %d", res.StatusCode)
 	}
-	time.Sleep(5 * time.Millisecond) // the trigger keys on updated_at changing
+	time.Sleep(5 * time.Millisecond) // updated_at changes, as a real reset does
 	if err := s.App.Accounts.Store().ResetPassword(t.Context(), ann.ID, "$argon2id$v=19$m=1,t=1,p=1$c2FsdA$aGFzaA", false, accounts.AuditEntry{}); err != nil {
 		t.Fatal(err)
 	}
-	if res, _ := call(t, s, b, "GET", "/api/me/keys", nil, bearer); res.StatusCode != 401 {
-		t.Fatalf("after a password reset: %d", res.StatusCode)
+	if res, _ := call(t, s, b, "GET", "/api/me/keys", nil, bearer); res.StatusCode != 403 {
+		t.Fatalf("after a password reset: %d (want 403: the key still authenticates)", res.StatusCode)
 	}
 }

@@ -19,8 +19,9 @@ A key looks like `loom_` followed by 43 characters (32 random bytes in base64url
 Keys end by themselves when:
 
 - they expire;
-- your **password changes** (you change it, or an admin or `loom-server admin reset-password` resets it);
 - your **account is disabled**. They stay revoked if it is enabled again.
+
+A password change does **not** end keys, so a userscript keeps working. If a key may have leaked, revoke it in Settings › API keys. If an account is compromised, an admin disables it, which ends every key.
 
 Each user can hold 50 live keys.
 
@@ -86,7 +87,7 @@ Admins see these in **Admin › Audit**:
 
 - `key.create`: name, scopes, expiry.
 - `key.revoke`: the key's name.
-- `key.revoke_all`: a password change (`reason: password`) or a disabled account (`reason: disabled`) ended the user's keys; `keys` is how many.
+- `key.revoke_all`: a disabled account (`reason: disabled`) ended the user's keys; `keys` is how many. (Before migration 0801, a password change did too, with `reason: password`.)
 - `key.use`: the key was used, at most once an hour per key, with the client address.
 
 The token is never logged, and request logs carry only route patterns.
