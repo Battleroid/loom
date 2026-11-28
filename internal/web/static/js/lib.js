@@ -66,10 +66,11 @@ export function when(iso) {
   return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** person is the kit Person: an avatar with a name and a meta line. */
-export function person(name, meta) {
+/** person is the kit Person: an avatar (a picture when avatar is a URL, else initials) with a name and a meta line. */
+export function person(name, meta, avatar) {
   return h('div', { class: 'pb-person' },
-    h('span', { class: 'pb-avatar pb-avatar--sm', 'data-avatar': true, 'data-name': name }),
+    h('span', { class: 'pb-avatar pb-avatar--sm', 'data-avatar': true, 'data-name': name },
+      avatar ? h('img', { src: avatar, alt: '', 'data-avatar-img': true }) : null),
     h('span', {}, h('span', { class: 'pb-person__name' }, name), meta ? h('span', { class: 'pb-person__meta' }, meta) : null));
 }
 
@@ -99,7 +100,7 @@ export function membersSection(root, base, { describe, what, canRemove }) {
     for (const m of members) {
       const name = m.name || m.username;
       const li = h('li', { 'data-member-row': true, 'data-user-id': m.id, 'data-username': m.username, 'data-role': m.role });
-      li.append(person(name, describe(m)));
+      li.append(person(name, describe(m), m.avatar));
       if (m.owner) {
         li.append(h('span', { class: 'pb-item__meta' }, 'owner'), h('span'));
       } else {

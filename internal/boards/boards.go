@@ -15,6 +15,7 @@ import (
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/auth"
+	"github.com/Battleroid/loom/internal/avatars"
 	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/ratelimit"
@@ -243,7 +244,7 @@ type UserJSON struct {
 
 func (s *Service) userJSON(r *http.Request, p *auth.Principal) UserJSON {
 	name := s.store.DisplayName(r.Context(), p.UserID, p.Username)
-	return UserJSON{ID: p.UserID, Name: name, Color: tickets.Color(p.UserID), Avatar: ""}
+	return UserJSON{ID: p.UserID, Name: name, Color: tickets.Color(p.UserID), Avatar: avatars.URL(r.Context(), s.d.DB.R, p.UserID)}
 }
 
 // guestJSON is a view-link viewer (docs/contracts.md, "Share links").

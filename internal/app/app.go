@@ -15,6 +15,7 @@ import (
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/admin"
+	"github.com/Battleroid/loom/internal/avatars"
 	"github.com/Battleroid/loom/internal/boards"
 	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/config"
@@ -126,6 +127,7 @@ func (a *App) build(opts Options) error {
 	rt.HandleFunc("GET /healthz", a.healthz, web.Public(), web.PasswordChange())
 	a.Accounts.Register(rt)
 	a.Boards.Register(rt)
+	avatars.New(avatars.Deps{DB: a.DB, Log: a.Log, Errors: errs}).Register(rt)
 	a.Media = media.New(media.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, FilesDir: cfg.FilesDir, MaxUpload: cfg.MaxUpload, MaxBoardBytes: cfg.MaxBoardBytes, Flusher: a.Sync})
 	a.Media.Register(rt)
 	a.Share.Register(rt)
