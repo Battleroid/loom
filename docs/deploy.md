@@ -230,8 +230,10 @@ loom logs JSON lines to stdout: startup, migrations, sign-ins and refusals, and 
 
 **Link cards.** loom fetches pasted links on the server, from public addresses on ports 80 and 443 only, so:
 - A host that blocks datacentre or unknown clients, or answers a bot with a challenge page (some news sites, NPR among them), gives a plain link card with the page title or nothing. That is the site's decision; nothing to configure.
-- Instagram cards use public page data. Setting `LOOM_META_TOKEN` (an Instagram Graph oEmbed token) improves them; without one some posts fall back to a plain link.
-- X cards read the post through X's public embed endpoint and may stop working when X changes it.
+- Instagram cards use public page data, including every picture of a carousel from the post's embed page. Setting `LOOM_META_TOKEN` (an Instagram Graph oEmbed token) improves the text of some posts, but never adds pictures: Graph oEmbed gives one thumbnail only. Without either, some posts fall back to a plain link.
+- X cards read the post, with all of its photos and videos, through X's public embed endpoints (`cdn.syndication.twimg.com`, then oEmbed and the status page's OpenGraph as fallbacks) and may stop working when X changes them.
+- Previews are cached for 7 days: a card made before an upgrade shows its old single picture until someone picks Refresh preview in its menu.
+- `loom-server unfurl-check <url>…` fetches a link the way the server would and prints every step, without storing anything.
 - The loom container must be able to resolve and reach the public internet. Private and LAN addresses are always refused, on purpose.
 
 **The embedded YouTube player says the video is unavailable.** YouTube refuses to play some videos (many music-label uploads in particular) when the embedding page's origin looks like an IP address or `localhost`, or when the uploader disabled embedding. Use the real https host name for loom, not an IP. If the video still refuses, open it on YouTube from the card's link.

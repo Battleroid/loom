@@ -1,0 +1,202 @@
+{
+ "__typename": "Tweet",
+ "lang": "en",
+ "created_at": "2026-11-25T18:09:31.000Z",
+ "display_text_range": [
+  0,
+  43
+ ],
+ "entities": {
+  "media": [
+   {
+    "display_url": "pic.x.com/jWsuwz3H98",
+    "expanded_url": "https://x.com/esa/status/2125653121208656145/video/1",
+    "indices": [
+     47,
+     70
+    ],
+    "url": "https://t.co/jWsuwz3H98"
+   }
+  ]
+ },
+ "id_str": "2125653121208656145",
+ "text": "A whole new look at Dimorphos &amp; Didymos https://t.co/jWsuwz3H98",
+ "user": {
+  "id_str": "21436960",
+  "name": "European Space Agency",
+  "screen_name": "esa",
+  "profile_image_url_https": "https://pbs.twimg.com/profile_images/2123416190970142720/SM028Bc1_normal.jpg"
+ },
+ "mediaDetails": [
+  {
+   "display_url": "pic.x.com/jWsuwz3H98",
+   "expanded_url": "https://x.com/esa/status/2125653121208656145/video/1",
+   "indices": [
+    47,
+    70
+   ],
+   "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2125652026700840960/img/HOSxDQXUQBzle7_o.jpg",
+   "original_info": {
+    "height": 1440,
+    "width": 1080
+   },
+   "type": "video",
+   "url": "https://t.co/jWsuwz3H98",
+   "video_info": {
+    "aspect_ratio": [
+     3,
+     4
+    ],
+    "duration_millis": 16983,
+    "variants": [
+     {
+      "content_type": "application/x-mpegURL",
+      "url": "https://video.twimg.com/amplify_video/2125652026700840960/pl/jC8Vh2wtwn2JOOA0.m3u8?v=cfc"
+     },
+     {
+      "bitrate": 632000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652026700840960/vid/avc1/320x426/SHOjJIfxsYnzv_im.mp4"
+     },
+     {
+      "bitrate": 950000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652026700840960/vid/avc1/480x640/u3GDDptW--GjXkH-.mp4"
+     },
+     {
+      "bitrate": 2176000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652026700840960/vid/avc1/720x960/2f7Kj05W7vqJOX8V.mp4"
+     },
+     {
+      "bitrate": 10368000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652026700840960/vid/avc1/1080x1440/rhz5FgFG5MTui28L.mp4"
+     }
+    ]
+   }
+  },
+  {
+   "display_url": "pic.x.com/jWsuwz3H98",
+   "expanded_url": "https://x.com/esa/status/2125653121208656145/video/2",
+   "indices": [
+    47,
+    70
+   ],
+   "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2125652062868295680/img/L9h6QabQaf9e-ORm.jpg",
+   "original_info": {
+    "height": 1440,
+    "width": 1080
+   },
+   "type": "video",
+   "url": "https://t.co/jWsuwz3H98",
+   "video_info": {
+    "aspect_ratio": [
+     3,
+     4
+    ],
+    "duration_millis": 22655,
+    "variants": [
+     {
+      "content_type": "application/x-mpegURL",
+      "url": "https://video.twimg.com/amplify_video/2125652062868295680/pl/xyQ5ZuKCnhJEfU7e.m3u8?v=cfc"
+     },
+     {
+      "bitrate": 632000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652062868295680/vid/avc1/320x426/xW-rcWAxfNaa0oXT.mp4"
+     },
+     {
+      "bitrate": 950000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652062868295680/vid/avc1/480x640/McTcNgMvPGRjb_pe.mp4"
+     },
+     {
+      "bitrate": 2176000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652062868295680/vid/avc1/720x960/KZ03Qm0mh0X42J_P.mp4"
+     },
+     {
+      "bitrate": 10368000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652062868295680/vid/avc1/1080x1440/5JLg5TMnnxjO70L4.mp4"
+     }
+    ]
+   }
+  },
+  {
+   "display_url": "pic.x.com/jWsuwz3H98",
+   "expanded_url": "https://x.com/esa/status/2125653121208656145/photo/3",
+   "indices": [
+    47,
+    70
+   ],
+   "media_url_https": "https://pbs.twimg.com/media/HX_VV8-WwAA21LA.png",
+   "original_info": {
+    "height": 478,
+    "width": 850
+   },
+   "type": "photo",
+   "url": "https://t.co/jWsuwz3H98",
+   "ext_alt_text": "(alt text trimmed)"
+  },
+  {
+   "display_url": "pic.x.com/jWsuwz3H98",
+   "expanded_url": "https://x.com/esa/status/2125653121208656145/video/4",
+   "indices": [
+    47,
+    70
+   ],
+   "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2125652101539766272/img/RLFRSGcYlPPtLtvs.jpg",
+   "original_info": {
+    "height": 1440,
+    "width": 1080
+   },
+   "type": "video",
+   "url": "https://t.co/jWsuwz3H98",
+   "video_info": {
+    "aspect_ratio": [
+     3,
+     4
+    ],
+    "duration_millis": 3203,
+    "variants": [
+     {
+      "content_type": "application/x-mpegURL",
+      "url": "https://video.twimg.com/amplify_video/2125652101539766272/pl/pkaj-to2Be7vhzJy.m3u8"
+     },
+     {
+      "bitrate": 632000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652101539766272/vid/avc1/320x426/xQiGz_xOZ06A5BC2.mp4"
+     },
+     {
+      "bitrate": 950000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652101539766272/vid/avc1/480x640/2ullL0AyQbmg-mYW.mp4"
+     },
+     {
+      "bitrate": 2176000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652101539766272/vid/avc1/720x960/P_xheyN0PA5bSkwC.mp4"
+     },
+     {
+      "bitrate": 10368000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/amplify_video/2125652101539766272/vid/avc1/1080x1440/Kz090FP961MTCFa1.mp4"
+     }
+    ]
+   }
+  }
+ ],
+ "photos": [
+  {
+   "url": "https://pbs.twimg.com/media/HX_VV8-WwAA21LA.png",
+   "width": 850,
+   "height": 478
+  }
+ ],
+ "note_tweet": {
+  "id": "Tm90ZVR3ZWV0UmVzdWx0czoyMTI1NjUzMTIxMTEyMTU0MTEz"
+ }
+}

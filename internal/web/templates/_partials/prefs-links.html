@@ -1,0 +1,19 @@
+{{/* Settings, Link cards (internal/prefs, js/prefs-links.js). Self-contained:
+     include it with {{template "settings.prefs-links"}} anywhere in the
+     settings page's main column (and a nav entry <a href="#settings-links">).
+     The script reads GET /api/me/prefs and saves each change with PUT. */}}
+{{define "settings.prefs-links"}}<section id="settings-links" aria-labelledby="settings-links-h" data-prefs-links>
+  <h2 id="settings-links-h">Link cards</h2>
+  <p>How a link you paste onto a board first shows. A board's own default, set by its editors in the Board menu, comes first. You can switch any card later from its menu.</p>
+  <form class="pb-fieldset" data-prefs-links-form>
+    <div class="pb-fieldset__body pb-form">
+      <fieldset class="pb-choices">
+        <legend class="pb-field__label">New link cards show</legend>
+        <label class="pb-choice"><input type="radio" class="pb-radio" name="linkShow" value="post" disabled><span>Post<span class="pb-choice__hint">The pictures, the author and the post's text.</span></span></label>
+        <label class="pb-choice"><input type="radio" class="pb-radio" name="linkShow" value="media" disabled><span>Media only<span class="pb-choice__hint">Just the pictures or video, filling the card.</span></span></label>
+      </fieldset>
+    </div>
+    <div class="pb-fieldset__foot"><span class="pb-foot__status" data-status-line></span></div>
+  </form>
+  <script type="module" src="{{asset "js/prefs-links.js"}}"></script>
+</section>{{end}}

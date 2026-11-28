@@ -5,6 +5,7 @@ import { boardTheme, THEMES, type ThemeId } from "../render/themes.ts";
 import { focusMenu, menuKey } from "./menukeys.ts";
 import type { BoardStore } from "../store/board.ts";
 import { useSignal } from "../store/hooks.ts";
+import { boardSettings, type BoardSettingDef } from "./registry.ts";
 
 export const BACKGROUNDS = [
   { id: "dots", label: "Dotted" },
@@ -30,6 +31,7 @@ export function useBoardTheme(store: BoardStore): ThemeId {
 export function BoardMenu({ store }: { store: BoardStore }) {
   const bg = useBoardBg(store);
   const theme = useBoardTheme(store);
+  const settings = useSignal(boardSettings);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
 
@@ -126,8 +128,40 @@ export function BoardMenu({ store }: { store: BoardStore }) {
               {b.label}
             </button>
           ))}
+          {settings.map((s) => (
+            <BoardSettingGroup key={s.id} def={s} store={store} done={() => setOpen(false)} />
+          ))}
         </div>
       )}
     </div>
+  );
+}
+
+/** One registered board setting (./registry.ts registerBoardSetting): a labelled radio group. */
+function BoardSettingGroup({ def, store, done }: { def: BoardSettingDef; store: BoardStore; done: () => void }) {
+  const cur = def.get(store);
+  return (
+    <>
+      <hr class="pb-menu__sep" />
+      <div class="pb-menu__label">{def.label}</div>
+      {def.options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          class="pb-menu__item"
+          role="menuitemradio"
+          aria-checked={cur === o.id}
+          data-board-setting={def.id}
+          data-board-setting-option={o.id}
+          title={o.hint}
+          onClick={() => {
+            def.set(store, o.id);
+            done();
+          }}
+        >
+          {o.label}
+        </button>
+      ))}
+    </>
   );
 }

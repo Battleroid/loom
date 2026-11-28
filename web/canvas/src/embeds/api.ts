@@ -7,6 +7,7 @@ export type Provider = "youtube" | "x" | "instagram" | "web";
 
 export interface UnfurlMedia {
   kind: "image" | "video";
+  /** A /u/ asset; "" for a video loom did not re-host (its poster shows, and it plays in the live embed). */
   url: string;
   poster: string;
   w: number;
@@ -45,6 +46,8 @@ export interface Entry {
 const byId = new Map<string, Signal<Entry>>();
 const byUrl = new Map<string, Signal<Entry>>();
 const MAX_ENTRIES = 500;
+/** The server keeps at most 10 media per preview (an Instagram carousel can hold 20). */
+export const MAX_MEDIA = 10;
 
 function entry(map: Map<string, Signal<Entry>>, key: string): Signal<Entry> {
   let s = map.get(key);
@@ -83,8 +86,14 @@ export function validUnfurl(v: unknown): UnfurlJSON | null {
   const same = (s: string) => (s.startsWith("/u/") ? s : "");
   const media: UnfurlMedia[] = Array.isArray(u.media)
     ? (u.media as Record<string, unknown>[])
-        .filter((m) => m && (m.kind === "image" || m.kind === "video") && typeof m.url === "string" && same(m.url as string))
-        .slice(0, 4)
+        .filter(
+          (m) =>
+            m &&
+            typeof m.url === "string" &&
+            ((m.kind === "image" && same(m.url as string)) ||
+              (m.kind === "video" && (same(m.url as string) || (m.url === "" && typeof m.poster === "string" && !!same(m.poster))))),
+        )
+        .slice(0, MAX_MEDIA)
         .map((m) => ({
           kind: m.kind as "image" | "video",
           url: m.url as string,
