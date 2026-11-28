@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.0](https://github.com/Battleroid/loom/compare/v0.1.1...v0.2.0) (2026-11-28)
+
+
+### Features
+
+* **admin:** admin panel with invites, audit log and SSO status ([#14](https://github.com/Battleroid/loom/issues/14)) ([5e59597](https://github.com/Battleroid/loom/commit/5e595970564f57ef1ef02e79d662eb93836d115c))
+* **admin:** audit actions as scope tokens ([#16](https://github.com/Battleroid/loom/issues/16)) ([42d7243](https://github.com/Battleroid/loom/commit/42d7243fb96775ba5c70de4089972549117d57ca))
+* **avatars:** profile pictures, shown in presence and member lists ([#7](https://github.com/Battleroid/loom/issues/7)) ([335989d](https://github.com/Battleroid/loom/commit/335989ded9d4af2d2a7ccdda4bfd6b4cafbb8dda))
+* **embeds:** multi-photo X and Instagram cards, a quiet live-post tag, and link layout defaults ([#13](https://github.com/Battleroid/loom/issues/13)) ([b8a9299](https://github.com/Battleroid/loom/commit/b8a9299ed506c1f90f086bb71741fa43e3be41c9))
+* **mail:** Sender interface for outgoing email ([2a0c58b](https://github.com/Battleroid/loom/commit/2a0c58b47cc1e2e74e169fe717b7261507481625))
+* **mail:** SMTP email for board shares ([#10](https://github.com/Battleroid/loom/issues/10)) ([45d1cb9](https://github.com/Battleroid/loom/commit/45d1cb945784006fece7c18bb3fb2dc9cfdbb02a))
+* show the running version and commit ([#12](https://github.com/Battleroid/loom/issues/12)) ([1d54c92](https://github.com/Battleroid/loom/commit/1d54c920336adaa57063e352d80cfdf886fda1d8))
+* **ui:** user menu, SSO linking, consistent tables and dialogs, project delete ([#11](https://github.com/Battleroid/loom/issues/11)) ([7a2bbf1](https://github.com/Battleroid/loom/commit/7a2bbf13397de1909acdb9ceed93f97547512486))
+
+
+### Bug fixes
+
+* **canvas:** make rotation discoverable with a distinct knob, a menu group and Ctrl+[ / Ctrl+] ([#8](https://github.com/Battleroid/loom/issues/8)) ([ce0e633](https://github.com/Battleroid/loom/commit/ce0e633934c75b34668853da2c1a81bea51f61db))
+* **share:** explain edit links to signed-out visitors instead of a bare sign-in ([#9](https://github.com/Battleroid/loom/issues/9)) ([d4e05c0](https://github.com/Battleroid/loom/commit/d4e05c030594f3adee27bace8a4c23be998e8542))
+
 ## [0.1.1](https://github.com/Battleroid/loom/compare/v0.1.0...v0.1.1) (2026-11-28)
 
 
