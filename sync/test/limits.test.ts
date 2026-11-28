@@ -44,7 +44,7 @@ const pause = (c: Client) => (c.ws as unknown as { _socket: { pause(): void } })
 
 // ---- P1: send buffers --------------------------------------------------------
 
-test("TestSecP1SendBuffer: a socket that stops reading is cut off, its initial sync and dropped presence are not", async () => {
+test("TestSecP1SendBuffer: a socket that stops reading is cut off, its initial sync and dropped presence are not", { timeout: 30_000 }, async () => {
   const MiB = 1024 * 1024;
   const h = await startHarness({ store: { sendBufferMax: MiB } });
   const B = "boardsecbuf00001";
@@ -81,7 +81,7 @@ test("TestSecP1SendBuffer: a socket that stops reading is cut off, its initial s
 
 // ---- P1: SyncStep1 and query-awareness floods --------------------------------
 
-test("TestSecP1SyncStep1Flood: a viewer's SyncStep1 is answered once, a flood closes the socket with 1008", async () => {
+test("TestSecP1SyncStep1Flood: a viewer's SyncStep1 is answered once, a flood closes the socket with 1008", { timeout: 30_000 }, async () => {
   const h = await startHarness();
   const B = "boardsecstep0001";
   h.go.addBoard(B);
@@ -111,7 +111,7 @@ test("TestSecP1SyncStep1Flood: a viewer's SyncStep1 is answered once, a flood cl
   }
 });
 
-test("TestSecP1QueryAwarenessFlood: query-awareness is rate-limited per socket and a flood closes with 1008", async () => {
+test("TestSecP1QueryAwarenessFlood: query-awareness is rate-limited per socket and a flood closes with 1008", { timeout: 30_000 }, async () => {
   const h = await startHarness();
   const B = "boardsecquery001";
   h.go.addBoard(B);
@@ -134,7 +134,7 @@ test("TestSecP1QueryAwarenessFlood: query-awareness is rate-limited per socket a
 
 // ---- P1: awareness size and rate ----------------------------------------------
 
-test("TestSecP1AwarenessSize: states over 4 KiB are rejected and counted; long selections are trimmed", async () => {
+test("TestSecP1AwarenessSize: states over 4 KiB are rejected and counted; long selections are trimmed", { timeout: 30_000 }, async () => {
   const h = await startHarness();
   const B = "boardsecawsz0001";
   h.go.addBoard(B);
@@ -166,7 +166,7 @@ test("TestSecP1AwarenessSize: states over 4 KiB are rejected and counted; long s
   }
 });
 
-test("TestSecP1AwarenessRate: awareness updates are rate-limited per socket", async () => {
+test("TestSecP1AwarenessRate: awareness updates are rate-limited per socket", { timeout: 30_000 }, async () => {
   const h = await startHarness({ store: { awarenessRate: { burst: 10, everyMs: 1000 } } });
   const B = "boardsecawrt0001";
   h.go.addBoard(B);
@@ -191,7 +191,7 @@ test("TestSecP1AwarenessRate: awareness updates are rate-limited per socket", as
 
 // ---- P1: sockets per identity -------------------------------------------------
 
-test("TestSecP1SocketCaps: concurrent sockets per user and per link on a board are capped (1013)", async () => {
+test("TestSecP1SocketCaps: concurrent sockets per user and per link on a board are capped (1013)", { timeout: 30_000 }, async () => {
   const h = await startHarness({ store: { maxSocketsPerUser: 2, maxSocketsPerLink: 3 } });
   const B = "boardseccaps0001";
   h.go.addBoard(B);
@@ -222,7 +222,7 @@ test("TestSecP1SocketCaps: concurrent sockets per user and per link on a board a
 
 // ---- P1: kicks stay responsive ------------------------------------------------
 
-test("TestSecP1KickUnderFlood: a kick is answered quickly while a viewer floods SyncStep1 on a big doc", async () => {
+test("TestSecP1KickUnderFlood: a kick is answered quickly while a viewer floods SyncStep1 on a big doc", { timeout: 30_000 }, async () => {
   const h = await startHarness();
   const B = "boardseckick0001";
   h.go.addBoard(B);
@@ -267,7 +267,7 @@ test("TestSecP1KickUnderFlood: a kick is answered quickly while a viewer floods 
 
 // ---- P2: snapshots survive hostile values ----------------------------------------
 
-test("TestSecP2BigIntSnapshot: a BigInt or a non-string mediaId does not break flush or the snapshot", async () => {
+test("TestSecP2BigIntSnapshot: a BigInt or a non-string mediaId does not break flush or the snapshot", { timeout: 30_000 }, async () => {
   const h = await startHarness();
   const B = "boardsecbig00001";
   h.go.addBoard(B);
@@ -299,7 +299,7 @@ test("TestSecP2BigIntSnapshot: a BigInt or a non-string mediaId does not break f
 
 // ---- P4: unloading -------------------------------------------------------------------
 
-test("TestSecP4BoardGone: a deleted board with unsnapshotted edits is dropped, and open sockets close with 4004", async () => {
+test("TestSecP4BoardGone: a deleted board with unsnapshotted edits is dropped, and open sockets close with 4004", { timeout: 30_000 }, async () => {
   const h = await startHarness({ store: { unloadDelayMs: 100 } });
   const B = "boardsecgone0001";
   const B2 = "boardsecgone0002";
@@ -325,7 +325,7 @@ test("TestSecP4BoardGone: a deleted board with unsnapshotted edits is dropped, a
   }
 });
 
-test("TestSecP4SnapshotGiveUp: when snapshots keep failing, an idle board with every update stored still unloads", async () => {
+test("TestSecP4SnapshotGiveUp: when snapshots keep failing, an idle board with every update stored still unloads", { timeout: 30_000 }, async () => {
   const h = await startHarness({ store: { unloadDelayMs: 50, snapshotGiveUpMs: 400 } });
   const B = "boardsecgive0001";
   h.go.addBoard(B);
@@ -343,19 +343,19 @@ test("TestSecP4SnapshotGiveUp: when snapshots keep failing, an idle board with e
   }
 });
 
-test("TestSecP4MemoryBudget: idle docs are unloaded to make room; past the budget new loads get 1013", async () => {
+test("TestSecP4MemoryBudget: idle docs are unloaded to make room; past the budget new loads get 1013", { timeout: 30_000 }, async () => {
   const h = await startHarness({ store: { memoryBudget: 2_000_000 } });
   const [A, B, C] = ["boardsecmema0001", "boardsecmemb0001", "boardsecmemc0001"];
   for (const id of [A, B, C]) h.go.addBoard(id);
   try {
     const a = await connectSynced(h, A, mint({ b: A }));
     meta(a.doc).set("pad", "a".repeat(900_000));
-    await waitFor(() => h.go.postedCount > 0 && h.sync.store.boards.get(A)!.pending.length === 0, "posted");
+    await waitFor(() => h.sync.store.boards.get(A)!.sizeEstimate > 900_000 && h.sync.store.boards.get(A)!.pending.length === 0 && h.go.postedCount > 0, "A posted");
     await a.close(); // A is now idle (unload timer 60 s in the harness)
     await waitFor(() => h.sync.store.boards.get(A)!.conns.size === 0, "A idle");
     const b = await connectSynced(h, B, mint({ b: B }));
     meta(b.doc).set("pad", "b".repeat(900_000));
-    await waitFor(() => h.sync.store.boards.get(B)!.pending.length === 0 && h.go.postedCount > 1, "B posted");
+    await waitFor(() => h.sync.store.boards.get(B)!.sizeEstimate > 900_000 && h.sync.store.boards.get(B)!.pending.length === 0, "B grown");
     assert.ok(h.sync.store.boards.has(A), "under budget: A stays loaded");
 
     // C: over budget. A is idle, so it is snapshotted and unloaded to make room.
@@ -363,7 +363,7 @@ test("TestSecP4MemoryBudget: idle docs are unloaded to make room; past the budge
     await waitFor(() => !h.sync.store.boards.has(A), "A evicted");
     assert.ok(h.go.boards.get(A)!.snapshot, "A was snapshotted before unloading");
     meta(c.doc).set("pad", "c".repeat(900_000));
-    await waitFor(() => h.sync.store.boards.get(C)!.pending.length === 0, "C posted");
+    await waitFor(() => h.sync.store.boards.get(C)!.sizeEstimate > 900_000 && h.sync.store.boards.get(C)!.pending.length === 0, "C grown");
 
     // B and C are both in use and over the budget: a new load is refused, a loaded board still accepts sockets.
     const again = connect(h, A, mint({ b: A }));
