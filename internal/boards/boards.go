@@ -7,6 +7,7 @@ package boards
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -14,7 +15,9 @@ import (
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/auth"
+	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/db"
+	"github.com/Battleroid/loom/internal/ratelimit"
 	"github.com/Battleroid/loom/internal/share"
 	"github.com/Battleroid/loom/internal/tickets"
 	"github.com/Battleroid/loom/internal/web"
@@ -42,14 +45,24 @@ type Deps struct {
 type Service struct {
 	d     Deps
 	store *Store
+	// tickets limits ticket minting per principal: each ticket opens a
+	// socket, and the first SyncStep1 on it can cost a full encode of the doc.
+	tickets *ratelimit.Limiter
 }
+
+// Ticket minting: a burst of TicketBurst, then TicketsPerMinute. The canvas
+// asks for one per (re)connect, with backoff, so only a flood reaches this.
+const (
+	TicketsPerMinute = 60
+	TicketBurst      = 60
+)
 
 // New builds the service.
 func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{d: d, store: NewStore(d.DB)}
+	return &Service{d: d, store: NewStore(d.DB), tickets: ratelimit.New(TicketsPerMinute, time.Minute, TicketBurst).WithClock(d.Now)}
 }
 
 // Store returns the project and board store.
@@ -342,6 +355,17 @@ func (s *Service) ticket(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		s.d.Errors.Unauthenticated(w, r)
+		return
+	}
+	// Per principal: a signed-in user across sessions, a guest per link and
+	// address (so one guest cannot use up a shared link for everyone).
+	key := "link:" + b.LinkID + "|" + clientip.LimitKey(clientip.From(r.Context()))
+	if p != nil {
+		key = "user:" + p.UserID
+	}
+	if ok, wait := s.tickets.Allow(key); !ok {
+		w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
+		s.d.Errors.Error(w, r, http.StatusTooManyRequests, "Too many connection attempts. Try again in a moment.")
 		return
 	}
 	tok, _, err := tickets.Mint(s.d.TicketKey, claims, s.d.Now())
