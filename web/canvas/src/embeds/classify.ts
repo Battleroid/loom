@@ -17,6 +17,20 @@ export function guessProvider(raw: string): Provider {
   return "web";
 }
 
+/** The site behind a host, so aliases of one provider compare equal (twitter.com and x.com, youtu.be and youtube.com). */
+const SITE_ALIASES: Record<string, string> = {
+  "twitter.com": "x.com",
+  "mobile.twitter.com": "x.com",
+  "mobile.x.com": "x.com",
+  "youtu.be": "youtube.com",
+  "m.youtube.com": "youtube.com",
+  "music.youtube.com": "youtube.com",
+};
+export const siteOf = (raw: string): string => {
+  const h = hostOf(raw);
+  return SITE_ALIASES[h] ?? h;
+};
+
 export function hostOf(raw: string): string {
   try {
     return new URL(raw).hostname.replace(/^www\./, "");

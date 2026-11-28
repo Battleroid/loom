@@ -7,7 +7,7 @@ import "../embeds/ingest.ts";
 import type { LinkData } from "@loom/docschema";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { loadUnfurl, previewFor, requestUnfurl, type Provider, type UnfurlJSON, type UnfurlMedia } from "../embeds/api.ts";
-import { defaultSize, guessProvider, hostOf, safeEmbedSrc, safeHref } from "../embeds/classify.ts";
+import { defaultSize, guessProvider, hostOf, safeEmbedSrc, safeHref, siteOf } from "../embeds/classify.ts";
 import { fitSize, mediaBand, type Show } from "../embeds/layout.ts";
 import { Player, PlayerBar } from "../embeds/Player.tsx";
 import { useSignal } from "../store/hooks.ts";
@@ -27,7 +27,7 @@ export const linkData = (rec: NodeRec): LinkData => {
 export function linkTarget(url: string, u: UnfurlJSON | null): { href: string | null; shown: string; mismatch: boolean } {
   if (!u) return { href: safeHref(url), shown: url, mismatch: false };
   const href = safeHref(u.url);
-  return { href, shown: u.url, mismatch: !href || hostOf(u.url) !== hostOf(url) };
+  return { href, shown: u.url, mismatch: !href || siteOf(u.url) !== siteOf(url) };
 }
 
 /** Replaces the node's data with a patch of it (data is stored whole, docs/contracts.md §Doc schema). */

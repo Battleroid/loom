@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import { BoardStore } from "../src/store/board.ts";
 import { Session } from "../src/store/session.ts";
 import { getNodeDef, type NodeProps } from "../src/nodes/registry.ts";
-import "../src/nodes/link.tsx";
+import { linkTarget } from "../src/nodes/link.tsx";
 import { clearUnfurlCache, requestUnfurl, validUnfurl } from "../src/embeds/api.ts";
 import { guessProvider, safeEmbedSrc } from "../src/embeds/classify.ts";
 import { fitSize } from "../src/embeds/layout.ts";
@@ -183,4 +183,12 @@ test("C2: once loaded, the card links to the preview's canonical URL, never the 
   act(() => render(h(Component, { rec: store.records.get(same)!, ctx, lod: "full" }), root as unknown as Element));
   assert.equal(root.query("[data-link-canon]").length, 0);
   act(() => render(null, root as unknown as Element));
+});
+
+test("C2: aliases of one provider are not a mismatch, a different site is", () => {
+  const u = (url: string) => ({ url }) as unknown as Parameters<typeof linkTarget>[1];
+  assert.equal(linkTarget("https://twitter.com/nasa/status/1", u("https://x.com/nasa/status/1")).mismatch, false);
+  assert.equal(linkTarget("https://youtu.be/abc", u("https://www.youtube.com/watch?v=abc")).mismatch, false);
+  assert.equal(linkTarget("https://evil.example/", u("https://bank.example/")).mismatch, true);
+  assert.equal(linkTarget("https://evil.example/", u("https://bank.example/")).href, "https://bank.example/");
 });
