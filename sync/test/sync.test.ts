@@ -233,6 +233,24 @@ test("kick: newRole closes 4012, without it 4003, selectors match user, link and
   }
 });
 
+test("kick: all with gone closes 4004 (the board's project was deleted); gone must be a boolean", async () => {
+  const h = await startHarness();
+  h.go.addBoard(BOARD);
+  try {
+    const u1 = await connectSynced(h, BOARD, mint({ b: BOARD, u: "user1111user1111" }));
+    const g = await connectSynced(h, BOARD, mint({ b: BOARD, l: "linklinklinklink", r: "viewer" }));
+    let r = await h.internal(`/internal/docs/${BOARD}/kick`, { all: true, gone: "yes" });
+    assert.equal(r.status, 400);
+    assert.equal(u1.closeCode, null);
+    r = await h.internal(`/internal/docs/${BOARD}/kick`, { all: true, gone: true });
+    assert.equal(r.status, 204);
+    assert.equal((await u1.closed).code, 4004);
+    assert.equal((await g.closed).code, 4004);
+  } finally {
+    await h.stop();
+  }
+});
+
 test("nothing a socket sends after a server-side close is applied", async () => {
   const h = await startHarness();
   h.go.addBoard(BOARD);

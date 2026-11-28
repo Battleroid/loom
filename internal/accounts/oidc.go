@@ -113,6 +113,11 @@ type oidcState struct {
 	Verifier string `json:"v"`
 	Next     string `json:"r,omitempty"`
 	Expires  int64  `json:"e"` // unix seconds
+	// Linking from /settings (ssolink.go): Intent is "link", and the
+	// identity goes to User, if the callback comes back on Session.
+	Intent  string `json:"i,omitempty"`
+	User    string `json:"u,omitempty"`
+	Session string `json:"sid,omitempty"`
 }
 
 func (f *oidcFlow) mac(key []byte, payload string) []byte {
@@ -256,23 +261,31 @@ func (s *Service) oidcStart(w http.ResponseWriter, r *http.Request) {
 		s.tooMany(w, r, wait)
 		return
 	}
-	st := oidcState{
-		State:    randomString(),
-		Nonce:    randomString(),
-		Verifier: oauth2.GenerateVerifier(),
-		Next:     web.SafeNext(r.URL.Query().Get("next")),
-		Expires:  s.oidc.now().Add(oidcStateTTL).Unix(),
-	}
-	p, err := s.oidc.discover(r.Context())
+	u, err := s.beginOIDC(w, r, oidcState{Next: web.SafeNext(r.URL.Query().Get("next"))})
 	if err != nil {
-		s.d.Log.Warn("oidc unavailable", "err", err)
-		s.d.Errors.Error(w, r, http.StatusServiceUnavailable, s.d.Cfg.OIDC.Name+" is not reachable. Try again in a minute.")
+		s.oidcUnavailable(w, r, err)
 		return
 	}
-	s.setCookie(w, s.cookieOIDC, s.oidc.seal(st), oidcStateTTL)
-	u := s.oidc.oauth(p).AuthCodeURL(st.State, oidc.Nonce(st.Nonce), oauth2.S256ChallengeOption(st.Verifier))
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, u, http.StatusFound)
+}
+
+// beginOIDC fills st's state, nonce, PKCE verifier and expiry, sets the
+// state cookie and returns the provider's authorize URL.
+func (s *Service) beginOIDC(w http.ResponseWriter, r *http.Request, st oidcState) (string, error) {
+	st.State, st.Nonce, st.Verifier = randomString(), randomString(), oauth2.GenerateVerifier()
+	st.Expires = s.oidc.now().Add(oidcStateTTL).Unix()
+	p, err := s.oidc.discover(r.Context())
+	if err != nil {
+		return "", err
+	}
+	s.setCookie(w, s.cookieOIDC, s.oidc.seal(st), oidcStateTTL)
+	return s.oidc.oauth(p).AuthCodeURL(st.State, oidc.Nonce(st.Nonce), oauth2.S256ChallengeOption(st.Verifier)), nil
+}
+
+func (s *Service) oidcUnavailable(w http.ResponseWriter, r *http.Request, err error) {
+	s.d.Log.Warn("oidc unavailable", "err", err)
+	s.d.Errors.Error(w, r, http.StatusServiceUnavailable, s.d.Cfg.OIDC.Name+" is not reachable. Try again in a minute.")
 }
 
 // oidcCallback handles GET /auth/oidc/callback.
@@ -289,7 +302,11 @@ func (s *Service) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	s.clearCookie(w, s.cookieOIDC)
 	prof, st, err := s.oidcExchange(r)
 	if err == nil {
-		err = s.completeSSO(w, r, st, prof)
+		if st.Intent == intentLink {
+			err = s.completeLink(w, r, st, prof)
+		} else {
+			err = s.completeSSO(w, r, st, prof)
+		}
 	}
 	if err != nil {
 		var se *ssoError

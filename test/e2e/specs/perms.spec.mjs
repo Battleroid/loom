@@ -1,4 +1,4 @@
-import { test, expect, ADMIN, BOB, login, newBoard, twoContexts, expectEditorText, connected } from "../helpers.mjs";
+import { test, expect, ADMIN, BOB, login, newBoard, twoContexts, expectEditorText, connected, menuItem } from "../helpers.mjs";
 
 const TEXT = "for your eyes only";
 
@@ -169,8 +169,7 @@ test("projects, users and settings actions", async ({ page }) => {
   const item = section.locator(`[data-board-item][data-board-id="${board.id}"]`);
 
   // Rename a board; Enter in the field saves (it must not hit Close).
-  await item.hover();
-  await item.locator("[data-board-rename]").click();
+  await menuItem(item, "[data-board-more]", "[data-board-rename]");
   const rename = page.locator("#rename-dialog");
   await expect(rename).toBeVisible();
   await rename.locator("[data-rename-input]").fill(`${board.boardName} renamed`);
@@ -179,7 +178,7 @@ test("projects, users and settings actions", async ({ page }) => {
   await expect(item.locator(".loom-board__name")).toHaveText(`${board.boardName} renamed`);
 
   // Project members: add bob as a viewer.
-  await section.locator("[data-project-members]").click();
+  await menuItem(section, "[data-project-more]", "[data-project-members]");
   const members = page.locator("#members-dialog");
   await expect(members.locator(`[data-member-row]`).first()).toBeVisible();
   await members.locator("[data-member-add]").fill(BOB.username);
@@ -195,13 +194,12 @@ test("projects, users and settings actions", async ({ page }) => {
   await members.getByRole("button", { name: "Done" }).click();
 
   // Delete the board (type-to-confirm), then archive the project.
-  await item.hover();
-  await item.locator("[data-board-delete]").click();
+  await menuItem(item, "[data-board-more]", "[data-board-delete]");
   const confirm = page.getByRole("dialog", { name: /Delete/ });
   await confirm.locator("input").fill(`${board.boardName} renamed`);
   await confirm.getByRole("button", { name: "Delete board" }).click();
   await expect(item).toHaveCount(0);
-  await section.locator("[data-project-archive]").click();
+  await menuItem(section, "[data-project-more]", "[data-project-archive]");
   await page.getByRole("button", { name: "Archive project" }).click();
   await expect(section).toHaveCount(0);
   await page.reload();
@@ -322,7 +320,7 @@ test("a new user changes the temporary password first", async ({ browser }) => {
   await fresh.waitForURL(/\/settings/);
   await expect(fresh.locator("[data-settings-profile]")).toBeVisible();
   await fresh.goto("/");
-  await expect(fresh.locator("form[data-form=new-project]")).toBeVisible();
+  await expect(fresh.locator("button[data-project-new]")).toBeVisible();
   await admin.reload();
   await expect(admin.locator(`[data-user-row][data-username="${name}"] [data-temp-password]`)).toHaveCount(0);
 });

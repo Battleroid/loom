@@ -88,11 +88,13 @@ export async function newBoard(page) {
   const projectName = `e2e project ${suffix}`;
   const boardName = `e2e board ${suffix}`;
   await page.goto("/");
+  await page.locator("button[data-project-new]").click();
   const projectInput = page.locator("form[data-form=new-project] input[name=name]");
   await projectInput.fill(projectName);
   await projectInput.press("Enter");
   const project = page.locator("[data-project-id]").filter({ hasText: projectName });
   await expect(project).toBeVisible();
+  await project.locator("button[data-board-new]").click();
   const boardInput = project.locator("form[data-form=new-board] input[name=name]");
   await boardInput.fill(boardName);
   await boardInput.press("Enter");
@@ -115,3 +117,20 @@ export async function expectEditorText(locator, text) {
 }
 
 export const connected = (page) => page.locator("[data-conn-status]");
+
+// Opens the "more" menu that holds item (a locator inside a row or project
+// section) and clicks it. Menu items stay hidden until their menu is open.
+export async function menuItem(scope, more, item) {
+  await scope.locator(more).first().click();
+  const it = scope.locator(item).first();
+  await expect(it).toBeVisible();
+  await it.click();
+}
+
+// Signs out through the header user menu.
+export async function signOut(page) {
+  if (!(await page.locator("button[data-user-menu]").count())) await page.goto("/");
+  await page.locator("button[data-user-menu]").click();
+  await page.locator("#user-menu button[data-sign-out]").click();
+  await page.waitForURL(/\/login/);
+}

@@ -10,6 +10,7 @@ import (
 	"github.com/Battleroid/loom/internal/auth"
 	"github.com/Battleroid/loom/internal/boards"
 	"github.com/Battleroid/loom/internal/testutil"
+	"github.com/Battleroid/loom/internal/version"
 )
 
 func page(t *testing.T, s *testutil.Server, c *http.Client, path string) string {
@@ -37,7 +38,7 @@ func TestAllProjectsAndRestore(t *testing.T) {
 
 	home := page(t, s, rc, "/")
 	if !strings.Contains(home, "data-admin-projects") || !strings.Contains(home, `data-admin-project-id="`+annP.ID+`"`) ||
-		!strings.Contains(home, "Ann&#39;s shoot") || !strings.Contains(home, `href="/b/`+annB.ID+`"`) || !strings.Contains(home, ">ann · 1 board<") {
+		!strings.Contains(home, "<td>Ann&#39;s shoot</td>") || !strings.Contains(home, `href="/b/`+annB.ID+`"`) || !strings.Contains(home, "<td>ann</td>") {
 		t.Error("admin home lacks ann's project in All projects")
 	}
 	if strings.Contains(home, `data-admin-project-id="`+rootP.ID+`"`) {
@@ -97,5 +98,38 @@ func TestAllProjectsAndRestore(t *testing.T) {
 	}
 	if strings.Contains(page(t, s, rc, "/"), `data-admin-project-id="`+annP.ID+`"`) == false {
 		t.Error("restored project not back in All projects")
+	}
+}
+
+// The user menu shows the running version, to signed-in users only.
+func TestUserMenuVersion(t *testing.T) {
+	s := testutil.NewServer(t)
+	ann := s.CreateUser(t, "ann", auth.RoleUser)
+	home := page(t, s, s.SignIn(t, ann.ID), "/")
+	if !strings.Contains(home, `data-version>loom `+version.Version+` · `+version.Short()+`</p>`) {
+		t.Error("no version line in the user menu")
+	}
+	res, body := testutil.Do(t, s.Client(), s.Request(t, "GET", "/login", nil))
+	if res.StatusCode != 200 || strings.Contains(body, "data-version") {
+		t.Errorf("signed-out page shows the version: %d", res.StatusCode)
+	}
+}
+
+// The header menu shows the user's avatar picture once they have one.
+func TestUserMenuAvatar(t *testing.T) {
+	s := testutil.NewServer(t)
+	ann := s.CreateUser(t, "ann", auth.RoleUser)
+	c := s.SignIn(t, ann.ID)
+	if strings.Contains(page(t, s, c, "/"), "data-avatar-img") {
+		t.Error("an avatar picture without an avatar")
+	}
+	if _, err := s.App.DB.W.Exec(`INSERT INTO user_avatars (user_id, hash, mime, img256, img64, updated_at) VALUES (?, '0123456789abcdef', 'image/png', x'00', x'00', 0)`, ann.ID); err != nil {
+		t.Fatal(err)
+	}
+	home := page(t, s, c, "/")
+	want := `src="/avatars/` + ann.ID + `/`
+	i := strings.Index(home, "data-user-menu")
+	if i < 0 || !strings.Contains(home[i:i+600], want) {
+		t.Error("the header menu lacks the avatar picture")
 	}
 }

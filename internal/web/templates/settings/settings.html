@@ -1,0 +1,92 @@
+{{/*
+Settings (internal/admin settingsPage, js/settings.js). Data: .User is
+admin.User, .MFA accounts.MFAStatus, .SSO the sign-in section's view
+(admin.SSOView). The Sign-in section is one kit list, a row per way in:
+password, two-factor, single sign-on.
+*/}}
+{{define "content"}}<header class="pb-pagehead">
+  <h1 class="pb-pagehead__title">Settings</h1>
+  <p class="pb-pagehead__desc">Your profile and how you sign in.</p>
+</header>
+<div class="pb-settings loom-settings">
+  <ul class="pb-settings__nav" data-section-nav>
+    <li><a href="#settings-profile">Profile</a></li>
+    <li><a href="#settings-avatar">Profile picture</a></li>
+    <li><a href="#settings-signin">Sign-in</a></li>
+    {{if and .Data.PasswordLogin .Data.User.HasPassword}}<li><a href="#settings-password">Password</a></li>{{end}}
+    {{if .Data.MFA.Available}}<li><a href="#settings-2fa">Two-factor</a></li>{{end}}
+    <li><a href="#settings-links">Link cards</a></li>
+  </ul>
+  <div class="pb-settings__main">
+    <section id="settings-profile" aria-labelledby="settings-profile-h">
+      <h2 id="settings-profile-h">Profile</h2>
+      <p>Your display name is what other people see on boards and in member lists.</p>
+      <form class="pb-fieldset" data-settings-profile>
+        <div class="pb-fieldset__body pb-form">
+          <div class="pb-field"><label class="pb-field__label" for="set-name">Display name</label><span class="pb-input"><input id="set-name" name="displayName" maxlength="64" autocomplete="nickname" value="{{.Data.DisplayName}}" placeholder="{{.Data.User.Username}}"></span><p class="pb-field__help">Leave it empty to use your username, {{.Data.User.Username}}.</p></div>
+        </div>
+        <div class="pb-fieldset__foot"><span class="pb-foot__status" data-status-line></span><button type="submit" class="pb-btn pb-btn--primary">Save</button></div>
+      </form>
+    </section>
+    {{template "settings.avatar"}}
+    {{template "settings.signin" .Data}}
+    {{if and .Data.PasswordLogin .Data.User.HasPassword}}<section id="settings-password" aria-labelledby="settings-password-h">
+      <h2 id="settings-password-h">Password</h2>
+      <p>Changing it signs you out on every other device.</p>
+      <form class="pb-fieldset" data-settings-password>
+        <div class="pb-fieldset__body pb-form">
+          <input type="text" name="username" value="{{.Data.User.Username}}" autocomplete="username" hidden>
+          <div class="pb-field"><label class="pb-field__label" for="set-cur">Current password</label><span class="pb-input"><input id="set-cur" name="current" type="password" required autocomplete="current-password"></span></div>
+          <div class="pb-field"><label class="pb-field__label" for="set-new">New password</label><span class="pb-input"><input id="set-new" name="new" type="password" required minlength="10" autocomplete="new-password"><button type="button" class="pb-input__btn" data-reveal aria-label="Show password"><span class="pb-icon pb-icon--eye"></span></button></span><p class="pb-field__help">At least 10 characters.</p></div>
+        </div>
+        <div class="pb-fieldset__foot"><span class="pb-foot__status" data-status-line></span><button type="submit" class="pb-btn pb-btn--primary">Change password</button></div>
+      </form>
+    </section>{{end}}
+    {{if .Data.MFA.Available}}{{template "settings.mfa" .Data}}{{end}}
+    {{template "settings.prefs-links"}}
+  </div>
+</div>
+{{template "settings.ssoproof" .Data}}{{end}}
+
+{{/* The Sign-in section: one row per way into the account. */}}
+{{define "settings.signin"}}{{$sso := .SSO}}<section id="settings-signin" aria-labelledby="settings-signin-h" data-signin>
+  <h2 id="settings-signin-h">Sign-in</h2>
+  <p>The ways you can sign in to this account.</p>
+  {{if eq $sso.Notice "linked"}}<div class="pb-notice" data-status="ok" role="status" data-sso-linked-notice><span class="pb-icon pb-icon--status-ok" aria-hidden="true"></span><p class="pb-notice__title">Your {{$sso.Name}} account is linked.</p><p class="pb-notice__body">You can sign in with it from now on.</p></div>{{else if eq $sso.Notice "unlinked"}}<div class="pb-notice" data-status="info" role="status" data-sso-unlinked-notice><span class="pb-icon pb-icon--status-info" aria-hidden="true"></span><p class="pb-notice__title">Your {{$sso.Name}} account is unlinked.</p></div>{{end}}
+  <ul class="pb-list loom-signin">
+    <li data-signin-row="password"><div class="pb-item">
+      <span class="pb-item__lead"><span class="pb-icon pb-icon--lock" aria-hidden="true"></span></span>
+      <span class="loom-signin__text"><span class="pb-item__title">Password {{if .User.HasPassword}}<span class="pb-badge" data-status="ok" data-signin-state="password-set"><span class="pb-icon"></span>set</span>{{else}}<span class="pb-badge" data-status="paused" data-signin-state="password-unset"><span class="pb-icon"></span>not set</span>{{end}}</span><span class="pb-item__desc">{{if not .User.HasPassword}}None. An admin can give you one.{{else if .PasswordLogin}}Signs in as @{{.User.Username}}.{{else}}Password sign-in is off on this server.{{end}}</span></span>
+      <span class="pb-item__end">{{if and .User.HasPassword .PasswordLogin}}<a class="pb-btn pb-btn--sm" href="#settings-password" data-signin-password>Change</a>{{end}}</span>
+    </div></li>
+    <li data-signin-row="mfa"><div class="pb-item">
+      <span class="pb-item__lead"><span class="pb-icon pb-icon--shield" aria-hidden="true"></span></span>
+      <span class="loom-signin__text"><span class="pb-item__title">Two-factor {{if not .MFA.Available}}<span class="pb-badge" data-status="unknown" data-signin-state="mfa-sso"><span class="pb-icon"></span>with {{$sso.Name}}</span>{{else if .MFA.Enabled}}<span class="pb-badge" data-status="ok" data-signin-state="mfa-on"><span class="pb-icon"></span>on</span>{{else}}<span class="pb-badge" data-status="paused" data-signin-state="mfa-off"><span class="pb-icon"></span>off</span>{{end}}</span><span class="pb-item__desc">{{if not .MFA.Available}}This account signs in with {{$sso.Name}}: turn on two-factor authentication there.{{else if .MFA.Enabled}}Asked after your password.{{else}}An authenticator app or a passkey, asked after your password.{{end}}</span></span>
+      <span class="pb-item__end">{{if .MFA.Available}}<a class="pb-btn pb-btn--sm" href="#settings-2fa" data-signin-mfa>{{if .MFA.Enabled}}Manage{{else}}Set up{{end}}</a>{{end}}</span>
+    </div></li>
+    <li data-signin-row="sso" data-sso-state="{{$sso.State}}"><div class="pb-item">
+      <span class="pb-item__lead"><span class="pb-icon pb-icon--link" aria-hidden="true"></span></span>
+      <span class="loom-signin__text"><span class="pb-item__title">Single sign-on {{if $sso.Linked}}<span class="pb-badge" data-status="ok"><span class="pb-icon"></span>linked</span>{{else if $sso.Enabled}}<span class="pb-badge" data-status="paused"><span class="pb-icon"></span>not linked</span>{{else}}<span class="pb-badge" data-status="unknown"><span class="pb-icon"></span>not set up</span>{{end}}</span><span class="pb-item__desc">{{with $sso.Linked}}<span data-sso-account>{{$sso.Name}}: {{if .Username}}{{.Username}}{{else}}your account{{end}}{{with .Email}} · {{.}}{{end}}</span>{{else}}{{if $sso.Enabled}}Sign in with {{$sso.Name}} as well.{{else}}<span data-sso-off>Single sign-on isn't set up on this server; an admin configures it with <code>LOOM_OIDC_*</code> (see <a href="https://github.com/Battleroid/loom/blob/main/docs/gitea-sso.md" rel="noopener">the docs</a>).</span>{{end}}{{end}}</span></span>
+      <span class="pb-item__end">{{if $sso.Linked}}{{if $sso.CanUnlink}}<button type="button" class="pb-btn pb-btn--sm" data-sso-unlink data-provider="{{$sso.Linked.Provider}}" data-sso-name="{{$sso.Name}}">Unlink</button>{{end}}{{else if $sso.Enabled}}<button type="button" class="pb-btn pb-btn--primary pb-btn--sm" data-sso-link data-sso-name="{{$sso.Name}}"><span class="pb-icon pb-icon--link" aria-hidden="true"></span>Link your {{$sso.Name}} account</button>{{else if $sso.Admin}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/admin/sso" data-sso-admin>SSO status</a>{{end}}</span>
+    </div></li>
+  </ul>
+  {{if and $sso.Linked (not $sso.CanUnlink)}}<p class="pb-field__help" data-sso-only>This is the only way your account signs in, so it can't be unlinked.</p>{{end}}
+</section>{{end}}
+
+{{/* Confirm it's you before linking or unlinking (POST /api/me/sso/link and
+     /unlink take accounts.Proof). An account with no password sends no
+     fields: a sign-in in the last 10 minutes stands in for it. */}}
+{{define "settings.ssoproof"}}{{if or .SSO.Enabled .SSO.Linked}}<dialog class="pb-dialog pb-dialog--sm" id="sso-proof" aria-labelledby="sso-proof-title">
+<form method="dialog" data-sso-proof>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" id="sso-proof-title" data-sso-proof-title>Confirm it's you</h3><p class="pb-dialog__sub" data-sso-proof-sub></p></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body pb-form">
+    {{if .SSO.PasswordProof}}<input type="text" name="username" value="{{.User.Username}}" autocomplete="username" hidden>
+    <div class="pb-field"><label class="pb-field__label" for="sso-current">Current password</label><span class="pb-input"><input id="sso-current" name="current" type="password" required autocomplete="current-password"></span></div>
+    {{if .MFA.Enabled}}<div class="pb-field"><label class="pb-field__label" for="sso-code">Authenticator or recovery code</label><span class="pb-input"><input id="sso-code" class="pb-mono" name="code" maxlength="24" autocomplete="one-time-code" spellcheck="false"></span>{{if .MFA.Passkeys}}<p class="pb-field__help">Or confirm with a passkey instead.</p>{{end}}</div>
+    {{if .MFA.Passkeys}}<button type="button" class="pb-btn pb-btn--block" data-sso-proof-passkey data-webauthn-only hidden><span class="pb-icon pb-icon--key" aria-hidden="true"></span><span>Use a passkey</span></button>{{end}}{{end}}{{else}}<p>This account has no password: a sign-in from the last 10 minutes confirms it. If yours is older, sign out and sign in with {{.SSO.Name}} again first.</p>{{end}}
+    <div class="pb-notice" data-status="down" role="alert" data-sso-err hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title" data-sso-err-text></p></div>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="go" data-sso-proof-go>Continue</button></div>
+</form>
+</dialog>{{end}}{{end}}
