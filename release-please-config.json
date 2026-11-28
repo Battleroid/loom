@@ -7,23 +7,65 @@
   "bump-patch-for-minor-pre-major": false,
   "pull-request-title-pattern": "chore: release ${version}",
   "changelog-sections": [
-    { "type": "feat", "section": "Features" },
-    { "type": "fix", "section": "Bug fixes" },
-    { "type": "perf", "section": "Performance" },
-    { "type": "security", "section": "Security" },
-    { "type": "revert", "section": "Reverts" },
-    { "type": "deps", "section": "Dependencies" },
-    { "type": "docs", "section": "Documentation" },
-    { "type": "refactor", "section": "Internal", "hidden": true },
-    { "type": "test", "section": "Internal", "hidden": true },
-    { "type": "ci", "section": "Internal", "hidden": true },
-    { "type": "build", "section": "Internal", "hidden": true },
-    { "type": "chore", "section": "Internal", "hidden": true }
+    {
+      "type": "feat",
+      "section": "Features"
+    },
+    {
+      "type": "fix",
+      "section": "Bug fixes"
+    },
+    {
+      "type": "perf",
+      "section": "Performance"
+    },
+    {
+      "type": "security",
+      "section": "Security"
+    },
+    {
+      "type": "revert",
+      "section": "Reverts"
+    },
+    {
+      "type": "deps",
+      "section": "Dependencies"
+    },
+    {
+      "type": "docs",
+      "section": "Documentation"
+    },
+    {
+      "type": "refactor",
+      "section": "Internal",
+      "hidden": true
+    },
+    {
+      "type": "test",
+      "section": "Internal",
+      "hidden": true
+    },
+    {
+      "type": "ci",
+      "section": "Internal",
+      "hidden": true
+    },
+    {
+      "type": "build",
+      "section": "Internal",
+      "hidden": true
+    },
+    {
+      "type": "chore",
+      "section": "Internal",
+      "hidden": true
+    }
   ],
   "packages": {
     ".": {
       "package-name": "loom",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
     }
   }
 }

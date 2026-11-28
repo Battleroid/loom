@@ -34,6 +34,10 @@ updates:
     commit-message:
       prefix: deps
       include: scope
+    ignore:
+      # Node types follow the Node 24 runtime (Dockerfiles, Makefile NODE_IMAGE); bump their major with it.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       canvas-minor-patch:
         applies-to: version-updates
@@ -48,6 +52,10 @@ updates:
     commit-message:
       prefix: deps
       include: scope
+    ignore:
+      # Node types follow the Node 24 runtime (Dockerfiles, Makefile NODE_IMAGE); bump their major with it.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       sync-minor-patch:
         applies-to: version-updates
