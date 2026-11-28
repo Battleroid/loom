@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.3.0](https://github.com/Battleroid/loom/compare/v0.2.0...v0.3.0) (2026-11-28)
+
+
+### Features
+
+* **canvas:** notes on media and link cards ([#26](https://github.com/Battleroid/loom/issues/26)) ([672ef77](https://github.com/Battleroid/loom/commit/672ef772b4fb2d48287836627bf50dd8683fabbd))
+* **canvas:** point at collaborators who are off screen ([#19](https://github.com/Battleroid/loom/issues/19)) ([fd39bde](https://github.com/Battleroid/loom/commit/fd39bdef751f4688442b3a4ef029e008d7e04299))
+* **keys:** API keys survive a password change ([#28](https://github.com/Battleroid/loom/issues/28)) ([6fbaef9](https://github.com/Battleroid/loom/commit/6fbaef94741cddca7847fe202621904461797981))
+* **keys:** personal API keys with scopes ([#23](https://github.com/Battleroid/loom/issues/23)) ([756c92c](https://github.com/Battleroid/loom/commit/756c92c4e5b9497c04e1fd5a35c2819fc13b3c9f))
+* **library:** personal media library with a board panel ([#25](https://github.com/Battleroid/loom/issues/25)) ([90fe2e6](https://github.com/Battleroid/loom/commit/90fe2e6a9b6a0120f60a7dd77d1aa0fa0e7f4e2e))
+* **ui:** kit c5f2b7a, AvatarEditor for profile pictures ([#18](https://github.com/Battleroid/loom/issues/18)) ([b58f067](https://github.com/Battleroid/loom/commit/b58f067d38a8c7f2e572a514307ec304b29e3d7b))
+* **userscript:** send X and Instagram posts to your loom library ([#24](https://github.com/Battleroid/loom/issues/24)) ([d47f3b7](https://github.com/Battleroid/loom/commit/d47f3b70e49b6ce2ff0d80a4baf0b3d2bce16e39))
+
+
+### Bug fixes
+
+* **admin:** compact recent activity on the overview ([#17](https://github.com/Battleroid/loom/issues/17)) ([3845a0e](https://github.com/Battleroid/loom/commit/3845a0e034df007e5916fcfabfb0fcc4ee530aea))
+* **userscript:** put the X button on the media corner so nothing shifts ([#27](https://github.com/Battleroid/loom/issues/27)) ([98ec20c](https://github.com/Battleroid/loom/commit/98ec20cc11e30ba67ec027638dea47d759efebb2))
+
+
+### Documentation
+
+* use the right Patchbay component, and keep the kit current ([#22](https://github.com/Battleroid/loom/issues/22)) ([eb2bf62](https://github.com/Battleroid/loom/commit/eb2bf62df6f3790653f46ec06f7e234d4dc65bb4))
+
 ## [0.2.0](https://github.com/Battleroid/loom/compare/v0.1.1...v0.2.0) (2026-11-28)
 
 
