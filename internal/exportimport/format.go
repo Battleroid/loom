@@ -164,3 +164,13 @@ var (
 	reMediaFile  = regexp.MustCompile(`^media/([A-Za-z0-9_-]{1,64})$`)
 	reUnfurlFile = regexp.MustCompile(`^unfurl-assets/([A-Za-z0-9_-]{1,64})$`)
 )
+
+// validDocID is docschema's validId: the id pattern, minus the names that
+// would land on Object.prototype when the sidecar builds the doc (O7).
+func validDocID(id string) bool {
+	switch id {
+	case "__proto__", "constructor", "prototype":
+		return false
+	}
+	return docID.MatchString(id)
+}

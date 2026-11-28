@@ -212,7 +212,7 @@ func parseDoc(b []byte) (*doc, error) {
 		}
 		for id, n := range nm {
 			obj, ok := n.(map[string]any)
-			if !ok || !docID.MatchString(id) {
+			if !ok || !validDocID(id) {
 				return nil, fmt.Errorf("has an invalid node %q", id)
 			}
 			if err := validNode(obj); err != nil {
@@ -231,7 +231,7 @@ func parseDoc(b []byte) (*doc, error) {
 		}
 		for id, e := range em {
 			obj, ok := e.(map[string]any)
-			if !ok || !docID.MatchString(id) {
+			if !ok || !validDocID(id) {
 				return nil, fmt.Errorf("has an invalid edge %q", id)
 			}
 			if err := d.validEdge(obj); errors.Is(err, errDangling) {
