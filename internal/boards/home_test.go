@@ -37,7 +37,7 @@ func TestAllProjectsAndRestore(t *testing.T) {
 
 	home := page(t, s, rc, "/")
 	if !strings.Contains(home, "data-admin-projects") || !strings.Contains(home, `data-admin-project-id="`+annP.ID+`"`) ||
-		!strings.Contains(home, "Ann&#39;s shoot") || !strings.Contains(home, `href="/b/`+annB.ID+`"`) || !strings.Contains(home, ">ann · 1 board<") {
+		!strings.Contains(home, "<td>Ann&#39;s shoot</td>") || !strings.Contains(home, `href="/b/`+annB.ID+`"`) || !strings.Contains(home, "<td>ann</td>") {
 		t.Error("admin home lacks ann's project in All projects")
 	}
 	if strings.Contains(home, `data-admin-project-id="`+rootP.ID+`"`) {

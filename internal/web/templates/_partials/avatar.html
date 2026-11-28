@@ -1,0 +1,10 @@
+{{/* A person's avatar (internal/avatars). Call with a dict:
+       {{template "user.avatar" (dict "Name" .Name "Avatar" .Avatar "Size" 28)}}
+     Name is the display name (the initials and the label come from it).
+     Avatar is the URL the avatar API gives, /avatars/{id}/64?v=..., or empty
+     for none. Size is in pixels and picks the nearest kit size (24, 32, 44 or
+     64); it defaults to 32. With a URL it renders the picture, without one
+     the kit's initials (pbInit fills them, so the page must run pbInit). A
+     picture that fails to load falls back to initials (js/avatar.js, which
+     app.js loads on every page). */}}
+{{define "user.avatar"}}{{$s := or .Size 32}}<span class="pb-avatar{{if le $s 24}} pb-avatar--sm{{else if gt $s 44}} pb-avatar--xl{{else if gt $s 32}} pb-avatar--lg{{end}} loom-avatar" data-avatar data-name="{{.Name}}">{{with .Avatar}}<img src="{{.}}" alt="" loading="lazy" decoding="async" data-avatar-img>{{end}}</span>{{end}}
