@@ -168,6 +168,9 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /admin/users`, `GET/POST /api/admin/users`, `PATCH /api/admin/users/{id}` | admin | M1 |
 | `GET /settings`, `PATCH /api/me` `{"displayName"}`, `POST /api/me/password` `{"current","new"}` | session | M1 |
 | `GET /password` (change a temporary password; anyone else is sent to `/settings`) | session | M1 |
+| `GET /login/2fa`, `POST /login/2fa` (form `kind=totp\|recovery`, `code`), `POST /login/2fa/passkey/begin\|finish`, `POST /login/passkey/begin\|finish` (see Two-factor authentication) | public (rate-limited) | MFA |
+| `GET /api/me/mfa`, `POST /api/me/mfa/totp`, `…/totp/confirm`, `…/totp/remove`, `…/recovery`, `…/passkeys/begin`, `…/passkeys/finish`, `…/passkeys/{id}/remove`, `PATCH /api/me/mfa/passkeys/{id}`, `POST /api/me/mfa/reauth/passkey` | session, password accounts while password sign-in is on | MFA |
+| `POST /api/admin/users/{id}/mfa/reset` `{"current","code"?}` | admin | MFA |
 | `POST /api/boards/{id}/media` → `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"\|""}` | editor | M4 |
 | `GET /m/{id}`, `GET /m/{id}/thumb` | board viewer or above | M4 |
 | `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
@@ -180,6 +183,13 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 Details the Go side settled in M0:
 
 **Sign-in limits.** `POST /login` allows 10 attempts a minute per client address (a correct password gives its attempt back), and 5 failed attempts per account per client address (one more every 3 minutes): an account's username and email share that budget, and failures from one address never lock the account out at another. While an address is over its budget for an account, even the right password is refused there (`429`). A name no account has gets the same budget per (name, address), so the limits never tell a real account from a made-up one. `loom-server admin reset-password --username U --password-stdin [--keep-password]` is the recovery path: it sets a new password (temporary unless `--keep-password`), deletes every session of the account, and kicks its sockets, waiting out the ticket window.
+
+**Two-factor authentication** (MFA, migrations 03xx; user docs in `docs/security.md`). It applies to accounts with a password while `LOOM_PASSWORD_LOGIN` is on; SSO sign-in leaves it to the provider.
+- **Second step.** A correct password for an account with an authenticator app or a passkey sets a `__Host-loom_auth_mfa_login` challenge cookie (SameSite Strict, 5 minutes) and answers `303 /login/2fa`; no session exists until a factor works. `POST /login/2fa` takes a TOTP code (each time step once) or a recovery code (each code once). Each attempt spends the address's sign-in budget, a code budget per (account, client address) of its own (5, one more every 3 minutes; a correct password never refills it, a correct factor resets it) and one of the challenge's 5 attempts. Passkeys use `POST /login/2fa/passkey/begin` (options JSON) and `…/finish` (`PublicKeyCredential.toJSON()` as the body, answers `{"redirect"}`); a failed passkey spends only a challenge attempt. Sign-in methods in the audit log: `password`, `password+totp`, `password+recovery`, `password+passkey`, `passkey`, `sso`, `setup`.
+- **Passkey sign-in** without a password: `POST /login/passkey/begin` (form `next`) and `…/finish`, a discoverable credential with user verification required. The RP ID is the host of `LOOM_PUBLIC_URL` and the only origin its origin; an IP address disables passkeys (`503`).
+- **Settings API** (`/api/me/mfa/*`, JSON). Changes take a proof `{"current","code"?,"passkey"?}`: the password, plus a TOTP or recovery code or a passkey assertion (from `POST /api/me/mfa/reauth/passkey`) once the user has a factor. `POST …/totp` answers `{"secret","uri","account"}` and keeps the secret in a register challenge until `POST …/totp/confirm {"code"}`; the first factor (TOTP or passkey) deletes the user's other sessions, kicks their sockets (`UserNow`) and answers `{"recoveryCodes":[10]}` once. `GET /api/me/mfa` is the status (`MFAStatus`). Accounts without a password answer `409`, and everything `403` while password sign-in is off.
+- **`LOOM_REQUIRE_MFA`.** A `password` session (`sessions.method`) of a covered user with no factor has `MustEnrollMFA`: after any temporary password is changed, pages answer `303 /settings#settings-2fa` and other requests `403 {"error":"Set up two-factor authentication first."}` except routes marked `web.MFASetup()` (the settings page, the status and the enrolment APIs) and the `PasswordChange` ones. The last factor of a covered user can't be removed (`409`).
+- **Reset.** `POST /api/admin/users/{id}/mfa/reset` takes the admin's own proof (an admin without a password: a sign-in in the last 10 minutes), refuses the admin's own account (`409`), deletes the user's factors, recovery codes, challenges and sessions, and kicks their sockets; it answers `{"user":AdminUser}`. `loom-server admin reset-mfa --username U` does the same from a shell, waiting out the ticket window like `reset-password`.
 
 - `data-user` is the ticket response's `user` object: `{"id","name","color","avatar"}`. `name` is the user's display name, or their username. For a view-link guest it is `{"id":"","name":"Guest","color":"<GuestColor>","avatar":""}`.
 - Without the bundle (`static/canvas/` is gitignored) the page still renders, with a notice and no script.
@@ -324,7 +334,8 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 - **Listing.** `GET /api/admin/users` returns `{"users":[AdminUser]}`:
 
   ```json
-  {"id","username","name","email","role":"user|admin","status":"active|disabled","hasPassword","createdAt","lastLoginAt"|null,"identities":[{"provider","username","email"}]}
+  {"id","username","name","email","role":"user|admin","status":"active|disabled","hasPassword","createdAt","lastLoginAt"|null,"identities":[{"provider","username","email"}],
+   "mfa":{"enabled","totp","passkeys":0,"recoveryLeft":0}}
   ```
 
 - **Creating.** `POST /api/admin/users {"username","email"?,"password","admin"?}` returns `201 {"user":AdminUser}`. The password follows the login policy (at least 10 characters), and it is required while password sign-in is on. The password is temporary: the account gets `must_change_password` (migration 0250), and so does one made by `loom-server admin create-user` unless it is given `--keep-password`. The first-run `/setup` admin, SSO accounts and accounts without a password are never flagged, and the flag is ignored while password sign-in is off. Until the user changes it, every page answers `303` to `/password?next=<where they were going>`, and every other request (APIs included) answers `403` with `{"error":"Change your temporary password first."}`. Only `/password`, `POST /api/me/password`, `POST /logout`, `/static/` and `/healthz` work. `AdminUser` carries `"mustChangePassword"`.
@@ -381,6 +392,11 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `button[data-share-open]` | Go | Share button in `#board-chrome`, opening `dialog#share-dialog`. Signed-in callers always get both; the button is `hidden` unless the live role is `owner` (`js/board.js`, as above) |
 | `form[data-form=join]` with `button[data-join]`, `a[data-join-cancel]` | Go | An edit link's "Join … as an editor?" page (`GET /s/{token}`) |
 | `form[data-form=password-change]` with `input[name=current]`, `input[name=new]`, `button[data-password-logout]` | Go | `/password`: a temporary password is replaced before anything else works |
+| `[data-mfa-step]` with `form[data-form=mfa-totp]`, `form[data-form=mfa-recovery]` (inside `details[data-mfa-recovery]`), `button[data-webauthn=mfa]` | Go | `/login/2fa`, the second sign-in step |
+| `button[data-webauthn=login]` | Go | Sign-in page: "Sign in with a passkey" (shown once the browser has WebAuthn) |
+| `#settings-2fa[data-mfa]` with `[data-mfa-state=totp-on\|totp-off\|passkeys-on\|passkeys-off]`, `[data-mfa-recovery-left]`, `[data-mfa-totp-setup]`, `[data-mfa-totp-remove]`, `[data-mfa-passkey-add]`, `[data-mfa-recovery-new]`, `[data-mfa-passkey-row][data-passkey-id][data-passkey-name]` with `[data-mfa-passkey-rename]`, `[data-mfa-passkey-remove]`; `[data-mfa-required]` while `LOOM_REQUIRE_MFA` holds the session | Go | Settings, Two-factor authentication |
+| `dialog#mfa-proof` (`input[name=current]`, `input[name=code]`, `[data-mfa-proof-passkey]`, `[data-mfa-proof-go]`), `dialog#mfa-totp` (`[data-mfa-qr]`, `[data-mfa-secret]`, `input[name=code]`, `[data-mfa-totp-confirm]`), `dialog#mfa-codes` (`[data-mfa-codes] li`, `[data-mfa-codes-done]`) | Go | Confirm it's you, TOTP setup, recovery codes shown once |
+| `[data-user-row] [data-mfa-state=on\|off\|sso]`, `[data-user-mfa-reset]`, `dialog#mfa-reset-dialog` (`input[name=current]`, `input[name=code]`, `[data-mfa-reset-go]`) | Go | `/admin/users`: 2FA column and reset |
 | `a[data-archived-toggle]`, `[data-archived-project-id] [data-project-restore]`, `[data-admin-projects] [data-admin-project-id]` | Go | Home page: show archived projects, restore one (owner or admin), and the admins' "All projects" section |
 | `#share-dialog [data-member-add]`, `[data-member-add-role]`, `[data-member-add-btn]`, `[data-member-err]` | Go | Add a member by username or email |
 | `#share-dialog [data-member-row][data-user-id][data-username][data-role]` with `select[data-member-role]`, `[data-member-remove]` | Go | One member |
@@ -476,6 +492,7 @@ Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialo
   |---|---|
   | 0100–0199 | M0: core, users, sessions, identities, audit, projects, boards, board_docs |
   | 0200–0299 | M1: members, share_links, users.display_name |
+  | 0300–0399 | MFA: webauthn_credentials, user_totp, recovery_codes, auth_challenges, users.webauthn_id, sessions.method |
   | 0400–0499 | M4: media, doc_refs usage |
   | 0500–0599 | M5: unfurls |
   | 0600–0699 | M6 |
@@ -496,6 +513,7 @@ Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialo
 | `LOOM_TRUSTED_PROXIES` | loom | `` | CIDRs |
 | `LOOM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET(_FILE)`, `_NAME`, `_ALLOWED_GROUPS`, `_ADMIN_GROUPS`, `_AUTO_PROVISION`, `_LINK_BY_EMAIL` | loom | | Gitea first-party (`docs/gitea-sso.md`) |
 | `LOOM_PASSWORD_LOGIN` | loom | `true` | Set to `false` to allow SSO only |
+| `LOOM_REQUIRE_MFA` | loom | `off` | `off`, `admins` or `all`: password sessions of covered users without a second factor must set one up first (see Two-factor authentication) |
 | `LOOM_MAX_UPLOAD`, `LOOM_MAX_BOARD_BYTES` | loom | `200MiB`, `2GiB` | M4 |
 | `LOOM_MAX_IMPORT` | loom | `2GiB` | M6, largest `POST /api/import` (and `loom-server import`) archive |
 | `LOOM_DELETED_BOARD_RETENTION` | loom | `30d` | Deleted boards are purged after this (`30d`, `720h`; `0` never) |
