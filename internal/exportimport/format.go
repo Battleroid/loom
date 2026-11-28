@@ -139,7 +139,7 @@ const (
 	maxEntries      = 50_000
 	maxBoards       = 1_000
 	maxMetaJSON     = 16 << 20  // manifest.json, media.json, unfurls.json
-	maxDocJSON      = 64 << 20  // one doc.json
+	maxDocJSON      = 50 << 20  // one doc.json: no more than the sidecar holds as state (O5)
 	maxDocBin       = 64 << 20  // one doc.bin
 	maxDocsTotal    = 512 << 20 // every doc.json together (all are held until commit)
 	maxDocState     = 50 << 20  // the sidecar's document cap

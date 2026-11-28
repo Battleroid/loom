@@ -44,6 +44,13 @@ const (
 	unfurlBudget = 20 * time.Second // one whole unfurl: pages, oEmbed, every asset
 	videoTimeout = 30 * time.Second // one og:video download (netguard's 5 s is for pages and images)
 	maxInflight  = 4                // concurrent network unfurls, server-wide
+
+	// Re-hosted asset caps (C3): one image or icon, and all of one
+	// preview's assets together (with LOOM_MAX_UNFURL_VIDEO on top for its
+	// one video). A preview re-hosts at most one video; other video slots
+	// keep their poster.
+	maxAssetImage = 5 << 20
+	maxAssetTotal = 25 << 20
 )
 
 // Deps are the service's dependencies.
@@ -59,6 +66,13 @@ type Deps struct {
 	Now    func() time.Time
 	// Limit is the per-user limiter for network fetches. nil: 30 a minute, burst 20.
 	Limit *ratelimit.Limiter
+
+	// GC (gc.go): the sidecar flush, how often the sweeper runs, how long a
+	// preview stays orphaned before it is deleted, and how old it must be.
+	Flusher     Flusher
+	GCInterval  time.Duration // default 1 h
+	OrphanGrace time.Duration // default 7 days
+	MinAge      time.Duration // default 24 h
 }
 
 // Service is the unfurl feature.
@@ -86,6 +100,15 @@ func New(d Deps) *Service {
 	}
 	if d.Limit == nil {
 		d.Limit = ratelimit.New(30, time.Minute, 20)
+	}
+	if d.GCInterval <= 0 {
+		d.GCInterval = time.Hour
+	}
+	if d.OrphanGrace <= 0 {
+		d.OrphanGrace = 7 * 24 * time.Hour
+	}
+	if d.MinAge <= 0 {
+		d.MinAge = 24 * time.Hour
 	}
 	if d.Getter == nil {
 		d.Getter = NewGetter(d.Cfg, d.Log)
@@ -186,7 +209,7 @@ func (s *Service) unfurlFor(ctx context.Context, t Target, userID, board string,
 	var err error
 	for range attempts {
 		var row *Row
-		row, err = s.Unfurl(ctx, t, userID, force)
+		row, err = s.unfurl(ctx, t, userID, board, force)
 		if errors.Is(err, errRaced) {
 			continue
 		}
@@ -213,6 +236,12 @@ var ErrLimited = errors.New("unfurl: rate limited")
 // card, so the link node has an id to point at; a failed refresh keeps
 // the last good preview.
 func (s *Service) Unfurl(ctx context.Context, t Target, userID string, force bool) (*Row, error) {
+	return s.unfurl(ctx, t, userID, "", force)
+}
+
+// unfurl is Unfurl on behalf of board ("" for none): a fetch re-hosts no
+// more assets than fit the board's LOOM_MAX_BOARD_BYTES (C3).
+func (s *Service) unfurl(ctx context.Context, t Target, userID, board string, force bool) (*Row, error) {
 	prev, err := s.store.ByKey(ctx, t.Key)
 	if err != nil {
 		return nil, err
@@ -244,7 +273,7 @@ func (s *Service) Unfurl(ctx context.Context, t Target, userID string, force boo
 	// The fetch outlives a client that goes away, so the next request
 	// finds it cached.
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unfurlBudget)
-	c.row, c.err = s.fetchAndStore(fctx, t, prev, userID)
+	c.row, c.err = s.fetchAndStore(fctx, t, prev, userID, board)
 	cancel()
 	s.mu.Lock()
 	delete(s.flight, t.Key)
@@ -253,7 +282,7 @@ func (s *Service) Unfurl(ctx context.Context, t Target, userID string, force boo
 	return c.row, c.err
 }
 
-func (s *Service) fetchAndStore(ctx context.Context, t Target, prev *Row, userID string) (*Row, error) {
+func (s *Service) fetchAndStore(ctx context.Context, t Target, prev *Row, userID, board string) (*Row, error) {
 	select {
 	case s.sem <- struct{}{}:
 		defer func() { <-s.sem }()
@@ -282,7 +311,19 @@ func (s *Service) fetchAndStore(ctx context.Context, t Target, prev *Row, userID
 	} else {
 		row.ID = ids.New()
 	}
-	data, keep := s.host(ctx, row.ID, d, old)
+	budget := int64(maxAssetTotal) + s.d.Cfg.MaxUnfurlVideo
+	if board != "" && s.d.Cfg.MaxBoardBytes > 0 {
+		used, err := boardBytes(ctx, s.d.DB.R, board)
+		if err != nil {
+			return nil, err
+		}
+		// What the board already counts of this preview is replaced, not added.
+		for _, a := range old {
+			used -= a.Size
+		}
+		budget = max(0, min(budget, s.d.Cfg.MaxBoardBytes-used))
+	}
+	data, keep := s.host(ctx, row.ID, d, old, budget)
 	data.ID = row.ID
 	row.Data = data
 	dropped, err := s.store.Save(ctx, row, prev != nil, t.URL, t.Provider, userID, keep, now)
@@ -319,11 +360,18 @@ func AssetURL(id string) string { return "/u/" + id }
 // host downloads the draft's media, thumb and icon, stores the files, and
 // returns the UnfurlJSON pointing at them plus every asset it uses. Assets
 // of the previous version with the same bytes are reused (same id).
-func (s *Service) host(ctx context.Context, unfurlID string, d *Draft, old []Asset) (Unfurl, []Asset) {
+func (s *Service) host(ctx context.Context, unfurlID string, d *Draft, old []Asset, budget int64) (Unfurl, []Asset) {
 	out := d.Unfurl
 	out.Media = []Media{}
 	out.Thumb, out.Icon = "", ""
-	h := &hoster{s: s, ctx: ctx, unfurlID: unfurlID, old: old, d: d}
+	h := &hoster{s: s, ctx: ctx, unfurlID: unfurlID, old: old, d: d, budget: budget, imageBudget: min(budget, maxAssetTotal)}
+	videoSlot := -1 // the one media slot that may re-host a video
+	for i, m := range d.Media {
+		if m.Kind == "video" {
+			videoSlot = i
+			break
+		}
+	}
 
 	type slot struct {
 		m      Media
@@ -338,7 +386,9 @@ func (s *Service) host(ctx context.Context, unfurlID string, d *Draft, old []Ass
 			defer wg.Done()
 			sl := slot{m: m}
 			if m.Kind == "video" {
-				sl.main = h.fetch(m.URL, nil, "video")
+				if i == videoSlot {
+					sl.main = h.fetch(m.URL, nil, "video")
+				}
 				if m.Poster != "" {
 					sl.poster = h.fetch(m.Poster, nil, "image")
 				}
@@ -410,6 +460,11 @@ type hoster struct {
 	old      []Asset
 	d        *Draft
 
+	// budget is what all new assets may take together; images and icons
+	// share imageBudget within it.
+	budget, imageBudget int64
+	spent, imageSpent   int64 // under mu
+
 	mu   sync.Mutex
 	keep []Asset
 }
@@ -438,7 +493,14 @@ func (h *hoster) fetch(u string, alts []string, kind string) *Asset {
 }
 
 func (h *hoster) one(src, kind string) *Asset {
-	req := netguard.Request{URL: src, Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8", Max: netguard.MaxImage}
+	h.mu.Lock()
+	left := h.budget - h.spent
+	h.mu.Unlock()
+	if left <= 0 {
+		h.trace("%s %s: skipped, the board's storage is full", kind, shortURL(src))
+		return nil
+	}
+	req := netguard.Request{URL: src, Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8", Max: maxAssetImage}
 	if kind == "video" {
 		req = netguard.Request{URL: src, Accept: "video/mp4,video/webm;q=0.9", Max: h.s.d.Cfg.MaxUnfurlVideo, Timeout: videoTimeout}
 	}
@@ -465,6 +527,11 @@ func (h *hoster) one(src, kind string) *Asset {
 			h.mu.Unlock()
 			return &a
 		}
+	}
+	if !h.reserve(kind, int64(len(res.Body))) {
+		h.mu.Unlock()
+		h.trace("%s %s: %d bytes, over the preview's or the board's storage budget", kind, shortURL(src), len(res.Body))
+		return nil
 	}
 	for _, a := range h.old {
 		if a.SHA256 == sha && a.Kind == kind {
@@ -646,7 +713,13 @@ func (s *Service) asset(w http.ResponseWriter, r *http.Request) {
 	web.SetRawHeaders(h)
 	h.Set("Content-Type", a.Mime)
 	h.Set("Cache-Control", "private, max-age=86400")
-	h.Set("ETag", fmt.Sprintf(`"%s"`, a.SHA256[:32]))
+	// Fetches and imports both hash the bytes, so the sha is always 64 hex;
+	// an older imported row may still carry a short one (O6).
+	etag := a.ID
+	if len(a.SHA256) >= 32 {
+		etag = a.SHA256[:32]
+	}
+	h.Set("ETag", fmt.Sprintf(`"%s"`, etag))
 	http.ServeContent(w, r, "", a.Created, f)
 }
 
@@ -676,4 +749,17 @@ func (s *Service) Collect(ctx context.Context, ids []string) (int, error) {
 // BoardUnfurls lists the unfurls board shows (for the purge).
 func (s *Service) BoardUnfurls(ctx context.Context, board string) ([]string, error) {
 	return s.store.BoardUnfurls(ctx, board)
+}
+
+// reserve takes n bytes of an asset of kind from the budgets, or reports
+// that they don't fit. The caller holds mu.
+func (h *hoster) reserve(kind string, n int64) bool {
+	if h.spent+n > h.budget || (kind != "video" && h.imageSpent+n > h.imageBudget) {
+		return false
+	}
+	h.spent += n
+	if kind != "video" {
+		h.imageSpent += n
+	}
+	return true
 }

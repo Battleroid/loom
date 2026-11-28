@@ -19,6 +19,17 @@ export const linkData = (rec: NodeRec): LinkData => {
   return { url: typeof d.url === "string" ? d.url : "", unfurlId: typeof d.unfurlId === "string" ? d.unfurlId : undefined, show: d.show === "media" ? "media" : "post" };
 };
 
+/**
+ * Where the card links to (C2). Once the preview has loaded it is the server's canonical `u.url`, never the node's own
+ * `data.url`: the two could name different sites, and the card shows the preview's. `mismatch` says the hosts differ, so
+ * the card shows the canonical URL as text too. Before the preview loads, the node's URL is all there is.
+ */
+export function linkTarget(url: string, u: UnfurlJSON | null): { href: string | null; shown: string; mismatch: boolean } {
+  if (!u) return { href: safeHref(url), shown: url, mismatch: false };
+  const href = safeHref(u.url);
+  return { href, shown: u.url, mismatch: !href || hostOf(u.url) !== hostOf(url) };
+}
+
 /** Replaces the node's data with a patch of it (data is stored whole, docs/contracts.md §Doc schema). */
 function patchData(store: BoardStore, id: string, patch: Partial<LinkData>, size?: { w?: number; h?: number }) {
   store.transact(() => {
@@ -132,7 +143,8 @@ function Link({ rec, ctx, lod }: NodeProps & { lod?: "full" | "card" }) {
   const embedSrc = safeEmbedSrc(u?.embed?.src);
   const video = media[0]?.kind === "video" ? media[0] : null;
   const playable = !!(video || embedSrc);
-  const title = u?.title || hostOf(d.url);
+  const target = linkTarget(d.url, u);
+  const title = u?.title || hostOf(target.shown);
   // X and Instagram players carry their own text, so they take the whole card; YouTube and files take the media band.
   const fullPlayer = provider === "x" || provider === "instagram" || show === "media" || !media.length;
 
@@ -153,7 +165,7 @@ function Link({ rec, ctx, lod }: NodeProps & { lod?: "full" | "card" }) {
   if (lod === "card") {
     return (
       <div class="lc-link lc-link--lod" data-show={show} data-provider={provider}>
-        {u?.thumb ? <img class="lc-link__img" src={u.thumb} alt={title} draggable={false} /> : <TitleCard u={u} url={d.url} />}
+        {u?.thumb ? <img class="lc-link__img" src={u.thumb} alt={title} draggable={false} /> : <TitleCard u={u} url={target.shown} />}
       </div>
     );
   }
@@ -167,7 +179,7 @@ function Link({ rec, ctx, lod }: NodeProps & { lod?: "full" | "card" }) {
         ) : u?.thumb ? (
           <img class="lc-link__img" src={u.thumb} alt={title} draggable={false} data-link-media="" />
         ) : (
-          <TitleCard u={u} url={d.url} />
+          <TitleCard u={u} url={target.shown} />
         )}
         {!media.length && embedSrc && (
           <button type="button" class="lc-link__play lc-link__play--corner" data-link-play="" aria-label="Play" title="Play" onClick={() => setPlaying(true)}>
@@ -190,7 +202,12 @@ function Link({ rec, ctx, lod }: NodeProps & { lod?: "full" | "card" }) {
         </div>
       )}
       <div class="lc-link__body">
-        <ByLine u={u} url={d.url} />
+        <ByLine u={u} url={target.shown} />
+        {target.mismatch && (
+          <p class="lc-link__canon" data-link-canon="" title={target.shown}>
+            {target.shown}
+          </p>
+        )}
         {loading ? (
           <div class="lc-link__text lc-link__text--loading" data-link-text="">
             <span class="pb-icon pb-icon--spin" aria-hidden="true"></span> Fetching preview…
@@ -225,7 +242,8 @@ export async function refreshPreview(store: BoardStore, id: string, url: string)
 
 function actions(rec: NodeRec, store: BoardStore): NodeAction[] {
   const d = linkData(rec);
-  const href = safeHref(d.url);
+  const data = previewFor(d.unfurlId, d.url).get().data;
+  const href = linkTarget(d.url, data && (!d.unfurlId || data.id === d.unfurlId) ? data : null).href;
   const out: NodeAction[] = [
     { id: "show-post", label: "Post", group: "show", checked: d.show !== "media", run: () => setShow(rec, store, "post") },
     { id: "show-media", label: "Media only", group: "show", checked: d.show === "media", run: () => setShow(rec, store, "media") },

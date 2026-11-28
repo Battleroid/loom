@@ -120,7 +120,7 @@ func (a *App) build(opts Options) error {
 	a.Share.Register(rt)
 	exportimport.New(exportimport.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Sync: a.Sync, Media: a.Media, MaxImport: cfg.MaxImport}).Register(rt)
 	a.Admin.Register(rt)
-	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg})
+	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Flusher: a.Sync})
 	a.Unfurl.Register(rt)
 	a.Purge = purge.New(purge.Deps{DB: a.DB, Log: a.Log, Media: a.Media, Unfurls: a.Unfurl, Retention: cfg.DeletedBoardRetention})
 	if cfg.DevWSProxy != nil {
@@ -191,6 +191,7 @@ func (a *App) Routes() []web.Route { return a.routes }
 // Run does background work until ctx ends.
 func (a *App) Run(ctx context.Context) {
 	go a.Media.Run(ctx)
+	go a.Unfurl.Run(ctx)
 	go a.Share.Run(ctx)
 	go a.Purge.Run(ctx)
 	a.Accounts.Run(ctx)

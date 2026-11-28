@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"regexp"
 	"strings"
@@ -56,8 +57,132 @@ func isNum(v any) bool {
 
 func isObject(v any) bool { _, ok := v.(map[string]any); return ok }
 
+// Budgets a doc.json must fit before it is decoded into generic maps, where
+// each tiny key costs ~100 bytes of heap (O5: 64 MiB of `"1":0` keys was
+// ~650 MiB). The walk itself is a token stream, so it holds almost nothing.
+// Every limit is above what the canvas writes: data and style hold a few
+// fields, docs have no arrays, and only note text is long.
+const (
+	maxDocTokens   = 4_000_000 // keys, values and brackets in the whole doc
+	maxObjectKeys  = 64        // any object but the nodes and edges maps
+	maxArrayLen    = 1024
+	maxDocDepth    = 32
+	maxKeyBytes    = 1 << 10
+	maxValueBytes  = 1 << 20  // any string but a node's text
+	maxFieldsBytes = 1 << 20  // one node's (or edge's) data or style, encoded
+	maxTextBytes   = 32 << 20 // a note's text
+)
+
+type budgetFrame struct {
+	object  bool
+	keys    int
+	max     int    // most keys (objects) or elements (arrays)
+	path    string // "", "nodes", "edges", "node", "edge", "fields", "other"
+	start   int64  // input offset of a fields object
+	nextKey string // the key whose value comes next (objects)
+}
+
+// budgetDoc walks b's tokens and refuses a doc past any budget above.
+func budgetDoc(b []byte) error {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	var stack []*budgetFrame
+	tokens := 0
+	for {
+		tok, err := d.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("is not valid JSON")
+		}
+		if tokens++; tokens > maxDocTokens {
+			return fmt.Errorf("has more than %d values", maxDocTokens)
+		}
+		var top *budgetFrame
+		if len(stack) > 0 {
+			top = stack[len(stack)-1]
+		}
+		// An object key: count it and remember it for the value's path.
+		if top != nil && top.object && top.nextKey == "" {
+			if delim, ok := tok.(json.Delim); ok && delim == '}' {
+				stack = stack[:len(stack)-1]
+				if top.path == "fields" && d.InputOffset()-top.start > maxFieldsBytes {
+					return fmt.Errorf("has a node with more than %d bytes of data or style", maxFieldsBytes)
+				}
+				continue
+			}
+			k, _ := tok.(string)
+			if len(k) > maxKeyBytes {
+				return fmt.Errorf("has a key longer than %d bytes", maxKeyBytes)
+			}
+			if top.keys++; top.keys > top.max {
+				return fmt.Errorf("has an object with more than %d keys", top.max)
+			}
+			top.nextKey = k
+			if top.nextKey == "" {
+				top.nextKey = "\x00" // the empty key
+			}
+			continue
+		}
+		// A value (or an array's end).
+		key := ""
+		if top != nil && top.object {
+			key, top.nextKey = top.nextKey, ""
+		} else if top != nil {
+			if delim, ok := tok.(json.Delim); ok && delim == ']' {
+				stack = stack[:len(stack)-1]
+				continue
+			}
+			if top.keys++; top.keys > top.max {
+				return fmt.Errorf("has a list with more than %d items", top.max)
+			}
+		}
+		parent := ""
+		if top != nil {
+			parent = top.path
+		}
+		switch v := tok.(type) {
+		case json.Delim:
+			if len(stack) >= maxDocDepth {
+				return fmt.Errorf("is nested more than %d deep", maxDocDepth)
+			}
+			f := &budgetFrame{object: v == '{', max: maxObjectKeys, path: "other"}
+			if !f.object {
+				f.max = maxArrayLen
+			}
+			switch {
+			case top == nil:
+				f.path = ""
+			case parent == "" && key == "nodes":
+				f.path, f.max = "nodes", maxNodes
+			case parent == "" && key == "edges":
+				f.path, f.max = "edges", maxEdges
+			case parent == "nodes":
+				f.path = "node"
+			case parent == "edges":
+				f.path = "edge"
+			case (parent == "node" || parent == "edge") && (key == "data" || key == "style"):
+				f.path, f.start = "fields", d.InputOffset()-1
+			}
+			stack = append(stack, f)
+		case string:
+			limit := maxValueBytes
+			if parent == "node" && key == "text" {
+				limit = maxTextBytes
+			}
+			if len(v) > limit {
+				return fmt.Errorf("has a value longer than %d bytes", limit)
+			}
+		}
+	}
+}
+
 // parseDoc reads and validates one doc.json.
 func parseDoc(b []byte) (*doc, error) {
+	if err := budgetDoc(b); err != nil {
+		return nil, err
+	}
 	var raw map[string]any
 	if err := decodeJSON(b, &raw); err != nil || raw == nil {
 		return nil, fmt.Errorf("is not a JSON object")

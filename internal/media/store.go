@@ -136,12 +136,18 @@ func (s *Service) bySHA(ctx context.Context, sha string) (*Media, error) {
 	return m, err
 }
 
-// used is the bytes of media on a board (copies count in full).
+// used is what a board holds toward LOOM_MAX_BOARD_BYTES: its media (copies
+// count in full) and the re-hosted assets of the link previews it shows
+// (C3; the unfurl service counts the same way).
 func used(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, boardID string) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(size), 0) FROM media WHERE board_id = ?`, boardID).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT
+		COALESCE((SELECT SUM(size) FROM media WHERE board_id = ?1), 0) +
+		COALESCE((SELECT SUM(a.size) FROM unfurl_assets a WHERE a.unfurl_id IN (
+			SELECT ref_id FROM doc_refs WHERE board_id = ?1 AND kind = 'unfurl'
+			UNION SELECT unfurl_id FROM unfurl_boards WHERE board_id = ?1)), 0)`, boardID).Scan(&n)
 	return n, err
 }
 

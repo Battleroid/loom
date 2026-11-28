@@ -397,10 +397,11 @@ func TestRoundTripAcrossInstances(t *testing.T) {
 	zipb := mustExport(t, a, src, "")
 
 	b := newInst(t)
-	// "ann" here has another email, so she matches by username; the node by
-	// someone-gone stays unmatched.
-	u, _ := b.s.App.Accounts.Store().CreateUser(context.Background(), accountsNewUser("ann", "ann@elsewhere.example"), auditNone())
-	carol := b.s.CreateUser(t, "carol", auth.RoleUser)
+	// ann imports her own export here: the manifest carries the exporter's
+	// own email, so she matches herself by email (O2: never by username);
+	// the node by someone-gone stays unmatched.
+	u, _ := b.s.App.Accounts.Store().CreateUser(context.Background(), accountsNewUser("ann", "ann@example.org"), auditNone())
+	carol := u
 	cc := b.s.SignIn(t, carol.ID)
 	res, body := b.importZip(cc, zipb, "")
 	if res.StatusCode != 201 {
@@ -488,7 +489,8 @@ func TestRoundTripAcrossInstances(t *testing.T) {
 		t.Fatalf("snapshot: %q seq %d", state[:min(10, len(state))], seq)
 	}
 
-	// Importing again: a new name, and the preview is shared, not duplicated.
+	// Importing again: a new name, and a second private preview: an imported
+	// preview is never shared beyond the boards it came in with (O1).
 	res, body = b.importZip(cc, zipb, "")
 	var again importRes
 	_ = json.Unmarshal(body, &again)
@@ -496,9 +498,9 @@ func TestRoundTripAcrossInstances(t *testing.T) {
 		t.Fatalf("second import: %d %s", res.StatusCode, body)
 	}
 	var n int
-	_ = b.s.App.DB.R.QueryRow(`SELECT count(*) FROM unfurls`).Scan(&n)
-	if n != 1 {
-		t.Fatalf("unfurls = %d, want the one preview reused", n)
+	_ = b.s.App.DB.R.QueryRow(`SELECT count(*) FROM unfurls WHERE imported = 1`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("unfurls = %d, want one private preview per import", n)
 	}
 }
 
@@ -519,6 +521,8 @@ func TestRoundTripSameInstance(t *testing.T) {
 	}
 	got := canon(t, e, projectionOf(t, e, out.Boards[0].ID))
 	want := canon(t, e, projectionOf(t, e, src.board))
+	// ann shares no project with bob, so her nodes become unattributed (O2).
+	want = strings.ReplaceAll(want, `"by":"user:ann"`, `"by":""`)
 	want = strings.ReplaceAll(want, `"by":"user:"`, `"by":""`)
 	if got != want {
 		t.Fatalf("projection:\n got %s\nwant %s", got, want)
@@ -588,8 +592,24 @@ func TestPermissions(t *testing.T) {
 	if tok := link.URL[strings.LastIndex(link.URL, "/")+1:]; tok == "" || bytes.Contains(zipb, []byte(tok)) {
 		t.Fatal("a link token must never be exported")
 	}
+	if bytes.Contains(zipb, []byte("bob@example.org")) {
+		t.Fatal("an owner's export never carries members' emails (O2)")
+	}
+	// A site admin's export carries them; carol already shares a project
+	// with bob, so he is offered (and with addMembers added); dave has no
+	// email and is never matched by username alone.
+	if r, b := e.export(e.s.SignIn(t, admin.ID), src.project, "?include=permissions"); r.StatusCode != 200 {
+		t.Fatalf("admin export: %d", r.StatusCode)
+	} else {
+		zipb = b
+	}
 	carol := e.s.CreateUser(t, "carol", auth.RoleUser)
 	cc := e.s.SignIn(t, carol.ID)
+	var shared struct{ ID string }
+	e.json(cc, "POST", "/api/projects", map[string]string{"name": "Carol's"}, &shared)
+	if st := e.json(cc, "POST", "/api/projects/"+shared.ID+"/members", map[string]string{"user": "bob", "role": "viewer"}, nil); st != 201 {
+		t.Fatalf("carol adds bob: %d", st)
+	}
 	_, body := e.importZip(cc, zipb, "")
 	var out importRes
 	_ = json.Unmarshal(body, &out)
@@ -604,7 +624,7 @@ func TestPermissions(t *testing.T) {
 	_, body = e.importZip(cc, zipb, "?addMembers=1")
 	_ = json.Unmarshal(body, &out)
 	_ = e.s.App.DB.R.QueryRow(`SELECT count(*) FROM project_members WHERE project_id = ? AND user_id = ? AND role = 'editor'`, out.Project.ID, bob.ID).Scan(&n)
-	if n != 1 || !out.Members[0].Added || out.Members[1].Added || out.Members[1].Local == nil {
+	if n != 1 || !out.Members[0].Added || out.Members[1].Added || out.Members[1].Local != nil {
 		t.Fatalf("addMembers: %d %s", n, body)
 	}
 	var shares int

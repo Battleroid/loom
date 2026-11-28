@@ -2,7 +2,9 @@ package exportimport
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -87,8 +89,8 @@ type OfferedMember struct {
 type LocalUser struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
-	// MatchedBy is "email" or "username". Only an email match is added
-	// with addMembers: a username alone may be someone else here.
+	// MatchedBy is always "email": only an email match against the importer
+	// or an active account sharing a project with them counts (matchUser).
 	MatchedBy string `json:"matchedBy"`
 }
 
@@ -139,9 +141,10 @@ func (s *Service) Import(ctx context.Context, zipPath string, who Importer, opts
 	rm := &remap{authors: map[string]string{}, media: map[string]string{}, unfurls: map[string]string{}}
 	res := &ImportResult{Boards: []ImportedBoard{}, Members: []OfferedMember{}, Links: []LinkMeta{}}
 
-	// Authors: by email, then username, else "" (an imported user).
+	// Authors: by email only, among the importer and the active accounts
+	// that already share a project with them; else "" (an imported user).
 	for _, u := range m.Users {
-		if local, err := s.matchUser(ctx, u.Email, u.Username, false); err != nil {
+		if local, err := s.matchUser(ctx, u.Email, who.ID); err != nil {
 			return nil, err
 		} else if local != nil {
 			rm.authors[u.ID] = local.ID
@@ -196,6 +199,21 @@ func (s *Service) Import(ctx context.Context, zipPath string, who Importer, opts
 		} else {
 			rm.unfurls[u.ID] = local
 		}
+	}
+	// New previews' assets count toward the boards that show them; any board
+	// may show them all, so together they must fit one board (C3).
+	var ubytes int64
+	for _, u := range unfurls {
+		for _, as := range u.assets {
+			ubytes += as.Size
+		}
+	}
+	var most int64
+	for _, n := range perBoard {
+		most = max(most, n)
+	}
+	if s.d.Cfg.MaxBoardBytes > 0 && most+ubytes > s.d.Cfg.MaxBoardBytes {
+		return nil, web.Errorf(http.StatusRequestEntityTooLarge, "A board in this export has more than %s of media and link previews, the most this server keeps per board.", humanSize(s.d.Cfg.MaxBoardBytes))
 	}
 
 	// Docs: validate, rewrite, and build the Yjs state through the sidecar.
@@ -259,13 +277,13 @@ func (s *Service) Import(ctx context.Context, zipPath string, who Importer, opts
 					continue
 				}
 				om := OfferedMember{Board: nb, Username: mm.Username, DisplayName: mm.DisplayName, Role: role}
-				local, err := s.matchUser(ctx, mm.Email, mm.Username, true)
+				local, err := s.matchUser(ctx, mm.Email, who.ID)
 				if err != nil {
 					return nil, err
 				}
 				if local != nil {
 					om.Local = local
-					om.Added = opts.AddMembers && local.ID != who.ID && local.MatchedBy == "email"
+					om.Added = opts.AddMembers && local.ID != who.ID
 				}
 				res.Members = append(res.Members, om)
 			}
@@ -286,9 +304,6 @@ func (s *Service) Import(ctx context.Context, zipPath string, who Importer, opts
 		})
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "unfurls.url_key") {
-			return nil, web.Errorf(http.StatusConflict, "A link preview in this export was saved by someone else at the same moment. Try the import again.")
-		}
 		if s.projectExists(projectID) {
 			s.undo(projectID, unfurls, staged)
 		}
@@ -344,27 +359,29 @@ func (s *Service) undo(projectID string, unfurls []*newUnfurl, staged []*media.S
 	}
 }
 
-// matchUser finds a local account by email, then by username.
-func (s *Service) matchUser(ctx context.Context, email, username string, activeOnly bool) (*LocalUser, error) {
-	q := `SELECT id, username FROM users WHERE `
-	if activeOnly {
-		q = `SELECT id, username FROM users WHERE status = 'active' AND `
+// matchUser finds the local account an exported person is (O2): by email
+// only, never a username alone (anyone can claim one), and only an active
+// account that is the importer or already shares a project with them (as
+// owner or member). Anyone else is unmatched, whether or not the address
+// has an account here, so an import is no email oracle.
+func (s *Service) matchUser(ctx context.Context, email, importer string) (*LocalUser, error) {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return nil, nil
 	}
-	for _, c := range []struct{ col, v string }{{"email", strings.TrimSpace(email)}, {"username", strings.TrimSpace(username)}} {
-		if c.v == "" {
-			continue
-		}
-		var u LocalUser
-		u.MatchedBy = c.col
-		err := s.d.DB.R.QueryRowContext(ctx, q+c.col+` = ?`, c.v).Scan(&u.ID, &u.Username)
-		if err == nil {
-			return &u, nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
-		}
+	u := LocalUser{MatchedBy: "email"}
+	err := s.d.DB.R.QueryRowContext(ctx, `SELECT u.id, u.username FROM users u WHERE u.email = ?1 AND u.status = 'active' AND (u.id = ?2 OR EXISTS (
+		SELECT 1 FROM projects p WHERE p.archived_at IS NULL
+			AND (p.owner_id = ?2 OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = ?2))
+			AND (p.owner_id = u.id OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = u.id))))`,
+		email, importer).Scan(&u.ID, &u.Username)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	return nil, nil
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
 }
 
 // stageUnfurl maps one exported unfurl: to this server's row for the same
@@ -378,7 +395,7 @@ func (s *Service) stageUnfurl(ctx context.Context, a *archive, u UnfurlMeta) (nu
 		return nil, "", bad("unfurl %q has an unknown status.", u.ID)
 	}
 	key := unfurl.URLKey(t)
-	err = s.d.DB.R.QueryRowContext(ctx, `SELECT id FROM unfurls WHERE url_key = ?`, key).Scan(&local)
+	err = s.d.DB.R.QueryRowContext(ctx, `SELECT id FROM unfurls WHERE url_key = ? AND imported = 0`, key).Scan(&local)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, "", err
 	}
@@ -386,7 +403,11 @@ func (s *Service) stageUnfurl(ctx context.Context, a *archive, u UnfurlMeta) (nu
 	if err := json.Unmarshal(u.JSON, &data); err != nil {
 		return nil, "", bad("unfurl %q has a malformed preview.", u.ID)
 	}
-	cur := &newUnfurl{id: ids.New(), key: key, url: t.URL, provider: t.Provider, status: u.Status, fetchedAt: max(0, min(u.FetchedAt, db.Millis(s.d.Now())))}
+	// A new row is private to the importing boards (O1): its url_key can
+	// never equal a cache key, so it never answers POST /api/unfurl, is
+	// never refreshed in place, and a failed refresh never falls back to it.
+	nid := ids.New()
+	cur := &newUnfurl{id: nid, key: unfurl.PrivateKey(nid), url: t.URL, provider: t.Provider, status: u.Status, fetchedAt: max(0, min(u.FetchedAt, db.Millis(s.d.Now())))}
 	defer func() {
 		if err != nil || local != "" {
 			for _, sa := range cur.assets {
@@ -397,14 +418,28 @@ func (s *Service) stageUnfurl(ctx context.Context, a *archive, u UnfurlMeta) (nu
 	// Everything is checked even when this server keeps its own preview of
 	// the URL: a bad archive is refused whatever is already here.
 	amap := map[string]string{}
+	// A fetch keeps at most 4 media, their posters and an icon, within the
+	// per-preview budget; an archive gets no more (C3).
+	if len(u.Assets) > 9 {
+		return nil, "", bad("unfurl %q has more assets than a preview may.", u.ID)
+	}
+	var total int64
 	for _, as := range u.Assets {
-		name := "unfurl-assets/" + as.ID
-		b, err := a.readVerified(a.files[name], maxAsset)
-		if err != nil {
-			return nil, "", err
+		if total += as.Size; total > unfurl.MaxAssetTotal+s.d.Cfg.MaxUnfurlVideo {
+			return nil, "", bad("unfurl %q has more bytes than a preview may.", u.ID)
 		}
+		name := "unfurl-assets/" + as.ID
 		if as.Kind != "image" && as.Kind != "video" && as.Kind != "icon" {
 			return nil, "", bad("unfurl asset %q has an unknown kind.", as.ID)
+		}
+		// The same caps as a fetch (C3): an image or icon, or the one video.
+		limit := int64(unfurl.MaxAssetImage)
+		if as.Kind == "video" {
+			limit = max(s.d.Cfg.MaxUnfurlVideo, limit)
+		}
+		b, err := a.readVerified(a.files[name], min(limit, maxAsset))
+		if err != nil {
+			return nil, "", err
 		}
 		mime, w, h := unfurl.SniffAsset(as.Kind, b)
 		if mime == "" {
@@ -414,7 +449,7 @@ func (s *Service) stageUnfurl(ctx context.Context, a *archive, u UnfurlMeta) (nu
 			w, h = max(0, min(as.W, 20000)), max(0, min(as.H, 20000))
 		}
 		sa := &stagedAsset{Asset: unfurl.Asset{ID: ids.New(), UnfurlID: cur.id, Kind: as.Kind, Mime: mime, Size: int64(len(b)), W: w, H: h,
-			SHA256: as.SHA256, Source: capRunes(as.Source, 2048)}}
+			SHA256: sha256Hex(b), Source: capRunes(as.Source, 2048)}} // the bytes' own hash, never the archive's claim (O1, O6)
 		amap[as.ID] = sa.ID
 		if local != "" {
 			continue // this server keeps its own copy
@@ -656,8 +691,8 @@ func (s *Service) commitTx(ctx context.Context, tx *sql.Tx, who Importer, projec
 		}
 	}
 	for _, u := range unfurls {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO unfurls (id, url_key, url, provider, json, status, fetched_at, expires_at, created_at, created_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, u.id, u.key, u.url, u.provider, string(u.json), u.status, u.fetchedAt, ms, ms, who.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO unfurls (id, url_key, url, provider, json, status, fetched_at, expires_at, created_at, created_by, imported)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`, u.id, u.key, u.url, u.provider, string(u.json), u.status, u.fetchedAt, ms, ms, who.ID); err != nil {
 			return fmt.Errorf("import: unfurl: %w", err)
 		}
 		for _, as := range u.assets {
@@ -691,4 +726,9 @@ func (s *Service) commitTx(ctx context.Context, tx *sql.Tx, who Importer, projec
 	}
 	e.Details = details
 	return accounts.AuditTx(ctx, tx, e)
+}
+
+func sha256Hex(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
 }

@@ -137,7 +137,8 @@ func (s *Service) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.release()
-	opts := ExportOptions{Permissions: r.URL.Query().Get("include") == "permissions"}
+	p := auth.FromContext(r.Context())
+	opts := ExportOptions{Permissions: r.URL.Query().Get("include") == "permissions", Exporter: p.UserID, Admin: p.IsAdmin()}
 	plan, err := s.PrepareExport(r.Context(), id, opts)
 	if err != nil {
 		s.fail(w, r, err)

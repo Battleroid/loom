@@ -42,7 +42,12 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	s := testutil.NewServer(t, testutil.Env("UNFURL_FIXTURES", fixtureDir(t)))
+	return newWorldWith(t)
+}
+
+func newWorldWith(t *testing.T, opts ...testutil.Option) *world {
+	t.Helper()
+	s := testutil.NewServer(t, append([]testutil.Option{testutil.Env("UNFURL_FIXTURES", fixtureDir(t))}, opts...)...)
 	ann := s.CreateUser(t, "ann", auth.RoleUser)
 	bob := s.CreateUser(t, "bob", auth.RoleUser)
 	bs := boards.NewStore(s.App.DB)

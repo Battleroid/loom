@@ -78,7 +78,9 @@ func scanRow(sc interface{ Scan(...any) error }) (*Row, error) {
 
 // ByKey finds the unfurl for a cache key (nil if none).
 func (s *Store) ByKey(ctx context.Context, key string) (*Row, error) {
-	r, err := scanRow(s.db.R.QueryRowContext(ctx, `SELECT `+rowCols+` FROM unfurls WHERE url_key = ?`, hashKey(key)))
+	// imported = 0: a preview from an import archive is private to the boards
+	// that reference it and never answers a lookup by URL (O1).
+	r, err := scanRow(s.db.R.QueryRowContext(ctx, `SELECT `+rowCols+` FROM unfurls WHERE url_key = ? AND imported = 0`, hashKey(key)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -171,6 +173,17 @@ func (s *Store) Save(ctx context.Context, r *Row, exists bool, url, provider, by
 		case cur != r.ID:
 			return errRaced // another preview for the URL won
 		}
+		// An imported row is never refreshed in place: none of its fields
+		// or assets may carry into a fetched preview (O1). Its url_key is
+		// never a hash, so the lookup above cannot find it; this is the
+		// belt to those braces.
+		var imported bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM unfurls WHERE id = ? AND imported = 1)`, r.ID).Scan(&imported); err != nil {
+			return err
+		}
+		if imported {
+			return errRaced
+		}
 		old, err := assets(ctx, tx, r.ID)
 		if err != nil {
 			return err
@@ -216,7 +229,7 @@ func (s *Store) Save(ctx context.Context, r *Row, exists bool, url, provider, by
 // preview and tries again later).
 func (s *Store) SetExpiry(ctx context.Context, id string, at time.Time) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE unfurls SET expires_at = ? WHERE id = ?`, at.UnixMilli(), id)
+		_, err := tx.ExecContext(ctx, `UPDATE unfurls SET expires_at = ? WHERE id = ? AND imported = 0`, at.UnixMilli(), id)
 		return err
 	})
 }
