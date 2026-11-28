@@ -206,6 +206,9 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /login/2fa`, `POST /login/2fa` (form `kind=totp\|recovery`, `code`), `POST /login/2fa/passkey/begin\|finish`, `POST /login/passkey/begin\|finish` (see Two-factor authentication) | public (rate-limited) | MFA |
 | `GET /api/me/mfa`, `POST /api/me/mfa/totp`, `…/totp/confirm`, `…/totp/remove`, `…/recovery`, `…/passkeys/begin`, `…/passkeys/finish`, `…/passkeys/{id}/remove`, `PATCH /api/me/mfa/passkeys/{id}`, `POST /api/me/mfa/reauth/passkey` | session, password accounts while password sign-in is on | MFA |
 | `POST /api/admin/users/{id}/mfa/reset` `{"current","code"?}` | admin | MFA |
+| `GET /admin`, `GET /admin/invites`, `GET /admin/audit`, `GET /admin/sso` (the admin panel, `docs/admin.md`) | admin | M7 |
+| `GET/POST /api/admin/invites`, `DELETE /api/admin/invites/{id}`, `GET /api/admin/audit`, `POST /api/admin/mail/test`, `POST /api/admin/sso/test` (see Admin) | admin | M7 |
+| `GET /invite/{token}` → the invite page; `POST /invite/{token}` (form `username`, `displayName`, `email`, `password`) → account, session, `303` to the invite's `next` or `/`; `GET /invite/{token}/sso` (a link, not a form: a POST redirected off-site would break `form-action 'self'`) → `302` to the OIDC provider with the invite in the state | public (rate-limited, 20 a minute per address) | M7 |
 | `POST /api/boards/{id}/media` → `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"\|""}` | editor | M4 |
 | `GET /m/{id}`, `GET /m/{id}/thumb` | board viewer or above | M4 |
 | `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
@@ -223,7 +226,7 @@ Details the Go side settled in M0:
 **Sign-in limits.** `POST /login` allows 10 attempts a minute per client address (a correct password gives its attempt back), and 5 failed attempts per account per client address (one more every 3 minutes): an account's username and email share that budget, and failures from one address never lock the account out at another. While an address is over its budget for an account, even the right password is refused there (`429`). A name no account has gets the same budget per (name, address), so the limits never tell a real account from a made-up one. `loom-server admin reset-password --username U --password-stdin [--keep-password]` is the recovery path: it sets a new password (temporary unless `--keep-password`), deletes every session of the account, and kicks its sockets, waiting out the ticket window.
 
 **Two-factor authentication** (MFA, migrations 03xx; user docs in `docs/security.md`). It applies to accounts with a password while `LOOM_PASSWORD_LOGIN` is on; SSO sign-in leaves it to the provider.
-- **Second step.** A correct password for an account with an authenticator app or a passkey sets a `__Host-loom_auth_mfa_login` challenge cookie (SameSite Strict, 5 minutes) and answers `303 /login/2fa`; no session exists until a factor works. `POST /login/2fa` takes a TOTP code (each time step once) or a recovery code (each code once). Each attempt spends the address's sign-in budget, a code budget per (account, client address) of its own (5, one more every 3 minutes; a correct password never refills it, a correct factor resets it) and one of the challenge's 5 attempts. Passkeys use `POST /login/2fa/passkey/begin` (options JSON) and `…/finish` (`PublicKeyCredential.toJSON()` as the body, answers `{"redirect"}`); a failed passkey spends only a challenge attempt. Sign-in methods in the audit log: `password`, `password+totp`, `password+recovery`, `password+passkey`, `passkey`, `sso`, `setup`.
+- **Second step.** A correct password for an account with an authenticator app or a passkey sets a `__Host-loom_auth_mfa_login` challenge cookie (SameSite Strict, 5 minutes) and answers `303 /login/2fa`; no session exists until a factor works. `POST /login/2fa` takes a TOTP code (each time step once) or a recovery code (each code once). Each attempt spends the address's sign-in budget, a code budget per (account, client address) of its own (5, one more every 3 minutes; a correct password never refills it, a correct factor resets it) and one of the challenge's 5 attempts. Passkeys use `POST /login/2fa/passkey/begin` (options JSON) and `…/finish` (`PublicKeyCredential.toJSON()` as the body, answers `{"redirect"}`); a failed passkey spends only a challenge attempt. Sign-in methods in the audit log: `password`, `password+totp`, `password+recovery`, `password+passkey`, `passkey`, `sso`, `setup`, `invite` (a password account made from an invite: a `password` session).
 - **Passkey sign-in** without a password: `POST /login/passkey/begin` (form `next`) and `…/finish`, a discoverable credential with user verification required. The RP ID is the host of `LOOM_PUBLIC_URL` and the only origin its origin; an IP address disables passkeys (`503`).
 - **Single sign-on link** (`/settings`, Sign-in). `POST /api/me/sso/link` takes the same proof (an account without a password, or with one while password sign-in is off, sends `{}` and needs a sign-in in the last 10 minutes). It answers `200 {"url"}`, the provider's authorize URL, and sets the OIDC state cookie with a `link` intent bound to the user and this session; the browser goes there. On `/auth/oidc/callback` a link must come back on the same session (`403` otherwise). An identity that belongs to another account is refused (`409`, never moved); one the account already has from the provider is `409` up front. A new link is audited as `sso.link` (`{"by":"settings"}`) and answers `303` to `/settings?sso=linked`. `POST /api/me/sso/unlink {"provider"?, proof}` (default: the configured issuer) answers `204`, audited `sso.unlink`; `404` when nothing is linked and `409` when it is the account's only way in (no password that signs in and no other identity). Without OIDC, `link` answers `404`.
 - **Settings API** (`/api/me/mfa/*`, JSON). Changes take a proof `{"current","code"?,"passkey"?}`: the password, plus a TOTP or recovery code or a passkey assertion (from `POST /api/me/mfa/reauth/passkey`) once the user has a factor. `POST …/totp` answers `{"secret","uri","account"}` and keeps the secret in a register challenge until `POST …/totp/confirm {"code"}`; the first factor (TOTP or passkey) deletes the user's other sessions, kicks their sockets (`UserNow`) and answers `{"recoveryCodes":[10]}` once. `GET /api/me/mfa` is the status (`MFAStatus`). Accounts without a password answer `409`, and everything `403` while password sign-in is off.
@@ -392,6 +395,59 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 - **Creating.** `POST /api/admin/users {"username","email"?,"password","admin"?}` returns `201 {"user":AdminUser}`. The password follows the login policy (at least 10 characters), and it is required while password sign-in is on. The password is temporary: the account gets `must_change_password` (migration 0250), and so does one made by `loom-server admin create-user` unless it is given `--keep-password`. The first-run `/setup` admin, SSO accounts and accounts without a password are never flagged, and the flag is ignored while password sign-in is off. Until the user changes it, every page answers `303` to `/password?next=<where they were going>`, and every other request (APIs included) answers `403` with `{"error":"Change your temporary password first."}`. Only `/password`, `POST /api/me/password`, `POST /logout`, `/static/` and `/healthz` work. `AdminUser` carries `"mustChangePassword"`.
 - **Changing.** `PATCH /api/admin/users/{id} {"role"?,"status"?}` returns `200 {"user":AdminUser}`. An admin can't change themselves (`409`), and the last active admin can't be demoted or disabled (`409`). Disabling deletes the user's sessions and kicks their sockets.
 
+**Invites** (M7, migration 0700, `internal/invites`; user docs in `docs/admin.md`):
+
+- **Listing.** `GET /api/admin/invites` returns `{"invites":[Invite],"mail":bool}`, newest first. No token is returned.
+
+  ```json
+  {"id","kind":"link|email","email":"","role":"user|admin","next":"","createdBy","createdByName","createdAt","expiresAt"|null,"sentAt"|null,
+   "usedAt"|null,"usedBy","usedByName","revokedAt"|null,"state":"pending|used|revoked|expired"}
+  ```
+
+- **Creating.** `POST /api/admin/invites {"kind"?:"link|email","email"?,"role"?:"user|admin","expiresIn"?:seconds,"next"?}`:
+  - A link answers `201 {"invite":Invite,"url":"<LOOM_PUBLIC_URL>/invite/<token>"}`. The URL is shown only this once.
+  - An email (`mail.InviteEmail`) is sent at once with `mail.SendNow`, bypassing the queue so a refusal is reported here, and answers `201 {"invite":Invite}`. Its invite expires in 7 days unless `expiresIn` says otherwise, and a refused send answers `502` and keeps no invite.
+  - Refusals: `422` for a bad kind, role, address or expiry (more than 90 days), and for an email invite without an address. `409` for email while no sender is configured (`mail.Sender.Enabled()` is false), and for an address an account already has.
+  - `next` is a relative path, passed through `web.SafeNext`, where the new user lands after redeeming. Nothing sets it yet; it is for invites to a board.
+- **Revoking.** `DELETE /api/admin/invites/{id}` returns `204`, `409` when the invite is already used or revoked, and `404` when there is no such invite.
+- **Tokens.** Tokens are 32 random bytes in URL-safe base64 (43 characters). Only their SHA-256 is stored.
+- **Redeeming.** `/invite/{token}` is the public page:
+  - It answers `410` for a token that is unknown, used, revoked, expired or malformed. All of them give the same answer.
+  - A password redemption claims the invite with one conditional `UPDATE` in the transaction that creates the account and writes its audit entries. A refused form (`422`, or `409` for a taken username or address) leaves the invite unused.
+  - An email invite's account gets the invite's address, verified. A link invite's address is only a pre-fill, never verified.
+  - The session is a `password` one, recorded as method `invite`.
+  - With `LOOM_PASSWORD_LOGIN=false`, the password form is refused (`403`) and only SSO is offered.
+- **SSO.** `GET /invite/{token}/sso` carries the token in the signed OIDC state cookie (`oidcState.Invite`). At the callback, after the allowed-groups gate:
+  - A known identity signs in and leaves the invite unused.
+  - Otherwise the invite is claimed and an account is provisioned and linked, whatever `LOOM_OIDC_AUTO_PROVISION` says. Its role is the invite's unless `LOOM_OIDC_ADMIN_GROUPS` is set.
+  - A claim that fails at the callback (revoked or used meanwhile) answers `410`.
+  - `accounts.Invites` (`ClaimTx`, `UsedByTx`) is the hook, wired with `Accounts.SetInvites`.
+- **Audit.** The actions are `invite.create`, `invite.send`, `invite.redeem` and `invite.revoke`. The new account adds `user.register` (`via: "invite"`).
+
+**Audit log** (M7, indexes in migration 0710):
+
+- **Reading.** `GET /api/admin/audit?actor=&action=&from=&to=&before=&after=&limit=` returns `{"entries":[AuditRow],"older":id|0,"newer":id|0}`, newest first, 50 by default and at most 200.
+- **Filters:**
+  - `actor` is a username, or `-` for entries with no actor. An unknown username gives no entries.
+  - `action` is an exact action (`auth.login`) or a kind (`auth` or `auth.*`, a prefix up to the dot).
+  - `from` and `to` are inclusive UTC dates (`YYYY-MM-DD`). Any other date format answers `422`.
+- **Paging.** `before` and `after` are id cursors. `older` and `newer` are non-zero only when a matching entry lies beyond the page.
+
+  ```json
+  {"id","at","actorId","actor":"<username>|''","ip","action","target":"user:<id>|board:<id>|…","targetLabel":"@ann|<board name>|…","details":{}}
+  ```
+
+- **Writing.** Every entry is written with `accounts.AuditTx`, `Store.Audit`, or `accounts.Record(r, db, action, target, details)` for handlers without a transaction of their own.
+
+**Admin panel** (M7):
+
+- **Test email.** `POST /api/admin/mail/test` sends `mail.TestEmail` to the admin's own address with `mail.SendNow` (not queued) and answers `200 {"to"}`.
+  - Refusals: `409` without a sender or without an address on the account, `502` when the send fails, `429` past 3 a minute.
+  - Audited as `mail.test`.
+- **Test discovery.** `POST /api/admin/sso/test` takes no input. It fetches the configured issuer's `/.well-known/openid-configuration` and answers `200 {"ok","url","via":"netguard|direct","issuer","endpoints":{},"error"?,"ms"}`.
+  - A host that resolves only to public addresses, on port 80 or 443, goes through netguard. Any other issuer, as configured (Gitea on the LAN), goes through the OIDC client without redirects, with a 10 s timeout and a 1 MiB cap.
+  - It answers `409` without SSO and `429` past 10 a minute, and is audited as `sso.discovery_test`.
+
 **Settings:**
 
 - `PATCH /api/me {"displayName"}` sets the display name (at most 64 characters; `""` means the username) and returns `200 {"name"}`.
@@ -451,7 +507,13 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `button[data-webauthn=login]` | Go | Sign-in page: "Sign in with a passkey" (shown once the browser has WebAuthn) |
 | `#settings-2fa[data-mfa]` with `[data-mfa-state=totp-on\|totp-off\|passkeys-on\|passkeys-off]`, `[data-mfa-recovery-left]`, `[data-mfa-totp-setup]`, `[data-mfa-totp-remove]`, `[data-mfa-passkey-add]`, `[data-mfa-recovery-new]`, `[data-mfa-passkey-row][data-passkey-id][data-passkey-name]` with `[data-mfa-passkey-more]` opening `[data-mfa-passkey-rename]`, `[data-mfa-passkey-remove]`; `[data-mfa-required]` while `LOOM_REQUIRE_MFA` holds the session | Go | Settings, Two-factor authentication |
 | `dialog#mfa-proof` (`input[name=current]`, `input[name=code]`, `[data-mfa-proof-passkey]`, `[data-mfa-proof-go]`), `dialog#mfa-totp` (`[data-mfa-qr]`, `[data-mfa-secret]`, `input[name=code]`, `[data-mfa-totp-confirm]`), `dialog#mfa-codes` (`[data-mfa-codes] li`, `[data-mfa-codes-done]`) | Go | Confirm it's you, TOTP setup, recovery codes shown once |
-| `[data-user-row] [data-mfa-state=on\|off\|sso]`, `[data-user-mfa-reset]`, `dialog#mfa-reset-dialog` (`input[name=current]`, `input[name=code]`, `[data-mfa-reset-go]`) | Go | `/admin/users`: 2FA column and reset |
+| `[data-user-row] [data-mfa-state=on\|off\|sso]`, `[data-user-mfa-reset]`, `dialog#mfa-reset-dialog` (`input[name=current]`, `input[name=code]`, `[data-mfa-reset-go]`) | Go | `/admin/users`: 2FA column and reset (the reset item is in the row menu) |
+| `[data-admin-nav] [data-admin-section=overview\|users\|invites\|audit\|sso]` (`aria-current="page"` on the open one) | Go | The admin panel's section nav |
+| `[data-user-row] [data-user-actions]` (opens the row's popover menu holding `[data-user-role]`, `[data-user-mfa-reset]`, `[data-user-status]`); `#new-user-dialog` with `[data-user-admin-choice]` (`label.pb-choice`), `[data-user-admin]`, `[data-user-admin-label]` | Go | `/admin/users`: row actions and the New user dialog |
+| `[data-invite-new]`, `dialog#invite-dialog` (`[data-invite-kind]` only with SMTP, `input[name=email]`, `select[name=role]`, `select[name=expiresIn]`, `[data-invite-create]`, `[data-invite-url]`, `[data-invite-done]`); `[data-invite-row][data-invite-id][data-invite-state][data-invite-kind]` with `[data-invite-menu]`, `[data-invite-revoke]` | Go | `/admin/invites` |
+| `form[data-form=invite]` (`input[name=username]`, `input[name=displayName]`, `input[name=email]`, `input[name=password]`, `button[data-invite-create]`), `a[data-invite-sso]` | Go | `/invite/{token}`: make the account |
+| `form[data-audit-filter]` (`input[name=actor]`, `select[name=action]`, `input[name=from]`, `input[name=to]`, `[data-audit-apply]`, `[data-audit-clear]`); `[data-audit].pb-dt` (a kit TableTools table drawn from `script[data-audit-json]`) whose rows `tr[data-audit-row][data-action][data-actor]` have `td[data-k=at|actor|action|target|ip]` and the chevron `.pb-dt__exp`; an open row's `tr[data-audit-detail]` with `.pb-dl` label/value pairs and `details[data-audit-raw]`; `[data-audit-range]`, `[data-audit-newer]`, `[data-audit-older]` | Go | `/admin/audit` |
+| `[data-admin-counts] [data-count]`, `[data-admin-mail=on\|off]`, `[data-mail-test]`, `[data-sso-status=on\|off]`, `[data-sso-callback]`, `[data-sso-test]`, `[data-sso-result]` | Go | `/admin` overview and `/admin/sso` |
 | `input[data-archived-toggle]` (a kit Switch, "Show archived"), `[data-archived-project-id]` with `[data-archived-more]` opening `[data-project-restore]` and `[data-project-delete]`, `[data-admin-projects] [data-admin-project-id]` (a `tbody` per project) | Go | Home page: show archived projects (reloads with `?archived=1`), restore or delete one (owner or admin), and the admins' "All projects" table |
 | `#share-dialog [data-member-add]`, `[data-member-add-role]`, `[data-member-add-btn]`, `[data-member-err]` | Go | Add a member by username or email |
 | `#share-dialog [data-member-row][data-user-id][data-username][data-role]` with `select[data-member-role]`, `[data-member-remove]` | Go | One member |
@@ -564,7 +626,8 @@ A user may upload one picture (migration 0750, table `user_avatars`; `internal/a
   | 0400–0499 | M4: media, doc_refs usage |
   | 0500–0599 | M5: unfurls |
   | 0600–0699 | M6 |
-  | 0700–0799 | M7 (0750–0759: avatars, user_avatars; 0760: user_prefs) |
+  | 0700–0749 | M7 admin: invites (0700), audit filter indexes (0710) |
+  | 0750–0799 | M7 (0750–0759: avatars, user_avatars; 0760: user_prefs) |
 
 ## Environment
 

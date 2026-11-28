@@ -1,0 +1,18 @@
+{{define "content"}}{{$d := .Data}}<div class="pb-auth__card" data-invite>
+  {{template "auth.brand" .}}
+  <h1 class="pb-auth__title">You're invited</h1>
+  <p class="pb-auth__sub">Make your account{{if eq $d.Role "admin"}}. It will be a site admin{{end}}.</p>
+  {{with $d.Error}}{{template "notice.error" .}}{{end}}
+  {{with $d.SignedInAs}}<div class="pb-notice" role="status"><span class="pb-icon pb-icon--status-info" aria-hidden="true"></span><p class="pb-notice__title">You're signed in as {{.}}</p><p class="pb-notice__body">Making a new account here signs you out of that one in this browser.</p></div>{{end}}
+  {{if $d.PasswordLogin}}<form method="post" action="/invite/{{$d.Token}}" data-form="invite" class="loom-invite__form">
+    <div class="pb-field"><label class="pb-field__label" for="inv-username">Username</label><span class="pb-input"><input id="inv-username" name="username" autocomplete="username" required maxlength="32" value="{{$d.Username}}" autofocus aria-describedby="inv-username-help"></span><span class="pb-field__help" id="inv-username-help">Letters, digits, dots, dashes or underscores.</span></div>
+    <div class="pb-field"><label class="pb-field__label" for="inv-name">Display name <span class="pb-field__opt">optional</span></label><span class="pb-input"><input id="inv-name" name="displayName" autocomplete="name" maxlength="64" value="{{$d.DisplayName}}" aria-describedby="inv-name-help"></span><span class="pb-field__help" id="inv-name-help">What others see on boards. Empty uses your username.</span></div>
+    {{if $d.EmailFixed}}<div class="pb-field"><label class="pb-field__label" for="inv-email">Email</label><span class="pb-input"><input id="inv-email" type="email" value="{{$d.Email}}" readonly aria-describedby="inv-email-help"></span><span class="pb-field__help" id="inv-email-help">The address this invite was sent to.</span></div>
+    {{else}}<div class="pb-field"><label class="pb-field__label" for="inv-email">Email <span class="pb-field__opt">optional</span></label><span class="pb-input"><input id="inv-email" name="email" type="email" autocomplete="email" value="{{$d.Email}}"></span></div>{{end}}
+    <div class="pb-field"><label class="pb-field__label" for="inv-password">Password</label><span class="pb-input"><input id="inv-password" name="password" type="password" autocomplete="new-password" required minlength="10" aria-describedby="inv-password-help"><button type="button" class="pb-input__btn" data-reveal aria-label="Show password"><span class="pb-icon pb-icon--eye"></span></button></span><span class="pb-field__help" id="inv-password-help">At least 10 characters.</span></div>
+    <button type="submit" class="pb-btn pb-btn--primary pb-btn--block" data-invite-create>Create account and sign in</button>
+  </form>{{end}}
+  {{with $d.OIDCName}}{{if $d.PasswordLogin}}<div class="pb-auth__or">or</div>{{end}}
+  <a class="pb-btn pb-btn--block" href="/invite/{{$d.Token}}/sso" data-invite-sso><span class="pb-icon pb-icon--shield" aria-hidden="true"></span>Continue with {{.}}</a>{{end}}
+  {{if and (not $d.PasswordLogin) (not $d.OIDCName)}}<p class="loom-quiet">This server has no way to sign in yet. Ask the admin who invited you.</p>{{end}}
+</div>{{end}}

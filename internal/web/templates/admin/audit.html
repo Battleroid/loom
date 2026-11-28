@@ -1,0 +1,40 @@
+{{define "content"}}{{$f := .Data.F}}{{$p := .Data.Page}}<div class="loom-admin">
+{{template "admin.nav" .Data.Section}}
+<div class="loom-admin__main">
+<header class="pb-pagehead">
+  <h1 class="pb-pagehead__title" id="audit-h">Audit log</h1>
+  <p class="pb-pagehead__desc">Sign-ins, account and permission changes, invites, shares, exports and deletions, newest first. Open a row for its details.</p>
+</header>
+{{with .Data.FilterError}}<div class="pb-notice" data-status="warn" role="status"><span class="pb-icon pb-icon--status-warn" aria-hidden="true"></span><p class="pb-notice__title">{{.}}</p></div>{{end}}
+{{/* A kit TableTools table (pb-dt): the kit draws the rows from the JSON block and each one expands to its details
+     (internal/admin/audittable.go). Filters and paging stay on the server: the form and the pager below. */}}
+<div class="pb-tablewrap loom-table loom-audit{{if $p.Rows}} pb-dt{{end}}"{{if $p.Rows}} data-dt data-name="audit" data-density="comfortable"{{end}} aria-label="Audit log" data-audit>
+  <form class="pb-toolbar loom-audit__filters" method="get" action="/admin/audit" data-audit-filter>
+    <span class="pb-input pb-input--sm loom-audit__who"><span class="pb-icon pb-icon--user" aria-hidden="true"></span><input name="actor" value="{{$f.Actor}}" placeholder="who: a username, or - for system" aria-label="Who" maxlength="64" autocomplete="off" spellcheck="false"></span>
+    <span class="pb-select pb-select--sm loom-audit__action"><select name="action" aria-label="Action">
+      <option value="">all actions</option>
+      <optgroup label="kinds">{{range .Data.Categories}}<option value="{{.}}"{{if eq . $f.Action}} selected{{end}}>{{.}}.*</option>{{end}}</optgroup>
+      <optgroup label="actions">{{range .Data.Actions}}<option value="{{.}}"{{if eq . $f.Action}} selected{{end}}>{{.}}</option>{{end}}</optgroup>
+    </select></span>
+    <span class="pb-input pb-input--sm loom-audit__date"><span class="pb-input__affix">from</span><input name="from" type="date" value="{{$f.From}}" aria-label="From"></span>
+    <span class="pb-input pb-input--sm loom-audit__date"><span class="pb-input__affix">to</span><input name="to" type="date" value="{{$f.To}}" aria-label="To"></span>
+    <button type="submit" class="pb-btn pb-btn--sm" data-audit-apply><span class="pb-icon pb-icon--filter" aria-hidden="true"></span>Filter</button>
+    {{if $f.Active}}<a class="pb-link loom-audit__clear" href="/admin/audit" data-audit-clear>Clear</a>{{end}}
+  </form>
+  {{if $p.Rows}}<div class="pb-tablescroll"></div>
+  <script type="application/json" data-audit-json>{{.Data.Table}}</script>
+  {{else}}<div class="pb-tablescroll">
+    <table class="pb-table" aria-labelledby="audit-h"><tbody>
+      <tr><td class="pb-table__empty">{{if $f.Active}}No entries match these filters. <a class="pb-link" href="/admin/audit">Clear them</a>.{{else}}Nothing has been logged yet.{{end}}</td></tr>
+    </tbody></table>
+  </div>{{end}}
+  {{if $p.Rows}}<nav class="pb-table__foot loom-audit__foot" aria-label="Audit log pages">
+    <span class="pb-mono loom-meta" data-audit-range>{{$p.From}}–{{$p.To}} of {{$p.Total}}</span>
+    {{if or $p.Newer $p.Older}}<div class="pb-btngroup loom-audit__pager">
+      {{if $p.Newer}}<a class="pb-btn pb-btn--sm" href="{{$f.Href "after" $p.Newer}}" data-audit-newer><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>Newer</a>{{else}}<button type="button" class="pb-btn pb-btn--sm" disabled><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>Newer</button>{{end}}
+      {{if $p.Older}}<a class="pb-btn pb-btn--sm" href="{{$f.Href "before" $p.Older}}" data-audit-older>Older<span class="pb-icon pb-icon--chevron-right" aria-hidden="true"></span></a>{{else}}<button type="button" class="pb-btn pb-btn--sm" disabled>Older<span class="pb-icon pb-icon--chevron-right" aria-hidden="true"></span></button>{{end}}
+    </div>{{end}}
+  </nav>{{end}}
+</div>
+</div>
+</div>{{end}}

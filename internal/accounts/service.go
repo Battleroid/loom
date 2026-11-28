@@ -42,7 +42,8 @@ type Service struct {
 	oidc     *oidcFlow // nil when SSO is not configured
 	setup    *setup
 	lim      limits
-	kick     Kicker // nil until SetKicker
+	kick     Kicker  // nil until SetKicker
+	invites  Invites // nil until SetInvites (setup.go)
 
 	totpSeal *auth.Sealer              // authenticator-app secrets at rest (totp.go)
 	totpAt   atomic.Pointer[time.Time] // nil: codes are checked against the clock; tests fix it

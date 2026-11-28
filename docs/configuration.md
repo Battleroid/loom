@@ -55,7 +55,7 @@ A password set this way, or by an admin on `/admin/users`, is temporary: at the 
 
 ## Email
 
-loom sends email for board shares (the **Email this link** button, and **Notify them by email** when you add someone) and, once the admin screens use it, site invitations. It needs an SMTP server; without `LOOM_SMTP_HOST` mail is off and every email option is hidden. [email.md](email.md) has setup examples, what is sent and the limits.
+loom sends email for board shares (the **Email this link** button, and **Notify them by email** when you add someone) and site invitations from the [admin panel](admin.md). It needs an SMTP server; without `LOOM_SMTP_HOST` mail is off and every email option is hidden. [email.md](email.md) has setup examples, what is sent and the limits.
 
 | Variable | Default | Notes |
 |---|---|---|

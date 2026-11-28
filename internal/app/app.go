@@ -22,6 +22,7 @@ import (
 	"github.com/Battleroid/loom/internal/config"
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/exportimport"
+	"github.com/Battleroid/loom/internal/invites"
 	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/media"
 	"github.com/Battleroid/loom/internal/prefs"
@@ -49,6 +50,7 @@ type App struct {
 	Boards   *boards.Service
 	Share    *share.Service
 	Admin    *admin.Service
+	Invites  *invites.Service
 	Access   *access.Resolver
 	SyncAPI  *syncapi.API
 	Sync     *syncclient.Client
@@ -125,7 +127,9 @@ func (a *App) build(opts Options) error {
 	a.Share = share.New(share.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, Sync: a.Sync, Origin: cfg.Origin(), Mail: a.Mail})
 	a.Accounts.SetKicker(a.Share.Kicker())
 	a.Boards = boards.New(boards.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, TicketKey: synckey.Ticket(cfg.SyncSecret), Kick: a.Share.Kicker()})
-	a.Admin = admin.New(admin.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Accounts: a.Accounts, Kick: a.Share.Kicker(), PasswordLogin: cfg.PasswordLogin, OIDCName: cfg.OIDC.Name})
+	a.Invites = invites.New(invites.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Accounts: a.Accounts, Mail: a.Mail, Origin: cfg.Origin(), SiteName: "loom", PasswordLogin: cfg.PasswordLogin, OIDCName: ssoName(cfg)})
+	a.Admin = admin.New(admin.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Accounts: a.Accounts, Kick: a.Share.Kicker(), PasswordLogin: cfg.PasswordLogin, OIDCName: cfg.OIDC.Name,
+		Invites: a.Invites, Mail: a.Mail, OIDC: cfg.OIDC, Origin: cfg.Origin(), OIDCClient: opts.OIDCClient})
 
 	rt := web.NewRouter(web.NewCSP(cfg.Origin(), cfg.WSOrigin()), errs)
 	rt.Handle("GET /static/", assets.Handler(), web.Public(), web.PasswordChange())
@@ -138,6 +142,7 @@ func (a *App) build(opts Options) error {
 	a.Share.Register(rt)
 	exportimport.New(exportimport.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Sync: a.Sync, Media: a.Media, MaxImport: cfg.MaxImport}).Register(rt)
 	a.Admin.Register(rt)
+	a.Invites.Register(rt)
 	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Flusher: a.Sync})
 	a.Unfurl.Register(rt)
 	prefs.New(prefs.Deps{DB: a.DB, Log: a.Log, Errors: errs}).Register(rt)
@@ -250,4 +255,12 @@ func (a *App) Close() error {
 		return errors.New("app: not open")
 	}
 	return a.DB.Close()
+}
+
+// ssoName is the SSO button label when SSO is configured, else "".
+func ssoName(cfg *config.Config) string {
+	if !cfg.OIDC.Enabled() {
+		return ""
+	}
+	return cfg.OIDC.Name
 }

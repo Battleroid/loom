@@ -1,0 +1,24 @@
+{{/* The admin panel's section nav (internal/admin, panel.go). Called with the
+current section's name: overview, users, invites, audit or sso. */}}
+{{define "admin.nav"}}<nav class="loom-admin__nav" aria-label="Admin" data-admin-nav>
+  <p class="pb-nav__heading">Admin</p>
+  <ul class="pb-nav">
+    <li><a class="pb-nav__item" href="/admin" data-admin-section="overview"{{if eq . "overview"}} aria-current="page"{{end}}><span class="pb-icon pb-icon--home" aria-hidden="true"></span>Overview</a></li>
+    <li><a class="pb-nav__item" href="/admin/users" data-admin-section="users"{{if eq . "users"}} aria-current="page"{{end}}><span class="pb-icon pb-icon--user" aria-hidden="true"></span>Users</a></li>
+    <li><a class="pb-nav__item" href="/admin/invites" data-admin-section="invites"{{if eq . "invites"}} aria-current="page"{{end}}><span class="pb-icon pb-icon--mail" aria-hidden="true"></span>Invites</a></li>
+    <li><a class="pb-nav__item" href="/admin/audit" data-admin-section="audit"{{if eq . "audit"}} aria-current="page"{{end}}><span class="pb-icon pb-icon--list" aria-hidden="true"></span>Audit log</a></li>
+    <li><a class="pb-nav__item" href="/admin/sso" data-admin-section="sso"{{if eq . "sso"}} aria-current="page"{{end}}><span class="pb-icon pb-icon--shield" aria-hidden="true"></span>Single sign-on</a></li>
+  </ul>
+</nav>{{end}}
+
+{{/* One timestamp cell's content: a <time> in UTC. */}}
+{{define "admin.time"}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.UTC.Format "2006-01-02 15:04:05 UTC"}}">{{.UTC.Format "2006-01-02 15:04"}}</time>{{end}}
+
+{{/* An audit row's actor, action and target cells (overview and audit log). */}}
+{{define "admin.audit.cells"}}<td class="pb-num pb-mono">{{template "admin.time" .At}}</td>
+<td>{{if .Actor}}<span class="pb-mono">@{{.Actor}}</span>{{else}}<span class="loom-meta">system</span>{{end}}</td>
+<td><span class="pb-badge" data-status="{{.Status}}"><span class="pb-icon"></span>{{.Action}}</span></td>
+<td>{{if .TargetLabel}}{{.TargetLabel}}{{else if .Target}}<span class="pb-mono loom-meta">{{.Target}}</span>{{else}}—{{end}}</td>{{end}}
+
+{{/* A date-only cell for narrow columns; the full time is the tooltip. */}}
+{{define "admin.date"}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.UTC.Format "2006-01-02 15:04 UTC"}}">{{.UTC.Format "2006-01-02"}}</time>{{end}}
