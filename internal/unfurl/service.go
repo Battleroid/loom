@@ -601,10 +601,18 @@ func (s *Service) writeFile(id string, b []byte) error {
 // canView reports whether the caller may see unfurl id: a viewer or above on
 // a board that shows it, by access.ResolveRequest (the session, or a
 // view-link grant from the loom_view cookie for that board, as /m/* does).
-// hint narrows the check to one board (the board the canvas is on).
+// hint narrows the check to one board (the board the canvas is on). The
+// owner of a library item holding the preview may see it too (no hint).
 func (s *Service) canView(ctx context.Context, r *http.Request, id, hint string) (bool, error) {
 	if !hasCaller(r) {
 		return false, nil
+	}
+	// The owner of a library item that holds it (library.go), even before
+	// any board shows it.
+	if p := auth.FromContext(ctx); p != nil && hint == "" {
+		if ok, err := s.libraryOwns(ctx, p.UserID, id); err != nil || ok {
+			return ok, err
+		}
 	}
 	var boards []string
 	if hint != "" {

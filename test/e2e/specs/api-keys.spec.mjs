@@ -70,14 +70,10 @@ test("make an API key in settings, use it as a bearer, revoke it", async ({ page
     expect((await own.json()).error).toBe("API keys can't use this route.");
     // With a cookie alongside it is refused outright.
     expect((await request.get("/api/me/keys", { headers: { ...bearer, Cookie: "x=1" } })).status()).toBe(400);
-    // The library routes take it, when they exist (they land after this PR): an empty body is a 4xx about the body,
-    // never 401 or 403, and the cross-origin check does not apply to a cookie-less bearer POST.
+    // The library routes take it: an empty body is a 4xx about the body, never 401 or 403, and the cross-origin
+    // check does not apply to a cookie-less bearer POST.
     const lib = await request.post("/api/library/items", { headers: { ...bearer, Origin: "https://elsewhere.example", "Sec-Fetch-Site": "cross-site" }, data: {} });
-    if (lib.status() === 403 && (await lib.json()).error === "API keys can't use this route.") {
-      test.info().annotations.push({ type: "skip", description: "no /api/library/items yet" });
-    } else {
-      expect([400, 422]).toContain(lib.status());
-    }
+    expect([400, 422]).toContain(lib.status());
   });
 
   await test.step("last used shows once the key has been used", async () => {

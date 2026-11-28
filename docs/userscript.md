@@ -1,6 +1,6 @@
 # Send posts from X and Instagram
 
-loom has a userscript that puts a small **→ loom** button on posts on X and Instagram. Click it and the post goes into your loom library, with its media and text copied into loom, so it is still there if the post is deleted. This page is for the people using it; the exact interface is in [contracts](contracts.md).
+loom has a userscript that puts a small **→ loom** button on posts on X and Instagram. Click it and the post goes into your [loom library](library.md), with its media and text copied into loom, so it is still there if the post is deleted. This page is for the people using it; the exact interface is in [contracts](contracts.md).
 
 ## Install
 

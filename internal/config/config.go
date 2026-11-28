@@ -51,6 +51,10 @@ type Config struct {
 	// from this directory instead of the network.
 	UnfurlFixtures string
 
+	// MaxLibraryBytes is each user's library quota: their saved items'
+	// media and re-hosted link assets (default 2 GiB).
+	MaxLibraryBytes int64
+
 	// DeletedBoardRetention is how long a soft-deleted board is kept before
 	// it is purged with its docs, media and link previews (default 30 days;
 	// 0 keeps deleted boards forever).
@@ -146,6 +150,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	c.MaxUpload = l.size("MAX_UPLOAD", 200<<20)
 	c.MaxBoardBytes = l.size("MAX_BOARD_BYTES", 2<<30)
 	c.MaxImport = l.size("MAX_IMPORT", 2<<30)
+	c.MaxLibraryBytes = l.size("MAX_LIBRARY_BYTES", 2<<30)
 	c.MetaToken = l.secret("META_TOKEN")
 	c.MaxUnfurlVideo = l.size("MAX_UNFURL_VIDEO", 25<<20)
 	c.UnfurlFixtures = l.raw("UNFURL_FIXTURES")

@@ -3,6 +3,7 @@ import "./styles/canvas.css";
 import "./nodes/builtin.ts";
 import "./media/tool.tsx"; // toolbar "Media" button and its picker input
 import "./media/paste.ts"; // cross-board paste copies media to the target board
+import "./library/index.ts"; // the Library panel and "Save to library" (docs/library.md)
 import { render } from "preact";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";

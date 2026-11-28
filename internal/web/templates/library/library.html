@@ -1,0 +1,64 @@
+{{/*
+The library page (internal/library, js/library.js): the signed-in user's
+saved links, files and notes as a kit MediaList, newest first. The filters
+are one GET form (search, kind, Unused) that the kit's AutoSubmit sends on
+change; without script its Apply button does. "Place on a board…" opens the
+board picker dialog, which goes to the board with #library-place={id}: the
+canvas there copies the item in at the view centre. Delete asks first.
+*/}}
+{{define "content"}}{{$d := .Data}}<header class="pb-pagehead">
+  <h1 class="pb-pagehead__title">Library</h1>
+  <p class="pb-pagehead__desc">Links, pictures and notes you saved, ready to place on any board you edit. They stay here, copied, until you delete them.</p>
+</header>
+
+<div class="pb-storage pb-storage--compact loom-lib__storage" data-storage data-library-storage>
+  <div class="pb-storage__head"><span class="pb-storage__name">Your library</span>{{if $d.Warn}}<span class="pb-badge" data-status="warn"><span class="pb-icon"></span>{{$d.PctWord}} full</span>{{end}}<span class="pb-storage__total"><b>{{$d.Used}}</b> of {{$d.Max}} · {{$d.PctWord}}</span></div>
+  <div class="pb-storage__bar pb-storage__bar--joined" role="img" aria-label="Library: {{$d.Used}} of {{$d.Max}} used">
+    <span data-key="used" data-vars="--w:{{$d.Pct}};--c:var(--chart-1)"></span>
+    <i class="pb-storage__mark" data-vars="--at:80%"></i>
+  </div>
+</div>
+
+<form class="pb-toolbar loom-lib__filters" method="get" action="/library" role="search" data-autosubmit="400" data-library-filters>
+  <span class="pb-input pb-input--sm loom-lib__search"><span class="pb-icon pb-icon--search" aria-hidden="true"></span><input type="search" name="q" value="{{$d.Filter.Q}}" placeholder="Search your library" aria-label="Search your library" data-library-search></span>
+  <div class="pb-seg pb-seg--sm" role="radiogroup" aria-label="Kind" data-library-kind>{{range $d.Kinds}}<label><input type="radio" name="kind" value="{{.Value}}"{{if eq .Value $d.Filter.Kind}} checked{{end}}>{{.Label}}</label>{{end}}</div>
+  <label class="pb-choice loom-lib__unused"><input type="checkbox" class="pb-check" name="unused" value="1" data-library-unused{{if $d.Filter.Unused}} checked{{end}}><span>Unused</span></label>
+  <button type="submit" class="pb-btn pb-btn--sm" data-autosubmit-button>Apply</button>
+</form>
+
+{{if $d.Items}}<ul class="pb-medialist loom-lib__list" aria-label="Library items" data-library-list>
+  {{range $d.Items}}<li class="pb-mitem" data-library-item data-item-id="{{.ID}}" data-item-kind="{{.Kind}}" data-item-title="{{.Title}}" data-item-boards="{{.Boards}}">
+    {{if .Thumb}}<a class="pb-mitem__thumb" href="{{if .Href}}{{.Href}}{{else}}#{{.ID}}{{end}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}} aria-label="Open {{.Title}}"><img src="{{.Thumb}}" alt="" loading="lazy">{{if eq .Kind "video"}}<span class="pb-mitem__play"><span class="pb-icon pb-icon--play"></span></span>{{end}}</a>
+    {{else if eq .Kind "link"}}<a class="pb-mitem__thumb pb-mitem__thumb--file" data-kind="text" href="{{.Href}}" target="_blank" rel="noopener noreferrer" aria-label="Open {{.Title}}"><span class="pb-mitem__type"><span class="pb-icon pb-icon--link"></span>link</span></a>
+    {{else if eq .Kind "note"}}<span class="pb-mitem__thumb pb-mitem__thumb--file" data-kind="text"><span class="pb-mitem__type"><span class="pb-icon pb-icon--edit"></span>note</span></span>
+    {{else}}<a class="pb-mitem__thumb pb-mitem__thumb--file"{{if eq .Kind "audio"}} data-kind="audio"{{end}} href="{{.Href}}" aria-label="Open {{.Title}}"><span class="pb-mitem__type"><span class="pb-icon pb-icon--file"></span>{{.Ext}}</span></a>{{end}}
+    <div class="pb-mitem__body">
+      {{if .Href}}<a class="pb-mitem__title" href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}} data-item-name>{{.Title}}</a>{{else}}<span class="pb-mitem__title" data-item-name>{{.Title}}</span>{{end}}
+      <div class="pb-mitem__meta">{{range .Meta}}<span>{{.}}</span>{{end}}<span data-item-used>{{if .Boards}}Used on {{.Boards}} {{plural .Boards "board" "boards"}}{{else}}Unused{{end}}</span></div>
+      {{if .Text}}<p class="pb-mitem__desc">{{.Text}}</p>{{end}}
+    </div>
+    <div class="pb-mitem__actions">
+      <button type="button" class="pb-btn pb-btn--sm" data-item-place aria-label="Place {{.Title}} on a board"{{if not $d.Boards}} disabled title="You can't edit any board yet"{{end}}><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>Place on a board…</button>
+      <button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="lm-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Title}}" data-item-more><span class="pb-icon pb-icon--more"></span></button>
+      <div class="pb-menu" role="menu" id="lm-{{.ID}}" popover data-align="end">
+        {{if .Href}}<a class="pb-menu__item" role="menuitem" href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}><span class="pb-icon pb-icon--link-external" aria-hidden="true"></span>Open</a>
+        <hr class="pb-menu__sep">{{end}}
+        <button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-item-delete><span class="pb-icon pb-icon--trash" aria-hidden="true"></span>Delete…</button>
+      </div>
+    </div>
+  </li>{{end}}
+</ul>
+{{if or $d.Next $d.Paged}}<nav class="loom-lib__pages" aria-label="Pages">{{if $d.Paged}}<a class="pb-btn pb-btn--sm pb-btn--ghost" href="{{$d.First}}" data-library-first><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>Newest</a>{{end}}{{if $d.Next}}<a class="pb-btn pb-btn--sm" href="{{$d.Next}}" data-library-next>Older<span class="pb-icon pb-icon--chevron-right" aria-hidden="true"></span></a>{{end}}</nav>{{end}}
+{{else if $d.Filtered}}<div class="pb-card"><div class="pb-empty pb-empty--compact" data-library-empty="filtered"><span class="pb-empty__icon"><span class="pb-icon pb-icon--search"></span></span><h3 class="pb-empty__title">Nothing matches</h3><p class="pb-empty__body">Try other words, or <a class="pb-link" href="/library">clear the filters</a>.</p></div></div>
+{{else}}<div class="pb-card"><div class="pb-empty" data-library-empty="none"><span class="pb-empty__icon"><span class="pb-icon pb-icon--folder"></span></span><h3 class="pb-empty__title">Your library is empty</h3><p class="pb-empty__body">On a board, open a card's menu and choose Save to library. Saved things are copied here, so they last even when the original goes.</p></div></div>{{end}}
+
+<dialog class="pb-dialog pb-dialog--sm" id="library-place-dialog" aria-labelledby="library-place-title">
+<form method="dialog" data-library-place-form>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" id="library-place-title">Place on a board</h3><p class="pb-dialog__sub" data-library-place-sub>It is copied onto the board, in the middle of the view. It stays in your library too.</p></div>
+    <button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" data-dialog-close aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body pb-form">
+    <div class="pb-field"><label class="pb-field__label" for="library-place-board">Board</label><span class="pb-select"><select id="library-place-board" name="board" required data-library-place-board>{{range $d.Boards}}<option value="{{.ID}}">{{.Project}} · {{.Name}}</option>{{end}}</select></span></div>
+  </div>
+  <div class="pb-dialog__foot"><button type="button" class="pb-btn pb-btn--ghost" data-dialog-close>Cancel</button><button class="pb-btn pb-btn--primary" value="place" data-library-place-go>Open board and place</button></div>
+</form>
+</dialog>{{end}}

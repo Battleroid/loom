@@ -24,6 +24,7 @@ import (
 	"github.com/Battleroid/loom/internal/exportimport"
 	"github.com/Battleroid/loom/internal/invites"
 	"github.com/Battleroid/loom/internal/keys"
+	"github.com/Battleroid/loom/internal/library"
 	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/media"
 	"github.com/Battleroid/loom/internal/prefs"
@@ -153,6 +154,7 @@ func (a *App) build(opts Options) error {
 	userscript.New(userscript.Deps{PublicURL: cfg.PublicURL, Version: version.Version}).Register(rt)
 	a.Keys = keys.New(keys.Deps{DB: a.DB, Log: a.Log, Errors: errs})
 	a.Keys.Register(rt)
+	library.New(library.Deps{DB: a.DB, Log: a.Log, Errors: errs, Render: render, Access: a.Access, Media: a.Media, Unfurl: a.Unfurl, MaxBytes: cfg.MaxLibraryBytes}).Register(rt)
 	a.Purge = purge.New(purge.Deps{DB: a.DB, Log: a.Log, Media: a.Media, Unfurls: a.Unfurl, Retention: cfg.DeletedBoardRetention})
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())

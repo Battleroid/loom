@@ -12,8 +12,9 @@ import (
 
 // GC (C3), on the media GC's rules. A preview is kept while it is
 // referenced: a snapshot's doc_refs list it (on any board, a soft-deleted
-// one too), or an unfurl request pins it for a board whose refs can't know
-// it yet (no snapshot since the request) or that is soft-deleted. A sweep:
+// one too), an unfurl request pins it for a board whose refs can't know
+// it yet (no snapshot since the request) or that is soft-deleted, or a
+// library item holds it (library.go). A sweep:
 //
 //  1. clears orphaned_at on previews that are referenced again;
 //  2. marks the others orphaned;
@@ -33,7 +34,8 @@ type GCStats struct{ Revived, Orphaned, Deleted int }
 const unfurlReferenced = `(EXISTS (SELECT 1 FROM doc_refs r WHERE r.kind = 'unfurl' AND r.ref_id = unfurls.id)
 	OR EXISTS (SELECT 1 FROM unfurl_boards ub JOIN boards b ON b.id = ub.board_id WHERE ub.unfurl_id = unfurls.id
 		AND (b.deleted_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM board_docs d
-			WHERE d.board_id = ub.board_id AND d.snapshot_at IS NOT NULL AND d.snapshot_at > ub.added_at))))`
+			WHERE d.board_id = ub.board_id AND d.snapshot_at IS NOT NULL AND d.snapshot_at > ub.added_at)))
+	OR ` + libraryRef + `)`
 
 // Run sweeps every GCInterval until ctx ends.
 func (s *Service) Run(ctx context.Context) {

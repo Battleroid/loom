@@ -176,9 +176,11 @@ func (s *Service) insert(ctx context.Context, m *Media, userID string) error {
 	})
 }
 
-// shaInUse reports whether any row still has sha.
+// shaInUse reports whether any row still has sha: a board's media, or a
+// library item's file (library_media, internal/library).
 func (s *Service) shaInUse(ctx context.Context, sha string) (bool, error) {
 	var ok bool
-	err := s.d.DB.W.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media WHERE sha256 = ?)`, sha).Scan(&ok)
+	err := s.d.DB.W.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media WHERE sha256 = ?1)
+		OR EXISTS (SELECT 1 FROM library_media WHERE sha256 = ?1)`, sha).Scan(&ok)
 	return ok, err
 }

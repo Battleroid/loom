@@ -6,7 +6,7 @@ import type { ComponentChildren } from "preact";
 import type { NodeStyle } from "@loom/docschema";
 import { boundsOf } from "../geom/transform.ts";
 import { worldToScreen, type View } from "../geom/viewport.ts";
-import { getNodeDef, type NodeAction } from "../nodes/registry.ts";
+import { nodeActions, type NodeAction } from "../nodes/registry.ts";
 import { NOTE_COLORS, NOTE_DEFAULT_SIZE, noteColor } from "../nodes/note.tsx";
 import { bringSelectionToFront, deleteSelection, duplicateSelection, sendSelectionToBack, styleSelection, toggleLock } from "../store/actions.ts";
 import type { BoardStore, NodeRec } from "../store/board.ts";
@@ -182,7 +182,7 @@ export function NodeMenu({ store, ui, readOnly }: { store: BoardStore; ui: UISta
   const fsize = common(notes, (r) => (typeof r.style.size === "number" ? r.style.size : NOTE_DEFAULT_SIZE));
   const align = common(notes, (r) => r.style.align ?? "left");
   const single = recs.length === 1 ? recs[0] : null;
-  const typeActions = single ? (getNodeDef(single.type).actions?.(single, store) ?? []) : [];
+  const typeActions = single ? nodeActions(single, store) : [];
   const toggleText = () => {
     textOpen = !open;
     setOpen(textOpen);

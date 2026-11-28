@@ -221,6 +221,8 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /avatars/{userId}/{size}?v={hash}`, size `64` or `256` (see Avatars) | session | avatars |
 | `GET /api/me/prefs`, `PUT /api/me/prefs` (see Personal preferences) | session | post-0.1 |
 | `GET /userscript/loom.user.js`, the userscript as `text/javascript` (see Userscript) | public | post-0.2 |
+| `POST /api/library/items` `{"url"}` or `{"node","fromBoard"}`, `GET /api/library/items?cursor=&q=&kind=&unused=&limit=` (see Library) | session, or a key with `library:write` / `library:read` (`node` is session only) | library |
+| `DELETE /api/library/items/{id}`, `POST /api/library/items/{id}/place` `{"board"}`, `GET /library`, `GET /library/m/{id}[/thumb]` (see Library) | session; the item's owner, everyone else `404` | library |
 | `GET /api/me/keys`, `POST /api/me/keys`, `DELETE /api/me/keys/{id}` (see API keys) | session (never a key) | api-keys |
 | `GET /healthz` | public | M0 |
 
@@ -513,6 +515,10 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-presence-toggle=show-others\|share-mine]` | canvas | The two activity switches (`input.pb-switch`), in the popover opened by `[data-presence-settings]` |
 | `[data-tool=media]` | canvas | Toolbar "add media": opens a file picker (`input[type=file][data-media-input]`) |
 | `[data-media-id]` | canvas | Inside a media node, once uploaded: the id `/m/{id}` serves. `data-media-state` is `uploading`, `ready`, `missing`, or `large` (an image with no thumbnail; its `[data-media-load]` button loads the original). |
+| `[data-tool=library]` opening `[data-library-panel]` (`[data-library-search]`, one `button[data-library-tile][data-item-id][data-item-kind]` per item with `[data-item-used]`, `[data-library-close]`) | canvas | The Library panel: drag a tile onto the board, or click it to place it at the view centre |
+| `[data-node-menu] [data-node-action=save-library]`, then a toast with `a[data-library-toast-link]` | canvas | Save to library, in the node menu of every node type |
+| `a[data-nav-library]` (header), `a[data-nav-library-menu]` (user menu) | Go | Links to `/library` |
+| `[data-library-item][data-item-id][data-item-kind]` with `[data-item-used]` ("Unused", "Used on N boards"), `[data-item-place]`, `[data-item-delete]`; `form[data-library-filters]` (`[data-library-search]`, `[data-library-kind]`, `[data-library-unused]`); `[data-library-empty=none\|filtered]`; `dialog#library-place-dialog` (`[data-library-place-board]`, `[data-library-place-go]`) | Go | The library page |
 | `[data-view-only]` | Go | "View only" badge in `#board-chrome` (viewers and guests). It follows the live role: `js/board.js` watches `#canvas-root[data-role]`, which the canvas rewrites from every ticket, and adds or removes the badge (and the `.loom-chrome__role` label) without a reload. The canvas shows no badge of its own. |
 | `button[data-share-open]` | Go | Share button in `#board-chrome`, opening `dialog#share-dialog`. Signed-in callers always get both; the button is `hidden` unless the live role is `owner` (`js/board.js`, as above) |
 | `form[data-form=join]` with `button[data-join]`, `a[data-join-cancel]` | Go | An edit link's "Join … as an editor?" page (`GET /s/{token}`) |
@@ -641,6 +647,39 @@ A user may upload one picture (migration 0750, table `user_avatars`; `internal/a
 - **Behaviour.** The key is `GM_setValue("loomKey")`, set from the "Set loom API key" menu command or a prompt on the first click. A click sends `POST {origin}/api/library/items` with `{"url": permalink}`, `Authorization: Bearer <key>`, `Accept` and `Content-Type: application/json`, and `anonymous: true` (no cookies: a cookie next to a bearer is refused). "Test connection" sends `GET /api/library/items?limit=1`. Nothing else is ever sent. The permalink is `https://x.com/{user}/status/{id}` from the post's own time link (`a[href*="/status/"] time`, skipping a quoted post's card), or `https://www.instagram.com/{p|reel}/{code}/` from the post's time link, the address bar in the post modal, or a grid tile's link (a username prefix and `/reels/` are normalised). It is read again at click time, since both sites recycle post nodes. Labels: `201` saved ✓, `200` in library ✓, `401` bad key, `403` no access, `413` library full, `422` can’t save, `429` slow down, and no answer offline or timed out.
 - **Test hooks.** Each pill is `button.loom-pill` (with `.loom-pill--x`, `--ig` or `--tile`), with `data-state="saving|saved|error"` once clicked and `data-loom-dark` on a dark site.
 
+## Library
+
+Each signed-in user has a personal library (`internal/library`, migrations 0810–0829, user docs in `docs/library.md`): links, files and notes saved to place on any board they edit. Items are strictly the owner's. Another user, a guest or a key of someone else's gets `404` for an item, its file and its preview. Only `POST` and `GET /api/library/items` take a key; every other library route answers a key `403` ("API keys can't use this route.", see API keys).
+
+- **Create.** `POST /api/library/items` takes `{"url": "https://…"}` or `{"node": NodeJSON, "fromBoard": "<id>"}`. It accepts a session, or a key with `library:write` (`web.Scope(auth.ScopeLibraryWrite)`). The `node` form is session only: a key gets `403`. It needs viewer or above on `fromBoard`, and is `404` otherwise.
+  - **A URL** goes through `unfurl.Classify` (`422` "That isn't a web link loom can preview.") and is fetched at once, through the unfurl fetcher and netguard, into a *private* preview the item owns. That is an `unfurls` row with `imported = 1` and `url_key` `lib:<id>`, which no lookup by URL finds and no refresh changes. A failed fetch still makes a plain card. The same canonical URL again (`library_items.url_key`, per user) answers `200` with the existing item.
+  - **A node** is kept whole (`library_items.node`) without `x`, `y`, `z`, `by` and `at`. Unknown `data` keys and `caption` (at most 2000 characters) are kept, so a caption and its layout travel both ways.
+    - A media node's `data.mediaId` must be a media row of `fromBoard` (`404` otherwise). The item takes its own reference to the blob (`library_media`).
+    - A link node's preview is copied (files included) when `fromBoard` shows it, else the URL is fetched afresh. Its `data.show` is dropped.
+  - **Answer:** `201` (`200` for an existing link) `{"id","kind":"link|image|video|audio|file|note","title","thumb","source":"x|instagram|youtube|web|board","url","createdAt","boards","text","size","mime"}`.
+    - `thumb` is `/u/{asset}` for a link or `/library/m/{id}/thumb` for an image, and `""` otherwise.
+    - `boards` is the number of live boards it was placed on.
+    - `text` is the caption, or a note's text up to 280 characters.
+  - **Errors:** `400` for a body with neither form, a node of no known type, or bad JSON. `413` "Your library is full: it would pass …" (see Quota). `429` with `Retry-After` past the unfurl rate (30 fetches a minute per user).
+- **List.** `GET /api/library/items?cursor=&q=&kind=&unused=1&limit=` accepts a session or a key with `library:read`. It lists the newest first: `{"items":[…],"next":"<cursor>"|""}`.
+  - `q` matches every word, case-insensitively, against the title, URL, caption, note text and file name.
+  - `kind` is one of the kinds. `unused=1` lists items placed on no live board. `limit` is 1–100 (default 50).
+  - A bad `kind`, `limit` or `cursor` is `400`.
+- **Delete.** `DELETE /api/library/items/{id}` (session) answers `204`. The item's file reference goes under the media blob lock, and the blob is unlinked when no media row and no other item has its sha. Its private preview is collected at once unless a board shows it (the usual unfurl reference rules); placed copies stay.
+- **Place.** `POST /api/library/items/{id}/place {"board"}` is session only. It needs editor on the board: `403` for a viewer, `404` for no access or an unknown board.
+  - **Media:** a new media row on the board shares the blob, like `POST /api/media/{id}/copy`, within `LOOM_MAX_BOARD_BYTES` (`413`).
+  - **Link:** the board gets an `unfurl_boards` row for the item's preview. It needs room for the preview's assets when the board doesn't already show it (`413`). The node's `data.unfurlId` is the preview and it carries no `show`.
+  - **Note:** the node as saved.
+  - It answers `200` with the NodeJSON without `x`, `y` and `z`, with `by` (the caller) and `at` (now). It records the board (`library_placements`).
+  - **Canvas:** the canvas centres the node on the drop point or the view centre and puts it on top. It sets a link's `show` from `meta.linkShow`, then the person's preference, then `"post"`, and a link without a size takes its provider's default. The item stays in the library and can be placed again.
+- **Files.** `GET /library/m/{id}` and `/library/m/{id}/thumb` (session) serve an item's file to its owner with the `/m/` rules and headers. Everyone else gets a plain `404`. `GET /u/{asset}` also serves a library preview's assets to the item's owner, without any board.
+- **GC.** Items live until they are deleted. `library_items.unfurl_id` counts as a reference in the unfurl GC and in the board purge's `Collect`. `library_media` rows count as users of a blob in every media sweep, purge and rollback (`shaInUse`).
+- **Quota.** `LOOM_MAX_LIBRARY_BYTES` (default 2 GiB) per user covers the sizes of the items' files and of their private previews' assets. A file shared with boards counts in full on each side.
+  - It is checked before a fetch: a full library is `413`, and the space left caps what the fetch re-hosts, so a link saved into a nearly full library keeps its text without the assets that don't fit.
+  - It is checked again in the insert's transaction, for items that take space.
+- **Page.** `GET /library` is the kit MediaList of the user's items, with a StorageBar, a search, a kind filter, the Unused filter, Older and Newest pages, Delete (confirmed) and "Place on a board…". That last one is a dialog of the boards the user edits, which goes to `/b/{board}#library-place={id}`. Once the canvas there has synced, it places the item at the view centre and clears the fragment.
+- **Canvas.** The Library panel is `registerTool` plus `registerOverlay`, for editors. A tile drag carries only `application/x-loom-library-item`, which the panel claims in the capture phase, so no other ingest handler sees it. "Save to library" is a shared node action (`registerNodeAction` in `nodes/registry.ts`, rendered by `NodeMenu` after the type's own actions) on every node type once its media has uploaded.
+
 ## Ids and migrations
 
 - **Ids:** user, project, board, link and media ids are 16 lowercase base32 characters from crypto/rand. Doc node and edge ids come from `docschema.newId()`.
@@ -679,6 +718,7 @@ A user may upload one picture (migration 0750, table `user_avatars`; `internal/a
 | `LOOM_REQUIRE_MFA` | loom | `off` | `off`, `admins` or `all`: password sessions of covered users without a second factor must set one up first (see Two-factor authentication) |
 | `LOOM_SMTP_HOST`, `_PORT`, `_TLS`, `_USERNAME`, `_PASSWORD(_FILE)`, `_FROM` | loom | host empty = mail off | Outgoing mail (`docs/email.md`); `_TLS` is `starttls` (587), `tls` (465) or `none` (25) |
 | `LOOM_MAX_UPLOAD`, `LOOM_MAX_BOARD_BYTES` | loom | `200MiB`, `2GiB` | M4 |
+| `LOOM_MAX_LIBRARY_BYTES` | loom | `2GiB` | Library: each user's library quota |
 | `LOOM_MAX_IMPORT` | loom | `2GiB` | M6, largest `POST /api/import` (and `loom-server import`) archive |
 | `LOOM_DELETED_BOARD_RETENTION` | loom | `30d` | Deleted boards are purged after this (`30d`, `720h`; `0` never) |
 | `LOOM_META_TOKEN` | loom | `` | M5, Instagram Graph oEmbed |
