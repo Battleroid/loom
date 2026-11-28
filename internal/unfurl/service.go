@@ -116,7 +116,7 @@ func New(d Deps) *Service {
 	return &Service{
 		d:       d,
 		store:   &Store{db: d.DB},
-		fetcher: &Fetcher{Get: d.Getter, MetaToken: d.Cfg.MetaToken},
+		fetcher: &Fetcher{Get: d.Getter, MetaToken: d.Cfg.MetaToken, MaxVideo: d.Cfg.MaxUnfurlVideo},
 		dir:     filepath.Join(d.Cfg.FilesDir, "unfurl"),
 		sem:     make(chan struct{}, maxInflight),
 		flight:  map[string]*call{},
@@ -367,7 +367,7 @@ func (s *Service) host(ctx context.Context, unfurlID string, d *Draft, old []Ass
 	h := &hoster{s: s, ctx: ctx, unfurlID: unfurlID, old: old, d: d, budget: budget, imageBudget: min(budget, maxAssetTotal)}
 	videoSlot := -1 // the one media slot that may re-host a video
 	for i, m := range d.Media {
-		if m.Kind == "video" {
+		if m.Kind == "video" && m.URL != "" {
 			videoSlot = i
 			break
 		}
@@ -387,7 +387,7 @@ func (s *Service) host(ctx context.Context, unfurlID string, d *Draft, old []Ass
 			sl := slot{m: m}
 			if m.Kind == "video" {
 				if i == videoSlot {
-					sl.main = h.fetch(m.URL, nil, "video")
+					sl.main = h.fetch(m.URL, m.Alt, "video")
 				}
 				if m.Poster != "" {
 					sl.poster = h.fetch(m.Poster, nil, "image")
@@ -417,8 +417,14 @@ func (s *Service) host(ctx context.Context, unfurlID string, d *Draft, old []Ass
 			}
 			out.Media = append(out.Media, m)
 		case sl.m.Kind == "video" && sl.poster != nil:
-			// Too large or not mp4/webm: keep the poster only.
-			out.Media = append(out.Media, Media{Kind: "image", URL: AssetURL(sl.poster.ID), W: sl.poster.W, H: sl.poster.H})
+			// Not re-hosted (too large, not mp4/webm, or not the one video a
+			// preview keeps): the poster only, still a video, so the card plays
+			// it through the provider's live embed.
+			w, hh := sl.m.W, sl.m.H
+			if w == 0 || hh == 0 {
+				w, hh = sl.poster.W, sl.poster.H
+			}
+			out.Media = append(out.Media, Media{Kind: "video", URL: "", Poster: AssetURL(sl.poster.ID), W: w, H: hh})
 		case sl.main != nil:
 			w, hh := sl.main.W, sl.main.H
 			if w == 0 || hh == 0 {
@@ -431,8 +437,12 @@ func (s *Service) host(ctx context.Context, unfurlID string, d *Draft, old []Ass
 	uniq := out.Media[:0]
 	seen := map[string]bool{}
 	for _, m := range out.Media {
-		if !seen[m.URL] {
-			seen[m.URL] = true
+		k := m.URL
+		if k == "" {
+			k = "poster:" + m.Poster
+		}
+		if !seen[k] {
+			seen[k] = true
 			uniq = append(uniq, m)
 		}
 	}

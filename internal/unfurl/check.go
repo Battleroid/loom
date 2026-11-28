@@ -22,7 +22,7 @@ func Check(ctx context.Context, g Getter, metaToken string, maxVideo int64, raw 
 	_, _ = fmt.Fprintf(w, "== %s\nprovider %s, id %q, canonical %s\n", raw, t.Provider, t.ID, t.URL)
 	ctx, cancel := context.WithTimeout(ctx, unfurlBudget)
 	defer cancel()
-	f := &Fetcher{Get: g, MetaToken: metaToken}
+	f := &Fetcher{Get: g, MetaToken: metaToken, MaxVideo: maxVideo}
 	d := f.Fetch(ctx, t)
 	probe := func(kind, u string, alts []string) {
 		for _, src := range append([]string{u}, alts...) {
@@ -49,7 +49,9 @@ func Check(ctx context.Context, g Getter, metaToken string, maxVideo int64, raw 
 		}
 	}
 	for _, m := range d.Media {
-		probe(m.Kind, m.URL, m.Alt)
+		if m.URL != "" {
+			probe(m.Kind, m.URL, m.Alt)
+		}
 		if m.Poster != "" {
 			probe("image", m.Poster, nil)
 		}

@@ -21,6 +21,7 @@ import (
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/exportimport"
 	"github.com/Battleroid/loom/internal/media"
+	"github.com/Battleroid/loom/internal/prefs"
 	"github.com/Battleroid/loom/internal/purge"
 	"github.com/Battleroid/loom/internal/share"
 	"github.com/Battleroid/loom/internal/syncapi"
@@ -122,6 +123,7 @@ func (a *App) build(opts Options) error {
 	a.Admin.Register(rt)
 	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Flusher: a.Sync})
 	a.Unfurl.Register(rt)
+	prefs.New(prefs.Deps{DB: a.DB, Log: a.Log, Errors: errs}).Register(rt)
 	a.Purge = purge.New(purge.Deps{DB: a.DB, Log: a.Log, Media: a.Media, Unfurls: a.Unfurl, Retention: cfg.DeletedBoardRetention})
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())

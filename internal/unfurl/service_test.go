@@ -378,3 +378,46 @@ func TestUnfurlViewLinkGuest(t *testing.T) {
 		}
 	}
 }
+
+func TestUnfurlMultiMedia(t *testing.T) {
+	w := newWorld(t)
+	// X: four photos from the syndication endpoint, each re-hosted.
+	res, u, raw := w.post(t, w.ann, body("https://x.com/SpaceX/status/2125342179216261600", w.annBoard))
+	if res.StatusCode != 200 || len(u.Media) != 4 {
+		t.Fatalf("x: %d %s", res.StatusCode, raw)
+	}
+	seen := map[string]bool{}
+	for i, m := range u.Media {
+		if m.Kind != "image" || !strings.HasPrefix(m.URL, "/u/") || seen[m.URL] || m.W == 0 {
+			t.Errorf("x media %d: %+v", i, m)
+		}
+		seen[m.URL] = true
+	}
+	if want := [][2]int{{400, 600}, {400, 600}, {600, 400}, {600, 400}}; u.Media[0].W != want[0][0] || u.Media[2].H != want[2][1] {
+		t.Errorf("sizes from the files: %+v", u.Media)
+	}
+
+	// Instagram: a six-picture carousel; its video child (no mp4 in the page)
+	// keeps its poster and stays a video, for the live embed to play.
+	res, u, raw = w.post(t, w.ann, body("https://www.instagram.com/p/DLoomSide6x/", w.annBoard))
+	if res.StatusCode != 200 || len(u.Media) != 6 {
+		t.Fatalf("instagram: %d %s", res.StatusCode, raw)
+	}
+	for i, m := range u.Media {
+		if i == 2 {
+			if m.Kind != "video" || m.URL != "" || !strings.HasPrefix(m.Poster, "/u/") || m.W != 1080 {
+				t.Errorf("video tile: %+v", m)
+			}
+			continue
+		}
+		if m.Kind != "image" || !strings.HasPrefix(m.URL, "/u/") {
+			t.Errorf("instagram media %d: %+v", i, m)
+		}
+	}
+	if u.Thumb != u.Media[0].URL || u.Embed == nil {
+		t.Errorf("thumb %q embed %+v", u.Thumb, u.Embed)
+	}
+	if res, _ := w.get(t, w.ann, u.Media[2].Poster); res.StatusCode != 200 {
+		t.Errorf("poster: %d", res.StatusCode)
+	}
+}

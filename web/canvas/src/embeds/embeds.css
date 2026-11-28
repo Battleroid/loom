@@ -38,6 +38,7 @@
   width: 100%;
   height: 100%;
   background: var(--line);
+  grid-auto-rows: minmax(0, 1fr);
 }
 .lc-link--media .lc-link__grid,
 .lc-link--media > .lc-link__img,
@@ -62,45 +63,207 @@
   -webkit-user-drag: none;
 }
 
+/* One grid cell. A picture fills it; a video adds the play button; the last of four says how many more there are. */
+.lc-link__tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.lc-link__more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--night) 48%, transparent);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-20);
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+/* Only on real videos: a small, quiet disc. */
 .lc-link__play {
   position: absolute;
   left: 50%;
   top: 50%;
+  z-index: 1;
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
-  margin: -27px 0 0 -27px;
-  padding: 0;
-  border: var(--stroke-1) solid color-mix(in oklab, var(--paper) 70%, transparent);
-  border-radius: 50%;
-  background: color-mix(in oklab, var(--night) 46%, transparent);
-  color: var(--paper);
-  cursor: pointer;
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-  box-shadow: var(--shadow-soft-md);
-}
-.lc-link__play--corner {
-  left: auto;
-  top: auto;
-  right: var(--space-3);
-  bottom: var(--space-3);
   width: 40px;
   height: 40px;
-  margin: 0;
+  margin: -20px 0 0 -20px;
+  padding: 0;
+  border: var(--stroke-1) solid color-mix(in oklab, var(--paper) 55%, transparent);
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--night) 38%, transparent);
+  color: var(--paper);
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: background 120ms ease, transform 120ms ease;
 }
 .lc-link__play .pb-icon {
-  width: 22px;
-  height: 22px;
-  margin-left: 3px;
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
 }
 .lc-link__play:hover {
-  background: color-mix(in oklab, var(--night) 62%, transparent);
+  background: color-mix(in oklab, var(--night) 58%, transparent);
+  transform: scale(1.06);
 }
-.lc-link__play:focus-visible {
+.lc-link__play:focus-visible,
+.lc-link__livetag:focus-visible,
+.lc-link__nav:focus-visible,
+.lc-link__dot:focus-visible,
+.lc-link__carousel:focus-visible {
   outline: var(--stroke-2) solid var(--accent);
   outline-offset: 2px;
+}
+.lc-link__carousel:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The way into the live post: a small pill in the top-right corner of the media (or in the byline). */
+.lc-link__livetag {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border-color: color-mix(in oklab, var(--line) 70%, transparent);
+  background: color-mix(in oklab, var(--surface) 82%, transparent);
+  color: var(--ink-muted);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0.86;
+}
+.lc-link__livetag .pb-icon {
+  width: 11px;
+  height: 11px;
+}
+.lc-link__livetag:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+.lc-link__livetag.is-inline {
+  position: static;
+  flex: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ---- carousel (media layout, several pictures) ---------------------------------------------- */
+
+.lc-link__carousel {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--surface-sunk);
+}
+.lc-link__track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  touch-action: pan-y;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-link__track {
+    transition: none;
+  }
+}
+.lc-link__slide {
+  position: relative;
+  flex: 0 0 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.lc-link__slide.is-contain .lc-link__img {
+  object-fit: contain;
+}
+.lc-link__nav {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: -14px;
+  padding: 0;
+  border: var(--stroke-1) solid color-mix(in oklab, var(--line) 70%, transparent);
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--surface) 80%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.lc-link__nav--prev { left: var(--space-2); }
+.lc-link__nav--next { right: var(--space-2); }
+.lc-link__nav .pb-icon {
+  width: 14px;
+  height: 14px;
+}
+.lc-link__carousel:hover .lc-link__nav:not(:disabled),
+.lc-link__carousel:focus-within .lc-link__nav:not(:disabled),
+.lc-node.is-selected .lc-link__nav:not(:disabled) {
+  opacity: 1;
+}
+.lc-link__nav:disabled {
+  visibility: hidden;
+}
+.lc-link__count {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 1;
+  padding: 1px 6px;
+  border-radius: var(--pb-r-sm);
+  background: color-mix(in oklab, var(--night) 42%, transparent);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-11);
+  pointer-events: none;
+}
+.lc-link__dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--space-2);
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+}
+.lc-link__dot {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.lc-link__dot::before {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin: 4px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--paper) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--night) 25%, transparent);
+}
+.lc-link__dot[aria-current="true"]::before {
+  background: var(--paper);
 }
 
 .lc-link__player {
@@ -288,10 +451,6 @@
   font-family: var(--font-mono);
   font-size: var(--pb-text-12);
   color: var(--ink-muted);
-}
-.lc-link__live {
-  align-self: flex-start;
-  flex: none;
 }
 .lc-link__spinner {
   position: absolute;
