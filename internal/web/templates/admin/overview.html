@@ -22,7 +22,7 @@
       <div class="pb-storage" data-storage data-admin-storage>
         <div class="pb-storage__head"><span class="pb-storage__name">data</span><span class="pb-storage__total"><b>{{$o.Human $o.StorageBytes}}</b> used</span></div>
         <div class="pb-storage__bar" role="img" aria-label="media {{$o.Human $o.MediaBytes}}, link previews {{$o.Human $o.PreviewBytes}}, database {{$o.Human $o.DBBytes}}">
-          <span data-key="media" data-vars="--w:{{$o.Share $o.MediaBytes}};--c:var(--chart-1)"></span><span data-key="previews" data-vars="--w:{{$o.Share $o.PreviewBytes}};--c:var(--pop-mint)"></span><span data-key="db" data-vars="--w:{{$o.Share $o.DBBytes}};--c:var(--pop-yellow)"></span>
+          {{if $o.MediaBytes}}<span data-key="media" data-vars="--w:{{$o.Share $o.MediaBytes}};--c:var(--chart-1)"></span>{{end}}{{if $o.PreviewBytes}}<span data-key="previews" data-vars="--w:{{$o.Share $o.PreviewBytes}};--c:var(--pop-mint)"></span>{{end}}<span data-key="db" data-vars="--w:{{$o.Share $o.DBBytes}};--c:var(--pop-yellow)"></span>
         </div>
         <ul class="pb-storage__legend">
           <li data-key="media"><i data-vars="--c:var(--chart-1)"></i><span>uploaded media</span><span>{{$o.Human $o.MediaBytes}}</span></li>
@@ -40,7 +40,7 @@
           {{if $o.MailEnabled}}<dd class="pb-dl__act"><button type="button" class="pb-btn pb-btn--sm" data-mail-test{{if not .Data.MyEmail}} disabled title="Your account has no email address"{{end}}><span class="pb-icon pb-icon--mail" aria-hidden="true"></span>Send test email</button></dd>{{end}}</div>
         <div><dt>Sign-on</dt><dd>{{if $o.SSOEnabled}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>{{$o.SSOName}}</span>{{else}}<span class="pb-status" data-status="unknown"><span class="pb-icon"></span>passwords only</span>{{end}}</dd><dd class="pb-dl__act"><a class="pb-link" href="/admin/sso">details</a></dd></div>
       </dl>
-      {{if $o.MailEnabled}}<p class="pb-field__help" data-mail-test-result role="status">{{if .Data.MyEmail}}The test goes to {{.Data.MyEmail}}.{{else}}Add an email address to your account to send a test.{{end}}</p>{{else}}<p class="pb-field__help">Set the <code>LOOM_SMTP_*</code> variables to send invites by email (docs/configuration.md).</p>{{end}}
+      {{if $o.MailEnabled}}<p class="pb-field__help" data-mail-test-result role="status">{{if .Data.MyEmail}}The test goes to {{.Data.MyEmail}}.{{else}}Add an email address to your account to send a test.{{end}}</p>{{else}}<p class="loom-quiet loom-admin__note">Set the <code>LOOM_SMTP_*</code> variables to send invites by email (docs/configuration.md).</p>{{end}}
     </section>
   </div>
 

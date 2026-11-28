@@ -93,3 +93,4 @@
 /* ---- invite page -------------------------------------------------- */
 
 .loom-invite__form { display: grid; gap: var(--space-4); margin: 0; }
+.loom-admin__note { margin: 0; font-size: var(--pb-text-14); }
