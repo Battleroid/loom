@@ -16,6 +16,7 @@
 - [admin.md](admin.md): the admin panel: users, invites by link or email, the audit log, single sign-on status
 - [export-import.md](export-import.md): move a project between instances, in the browser or the CLI
 - [userscript.md](userscript.md): send posts from X and Instagram to your library with one click: install, what it sends, troubleshooting
+- [api.md](api.md): personal API keys and scopes, the userscript install, the errors a script gets
 
 ## Reference
 

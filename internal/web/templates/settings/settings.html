@@ -15,6 +15,7 @@ password, two-factor, single sign-on.
     {{if and .Data.PasswordLogin .Data.User.HasPassword}}<li><a href="#settings-password">Password</a></li>{{end}}
     {{if .Data.MFA.Available}}<li><a href="#settings-2fa">Two-factor</a></li>{{end}}
     <li><a href="#settings-links">Link cards</a></li>
+    <li><a href="#settings-keys">API keys</a></li>
   </ul>
   <div class="pb-settings__main">
     <section id="settings-profile" aria-labelledby="settings-profile-h">
@@ -43,6 +44,7 @@ password, two-factor, single sign-on.
     </section>{{end}}
     {{if .Data.MFA.Available}}{{template "settings.mfa" .Data}}{{end}}
     {{template "settings.prefs-links"}}
+    {{template "settings.keys"}}
   </div>
 </div>
 {{template "settings.ssoproof" .Data}}{{end}}
