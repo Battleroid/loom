@@ -50,6 +50,36 @@ type Refs struct {
 	Unfurls []string `json:"unfurls"`
 }
 
+// UnmarshalJSON decodes refs tolerantly: the ids come from document
+// content an editor controls, so a value that is not a non-empty string
+// (or a refs value that is not an object, or a list that is not an array)
+// is skipped rather than failing the whole snapshot.
+func (r *Refs) UnmarshalJSON(b []byte) error {
+	var raw map[string]json.RawMessage
+	*r = Refs{}
+	if json.Unmarshal(b, &raw) != nil {
+		return nil
+	}
+	r.Media = stringIDs(raw["media"])
+	r.Unfurls = stringIDs(raw["unfurls"])
+	return nil
+}
+
+func stringIDs(b json.RawMessage) []string {
+	var items []json.RawMessage
+	if len(b) == 0 || json.Unmarshal(b, &items) != nil {
+		return nil
+	}
+	var out []string
+	for _, it := range items {
+		var s string
+		if json.Unmarshal(it, &s) == nil && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // Snapshot is one compaction from the sidecar.
 type Snapshot struct {
 	CoversSeq  int64

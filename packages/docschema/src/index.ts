@@ -133,25 +133,35 @@ export function edgeToY(e: EdgeJSON): Y.Map<unknown> {
 export function edgeFromY(m: Y.Map<unknown>): EdgeJSON {
   const label = m.get("label");
   return {
-    from: m.get("from") as Anchor,
-    to: m.get("to") as Anchor,
-    style: (m.get("style") as EdgeJSON["style"]) ?? {},
-    label: label instanceof Y.Text ? label.toString() : String(label ?? ""),
-    by: String(m.get("by") ?? ""),
-    at: Number(m.get("at") ?? 0),
+    from: jsonObject(m.get("from")) as unknown as Anchor,
+    to: jsonObject(m.get("to")) as unknown as Anchor,
+    style: jsonObject(m.get("style")) as EdgeJSON["style"],
+    label: label instanceof Y.Text ? label.toString() : typeof label === "string" ? label : "",
+    by: typeof m.get("by") === "string" ? (m.get("by") as string) : "",
+    at: num(m.get("at"), 0, 0, 1e15),
   };
 }
 
-/** Full JSON projection of a doc. */
+/**
+ * Full JSON projection of a doc. It is always plain JSON: an editor can put any Yjs value anywhere (BigInt, binary,
+ * nested types, subdocs), and one value that does not serialise would make every snapshot of the board fail. Values
+ * that are not JSON are dropped (jsonValue), and so are nodes and edges whose id is not a validId, and nodes whose
+ * type is not a string.
+ */
 export function toJSON(doc: Y.Doc): Projection {
   const out: Projection = { schema: SCHEMA_VERSION, meta: { schema: SCHEMA_VERSION }, nodes: {}, edges: {} };
-  meta(doc).forEach((v, k) => ((out.meta as unknown as Record<string, unknown>)[k] = v));
+  meta(doc).forEach((v, k) => {
+    const j = jsonValue(v);
+    if (j !== undefined && !RESERVED_KEYS.has(k)) (out.meta as unknown as Record<string, unknown>)[k] = j;
+  });
   out.meta.schema = SCHEMA_VERSION;
   nodes(doc).forEach((m, id) => {
-    if (m instanceof Y.Map) out.nodes[id] = nodeFromY(m);
+    if (!(m instanceof Y.Map) || !validId(id)) return;
+    const n = nodeFromY(m);
+    if (typeof n.type === "string") out.nodes[id] = n;
   });
   edges(doc).forEach((m, id) => {
-    if (m instanceof Y.Map) out.edges[id] = edgeFromY(m);
+    if (m instanceof Y.Map && validId(id)) out.edges[id] = edgeFromY(m);
   });
   return out;
 }
@@ -175,14 +185,15 @@ export function fromJSON(p: Projection, doc: Y.Doc = new Y.Doc()): Y.Doc {
   return doc;
 }
 
-/** Media and unfurl ids the doc references (for server-side GC and export). */
+/** Media and unfurl ids the doc references (for server-side GC and export). Only non-empty string ids count. */
 export function collectRefs(p: Projection): Refs {
   const media = new Set<string>();
   const unfurls = new Set<string>();
-  for (const n of Object.values(p.nodes)) {
-    const d = n.data as Partial<MediaData & LinkData> | undefined;
-    if (d?.mediaId) media.add(d.mediaId);
-    if (d?.unfurlId) unfurls.add(d.unfurlId);
+  for (const n of Object.values(p.nodes ?? {})) {
+    const d = (n && typeof n === "object" ? n.data : undefined) as Record<string, unknown> | undefined;
+    if (!d || typeof d !== "object") continue;
+    if (typeof d.mediaId === "string" && d.mediaId !== "") media.add(d.mediaId);
+    if (typeof d.unfurlId === "string" && d.unfurlId !== "") unfurls.add(d.unfurlId);
   }
   return { media: [...media].sort(), unfurls: [...unfurls].sort() };
 }
@@ -190,7 +201,9 @@ export function collectRefs(p: Projection): Refs {
 // ---- validation ----------------------------------------------------------
 
 const ID_RE = /^[A-Za-z0-9_-]{6,32}$/;
-export const validId = (id: string) => ID_RE.test(id);
+/** Names of Object.prototype machinery: as an id or a key they vanish from, or rewire, a plain object. */
+const RESERVED_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+export const validId = (id: string) => typeof id === "string" && ID_RE.test(id) && !RESERVED_KEYS.has(id);
 
 const ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-";
 /** 12-char random id (nanoid alphabet). */
@@ -205,12 +218,65 @@ export function newId(): string {
 /** A plain (non-array) object, else {}: spreading a string or array would turn it into indexed keys. */
 const plainObject = <T extends object>(v: unknown): T => (v && typeof v === "object" && !Array.isArray(v) ? (v as T) : ({} as T));
 
+const JSON_DEPTH_MAX = 32;
+
+const isPlain = (v: object) => {
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+};
+
+/**
+ * v as plain JSON: finite numbers, strings, booleans, null, and plain objects and arrays of those. Anything else
+ * (BigInt, Uint8Array, Y types, a Y.Doc, NaN, undefined, nesting deeper than 32) is undefined, and is dropped from
+ * its parent. Reserved keys are skipped.
+ */
+export function jsonValue(v: unknown, depth = 0): unknown {
+  switch (typeof v) {
+    case "string":
+    case "boolean":
+      return v;
+    case "number":
+      return Number.isFinite(v) ? v : undefined;
+    case "object": {
+      if (v === null) return null;
+      if (depth >= JSON_DEPTH_MAX) return undefined;
+      if (Array.isArray(v)) {
+        const out: unknown[] = [];
+        for (const x of v) {
+          const j = jsonValue(x, depth + 1);
+          if (j !== undefined) out.push(j);
+        }
+        return out;
+      }
+      if (!isPlain(v)) return undefined;
+      const out: Record<string, unknown> = {};
+      for (const k of Object.keys(v)) {
+        if (RESERVED_KEYS.has(k)) continue;
+        const j = jsonValue((v as Record<string, unknown>)[k], depth + 1);
+        if (j !== undefined) out[k] = j;
+      }
+      return out;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** jsonValue for a value that must be an object: anything else becomes {}. */
+function jsonObject(v: unknown): Record<string, unknown> {
+  const j = jsonValue(v);
+  return isJSONObject(j) ? j : {};
+}
+
 const num = (v: unknown, d: number, lo = -1e7, hi = 1e7) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
 
+const isJSONObject = (j: unknown): j is Record<string, unknown> => !!j && typeof j === "object" && !Array.isArray(j);
+
 function normaliseNode(n: Record<string, unknown>): NodeJSON {
+  const data = jsonValue(n.data);
   return {
-    type: n.type as NodeType,
+    type: (typeof n.type === "string" ? n.type : undefined) as NodeType,
     x: num(n.x, 0),
     y: num(n.y, 0),
     w: num(n.w, 240, 8, 20000),
@@ -218,11 +284,11 @@ function normaliseNode(n: Record<string, unknown>): NodeJSON {
     z: num(n.z, 0, -1e9, 1e9),
     rot: num(n.rot, 0, -360, 360),
     locked: n.locked === true,
-    style: plainObject<NodeStyle>(n.style),
+    style: jsonObject(n.style) as NodeStyle,
     by: typeof n.by === "string" ? n.by : "",
     at: num(n.at, 0, 0, 1e15),
     ...(typeof n.text === "string" ? { text: n.text } : {}),
-    ...(n.data && typeof n.data === "object" ? { data: n.data as MediaData | LinkData } : {}),
+    ...(isJSONObject(data) ? { data: data as unknown as MediaData | LinkData } : {}),
   };
 }
 

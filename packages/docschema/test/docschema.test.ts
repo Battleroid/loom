@@ -109,3 +109,92 @@ test("newId produces valid, distinct ids", () => {
   assert.ok(!validId("short"));
   assert.ok(!validId("has space1"));
 });
+
+// ---- security regressions (sec-findings P2, O7) ------------------------------------------------------------------
+
+test("TestSecP2BigIntSnapshot: toJSON drops values that are not JSON, so the projection always serialises", () => {
+  const doc = fromJSON(sample());
+  doc.transact(() => {
+    const m = doc.getMap<unknown>("meta");
+    m.set("big", 1n);
+    m.set("bin", new Uint8Array([1, 2, 3]));
+    m.set("ytext", new Y.Text("x"));
+    m.set("nested", { ok: 1, big: 2n, bin: new Uint8Array([4]), arr: [1, 3n, "s", null], deep: { n: Infinity } });
+    const n = nodes(doc).get("note0001")!;
+    n.set("style", { color: "amber", size: 5n, raw: new Uint8Array([9]) });
+    n.set("x", 7n);
+    n.set("by", 42n);
+    const img = nodes(doc).get("image001")!;
+    img.set("data", { mediaId: 99n, alt: new Uint8Array([1]) });
+    const e = edges(doc).get("edge0001")!;
+    e.set("style", { head: "arrow", w: 3n });
+    e.set("from", { node: "note0001", anchor: "e", junk: new Uint8Array([1]) });
+    e.set("at", 5n);
+    e.set("by", new Uint8Array([1]));
+    // A node with a non-string type, and one whose map holds a nested Y.Map in data.
+    const odd = new Y.Map<unknown>();
+    odd.set("type", 1n);
+    nodes(doc).set("oddnode01", odd);
+    const nested = new Y.Map<unknown>();
+    nested.set("type", "image");
+    const inner = new Y.Map<unknown>();
+    inner.set("mediaId", "x");
+    nested.set("data", inner);
+    nodes(doc).set("nested001", nested);
+  });
+  // Survive the wire, as the sidecar sees it.
+  const copy = new Y.Doc();
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc));
+  const p = toJSON(copy);
+  const s = JSON.stringify(p); // must not throw
+  const back = JSON.parse(s);
+  assert.deepEqual(back, p, "the projection is plain JSON");
+  assert.equal((p.meta as any).big, undefined);
+  assert.equal((p.meta as any).bin, undefined);
+  assert.equal((p.meta as any).ytext, undefined);
+  assert.deepEqual((p.meta as any).nested, { ok: 1, arr: [1, "s", null], deep: {} });
+  assert.deepEqual(p.nodes.note0001!.style, { color: "amber" });
+  assert.equal(p.nodes.note0001!.x, 0);
+  assert.equal(p.nodes.note0001!.by, "");
+  assert.deepEqual(p.nodes.image001!.data, {});
+  assert.deepEqual(p.edges.edge0001!.style, { head: "arrow" });
+  assert.deepEqual(p.edges.edge0001!.from, { node: "note0001", anchor: "e" });
+  assert.equal(p.edges.edge0001!.at, 0);
+  assert.equal(p.edges.edge0001!.by, "");
+  assert.equal(p.nodes.oddnode01, undefined, "a node without a string type is dropped");
+  assert.equal(p.nodes.nested001!.data, undefined, "a Y.Map in data is dropped");
+  assert.deepEqual(collectRefs(p), { media: ["media00000000002"], unfurls: ["unfurl0000000001"] });
+});
+
+test("TestSecP2NonStringRefs: collectRefs keeps string ids only", () => {
+  const p = sample();
+  const raw = p.nodes as unknown as Record<string, { data: unknown }>;
+  raw.image001!.data = { mediaId: { evil: 1 } };
+  raw.file0001!.data = { mediaId: 12 };
+  raw.link0001!.data = { url: "https://x.test/", unfurlId: ["a"] };
+  raw.link0002!.data = { url: "https://x.test/", unfurlId: "unfurl0000000002" };
+  assert.deepEqual(collectRefs(p), { media: [], unfurls: ["unfurl0000000002"] });
+  for (const id of [...collectRefs(toJSON(fromJSON(p))).media]) assert.equal(typeof id, "string");
+});
+
+test("TestSecO7ReservedIds: __proto__, constructor and prototype are not valid ids", () => {
+  for (const id of ["__proto__", "constructor", "prototype"]) assert.ok(!validId(id), id);
+  // fromJSON skips them; toJSON skips them when an editor plants one over Yjs.
+  const p = JSON.parse(
+    `{"schema":1,"meta":{"schema":1,"__proto__":{"polluted":1}},"nodes":{"__proto__":{"type":"note","x":0,"y":0,"w":10,"h":10,"z":0,"rot":0,"locked":false,"style":{},"by":"","at":0,"text":"x"},"constructor":{"type":"note","x":0,"y":0,"w":10,"h":10,"z":0,"rot":0,"locked":false,"style":{},"by":"","at":0,"text":"y"}},"edges":{}}`,
+  );
+  const doc = fromJSON(p);
+  assert.equal(nodes(doc).size, 0);
+  doc.transact(() => {
+    const n = new Y.Map<unknown>();
+    n.set("type", "note");
+    nodes(doc).set("__proto__", n);
+    nodes(doc).set("prototype", n.clone());
+    nodes(doc).set("goodnode01", n.clone());
+  });
+  const out = toJSON(doc);
+  assert.deepEqual(Object.keys(out.nodes), ["goodnode01"]);
+  assert.equal(Object.getPrototypeOf(out.nodes), Object.prototype);
+  assert.equal(Object.getPrototypeOf(out.meta), Object.prototype);
+  assert.equal(({} as any).polluted, undefined);
+});
