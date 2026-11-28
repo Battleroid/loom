@@ -167,8 +167,14 @@ export function membersSection(root, base, { describe, what, canRemove }) {
     }
     showErr('');
     addBtn.disabled = true;
+    // A "Notify them by email" checkbox (shown only while mail is on) rides along.
+    const notify = root.querySelector('[data-member-notify]');
+    const body = { user: who, role: roleIn.value };
+    if (notify && !notify.closest('[hidden]') && notify.checked) body.notify = true;
     try {
-      render((await api('POST', B(), { user: who, role: roleIn.value })).members);
+      const res = await api('POST', B(), body);
+      render(res.members);
+      if (res.notifyError) fail('Not emailed', res.notifyError);
       input.value = '';
       input.focus();
     } catch (e) {
