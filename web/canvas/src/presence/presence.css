@@ -201,3 +201,92 @@
   font-size: var(--pb-text-12, 12px);
   line-height: 16px;
 }
+
+/* ---- off-screen markers ----
+   One per remote cursor outside the viewport, pinned inside the edge (offscreen.ts). The element's origin is the
+   marker centre; --lc-pr-angle turns the arrow toward the person and --lc-pr-fade dims it with distance. */
+.lc-pr-off {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: var(--lc-pr-fade, 1);
+  will-change: transform;
+  transition: opacity 600ms ease, visibility 0s;
+}
+.lc-pr-off[hidden] { display: none; }
+.lc-pr-off.is-idle {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 600ms ease, visibility 0s 600ms;
+}
+.lc-pr-off:hover,
+.lc-pr-off:focus-visible { opacity: 1; }
+.lc-pr-off:focus-visible { outline: none; }
+.lc-pr-off:focus-visible .lc-pr-off__chip { box-shadow: 0 0 0 2px var(--lc-pr-color), 0 0 0 4px var(--pb-focus-color, var(--accent)); }
+.lc-pr-off__arrow {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  overflow: visible;
+  transform: rotate(var(--lc-pr-angle, 0deg)) translateX(17px);
+  filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--ink) 30%, transparent));
+}
+.lc-pr-off__arrow path {
+  fill: var(--lc-pr-color);
+  stroke: var(--surface);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.lc-pr-off__chip {
+  position: absolute;
+  left: -11px;
+  top: -11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  border: var(--stroke-1) solid var(--lc-pr-color);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--lc-pr-color) 16%, var(--surface));
+  box-shadow: var(--pb-shadow-sm, none);
+  transition: transform 120ms ease;
+}
+.lc-pr-off:hover .lc-pr-off__chip { transform: scale(1.08); }
+.lc-pr-off__letters {
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+/* The full name shows on hover or focus, on the side facing into the board. */
+.lc-pr-off__name {
+  position: absolute;
+  display: none;
+  padding: 1px var(--space-2);
+  border: var(--stroke-1) solid var(--lc-pr-color);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--lc-pr-color) 16%, var(--surface));
+  color: var(--ink);
+  font: 500 var(--pb-text-11, 11px)/16px var(--font-mono);
+  white-space: nowrap;
+  box-shadow: var(--pb-shadow-sm, none);
+}
+.lc-pr-off:hover .lc-pr-off__name,
+.lc-pr-off:focus-visible .lc-pr-off__name { display: block; }
+.lc-pr-off[data-edge="right"] .lc-pr-off__name { right: calc(100% + 6px); }
+.lc-pr-off[data-edge="left"] .lc-pr-off__name { left: calc(100% + 6px); }
+.lc-pr-off[data-edge="top"] .lc-pr-off__name { top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.lc-pr-off[data-edge="bottom"] .lc-pr-off__name { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+@media (prefers-reduced-motion: reduce) {
+  .lc-pr-off, .lc-pr-off.is-idle, .lc-pr-off__chip { transition: none; }
+}

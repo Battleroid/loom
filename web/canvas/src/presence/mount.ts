@@ -8,6 +8,7 @@ import { useSignal } from "../store/hooks.ts";
 import { Signal } from "../store/signal.ts";
 import { registerOverlay } from "../ui/registry.ts";
 import type { LivePresence } from "./live.ts";
+import { glideView } from "./offscreen.ts";
 import { PresenceOverlay } from "./overlay.ts";
 import type { PresenceMountArgs } from "./presence.ts";
 import { PresenceStrip } from "./strip.tsx";
@@ -38,7 +39,13 @@ registerOverlay(PresenceChrome);
 
 export function mountPresence(p: LivePresence, args: PresenceMountArgs): () => void {
   const { store, ui } = p.deps;
+  let cancelGlide = () => {};
+  const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const overlay = new PresenceOverlay({
+    goto(w, zoom) {
+      cancelGlide();
+      cancelGlide = glideView(ui.view, () => ui.size.get(), w, zoom, reduced());
+    },
     overlay: args.overlay,
     awareness: args.awareness,
     selfId: args.selfId,
@@ -51,6 +58,7 @@ export function mountPresence(p: LivePresence, args: PresenceMountArgs): () => v
 
   return () => {
     if (active.get() === p) active.set(null);
+    cancelGlide();
     overlay.destroy();
   };
 }
