@@ -1,6 +1,6 @@
 # UI patterns
 
-The pages Go renders (`internal/web/templates`) are built from the vendored Patchbay kit (`internal/web/static/vendor/patchbay`). This page lists the few patterns every page follows, so new work and the admin pages look the same. `home/home.html`, `settings/settings.html` and `_layout/base.html` are the reference.
+The pages Go renders (`internal/web/templates`) are built from the vendored Patchbay kit (`internal/web/static/vendor/patchbay`). This page lists the few patterns every page follows, so new work and the admin pages look the same. `home/home.html`, `settings/settings.html` and `_layout/base.html` are the reference. To pick a component, read the kit's component guide, `docs/dev/patchbay/COMPONENT-GUIDE.md`, and that component's `docs/dev/patchbay/components/<Name>/README.md`.
 
 ## Page head
 
@@ -81,4 +81,4 @@ A setting that takes effect at once, such as a list filter, is a kit Switch: `la
 
 ## Header
 
-`_layout/base.html` draws the top bar: the wordmark, then the user menu (`user.menu`). The menu's button shows the avatar (`{{template "user.avatar" (dict "Name" … "Avatar" … "Size" 24)}}`, `_partials/avatar.html`) and the username. The menu holds Settings, Admin (site admins), the theme switch and Sign out, which is a POST form, with a muted `loom {version} · {commit}` line at its foot. Pages add nothing to the bar.
+`_layout/base.html` draws the top bar: the wordmark, then the user menu (`user.menu`). The menu's button shows the avatar (`{{template "user.avatar" (dict "Name" … "Avatar" … "Size" 24)}}`, `_partials/avatar.html`) and the username. The menu holds Settings, Admin (site admins), the theme switch and Sign out, which is a POST form, with a muted `loom {version} · {commit}` line at its foot. Pages add nothing to the bar. The Settings photo field names the menu avatar in `data-avatar-sync="[data-user-menu] [data-avatar]"`, so a new photo shows there at once.

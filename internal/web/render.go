@@ -29,12 +29,13 @@ type Page struct {
 
 // Site is per-request data every template can use as .Site.
 type Site struct {
-	Name          string // "loom"
-	Host          string // the public host
-	OIDCEnabled   bool
-	OIDCName      string
-	PasswordLogin bool
-	UserAvatar    string // the signed-in user's avatar URL (header menu), "" for none
+	Name            string // "loom"
+	Host            string // the public host
+	OIDCEnabled     bool
+	OIDCName        string
+	PasswordLogin   bool
+	UserAvatar      string // the signed-in user's avatar URL at 64 px (header menu), "" for none
+	UserAvatarLarge string // the same at 256 px (Settings' photo field), "" for none
 }
 
 type view struct {

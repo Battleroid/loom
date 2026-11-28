@@ -34,6 +34,16 @@ func URL(ctx context.Context, q Querier, userID string) string {
 	return Path(userID, SizeSmall, hash)
 }
 
+// Own is userID's avatar URLs at 64 and 256 px from one query, or "", "" when
+// they have none: the header shows the small one, Settings the large one.
+func Own(ctx context.Context, q Querier, userID string) (small, large string) {
+	var hash string
+	if err := q.QueryRowContext(ctx, `SELECT hash FROM user_avatars WHERE user_id = ?`, userID).Scan(&hash); err != nil {
+		return "", ""
+	}
+	return Path(userID, SizeSmall, hash), Path(userID, SizeLarge, hash)
+}
+
 // URLs is URL for many users at once. Users with no avatar are absent.
 func URLs(ctx context.Context, q Querier, userIDs []string) map[string]string {
 	out := map[string]string{}
