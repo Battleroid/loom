@@ -47,12 +47,14 @@
 .loom-row-tools { display: inline-flex; gap: var(--space-1); flex-wrap: wrap; justify-content: flex-end; }
 .loom-sso { margin-left: var(--space-2); }
 
-/* Settings, Sign-in: a kit list, one row per way in, with tinted round
-   leads like the two-factor rows. */
+/* Settings, Sign-in: a kit list, one row per way in. Each row is the
+   kit's lead | text | end grid: the title with its status badge on one
+   line, the sentence under it on the same left edge in the body style,
+   and the action centred on the right. */
 .loom-signin { margin-block: var(--space-4); }
-.loom-signin__lead { border-radius: 50%; }
-.loom-signin__lead[data-status="ok"] { color: var(--ok); background: var(--ok-tint); }
-.loom-signin .pb-item__desc { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.loom-signin__text { display: grid; gap: 2px; min-width: 0; }
+.loom-signin .pb-item__title .pb-badge { font-weight: 400; }
+.loom-signin .pb-item__desc code { font-family: var(--font-mono); font-size: var(--pb-text-12); }
 
 /* ---- home: archived projects and the admins' "All projects" ------- */
 

@@ -109,7 +109,36 @@ test("settings: Sign-in lists password, two-factor and single sign-on", async ({
   await expect(sso).toContainText("LOOM_OIDC_");
   await expect(sso.locator("a[href='/admin/sso']")).toBeVisible();
   await expect(sso.locator("[data-sso-link]")).toHaveCount(0);
+  // Every row lines up: the icons in one column, the title and its sentence
+  // on one left edge, the status badge centred on the title's line.
+  const geo = await signin.locator(".loom-signin .pb-item").evaluateAll((items) =>
+    items.map((it) => {
+      const r = (s) => it.querySelector(s).getBoundingClientRect();
+      const t = r(".pb-item__title"), b = r(".pb-badge");
+      return { lead: r(".pb-item__lead").x, title: t.x, desc: r(".pb-item__desc").x, off: Math.abs(b.y + b.height / 2 - (t.y + t.height / 2)) };
+    }),
+  );
+  expect(geo).toHaveLength(3);
+  for (const g of geo) {
+    expect(g.lead).toBe(geo[0].lead);
+    expect(g.desc).toBe(g.title);
+    expect(g.off).toBeLessThan(1);
+  }
   await shoot(page, "settings-signin", signin);
+});
+
+// The same section at 2x, for checking the alignment up close.
+test("settings: Sign-in at 2x", async ({ browser }) => {
+  const { baseURL, ignoreHTTPSErrors } = test.info().project.use;
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors, viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
+  try {
+    const page = await context.newPage();
+    await login(page, ADMIN);
+    await page.goto("/settings");
+    await shoot(page, "settings-signin-2x", page.locator("#settings-signin"));
+  } finally {
+    await context.close();
+  }
 });
 
 // Deleting a project takes its boards with it: the board URL answers 404
