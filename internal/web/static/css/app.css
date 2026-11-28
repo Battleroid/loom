@@ -242,3 +242,6 @@ a.loom-wordmark:hover { color: var(--accent); }
   .loom-chrome__role { display: none; }
   .loom-project { padding: var(--space-4); }
 }
+
+/* Initials are always capitals, whatever case the name has (the kit fills them from data-name). */
+.loom-avatar { text-transform: uppercase; }

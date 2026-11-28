@@ -276,6 +276,19 @@ document.querySelector('[data-sso-test]')?.addEventListener('click', async (e) =
 // tests; decorations add no tab stops, so the grid stays one.
 
 const WIDE = new Set(['Target', 'User agent', 'Error', 'Subject', 'Request id']);
+
+// An audit action as a kit scope token: "invite.create" shows as [invite | create]. The resource is the bold left
+// part; the action's tint says what kind of event it was: sign-ins and reads plain, creates and changes accent,
+// removals and failures red (status down/warn, from internal/admin AuditRow.Status).
+function scopeToken(action, status) {
+  const dot = action.indexOf('.');
+  const resource = dot < 0 ? action : action.slice(0, dot);
+  const verb = dot < 0 ? '' : action.slice(dot + 1).replace(/[._]/g, ' ');
+  const danger = status === 'down' || status === 'warn';
+  const cls = 'pb-scope loom-audit__scope' + (danger ? ' pb-scope--admin' : '');
+  return h('span', { class: cls, 'data-access': status === 'ok' ? 'read' : 'write', 'data-audit-action': action, title: action },
+    h('b', {}, resource), verb ? h('span', {}, verb) : null);
+}
 const audit = document.querySelector('[data-audit].pb-dt');
 if (audit) {
   const scroll = audit.querySelector('.pb-tablescroll');
@@ -300,7 +313,7 @@ if (audit) {
           : h('span', { class: 'loom-meta' }, 'system'));
       }
       const act = tr.querySelector('td[data-k=action]');
-      if (act) act.replaceChildren(h('span', { class: 'pb-badge', 'data-status': r.status }, h('span', { class: 'pb-icon' }), r.action));
+      if (act) act.replaceChildren(scopeToken(r.action, r.status));
       const tg = tr.querySelector('td[data-k=target]');
       if (tg) tg.title = r.target;
       const ip = tr.querySelector('td[data-k=ip]');
