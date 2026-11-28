@@ -17,8 +17,8 @@
           <td><span class="pb-badge" data-status="{{if eq .Role "admin"}}maint{{else}}unknown{{end}}"><span class="pb-icon"></span>{{.Role}}</span></td>
           <td><span class="pb-badge" data-status="{{if eq .State "pending"}}info{{else if eq .State "used"}}ok{{else}}paused{{end}}" data-invite-status><span class="pb-icon"></span>{{.State}}</span></td>
           <td>{{if .CreatedByName}}{{.CreatedByName}}{{else}}—{{end}}</td>
-          <td class="pb-num pb-mono">{{template "admin.time" .CreatedAt}}</td>
-          <td class="pb-num pb-mono">{{with .ExpiresAt}}{{template "admin.time" .}}{{else}}never{{end}}</td>
+          <td class="pb-num pb-mono">{{template "admin.date" .CreatedAt}}</td>
+          <td class="pb-num pb-mono">{{with .ExpiresAt}}{{template "admin.date" .}}{{else}}never{{end}}</td>
           <td>{{if .UsedByName}}<span class="pb-mono">{{.UsedByName}}</span>{{else}}—{{end}}</td>
           <td class="pb-cell-actions">{{if .Pending}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="invite-menu-{{.ID}}" aria-label="More for the invite {{if .Email}}for {{.Email}}{{else}}made {{.CreatedAt.UTC.Format "2006-01-02 15:04"}}{{end}}" data-invite-menu><span class="pb-icon pb-icon--more" aria-hidden="true"></span></button>
             <div class="pb-menu" id="invite-menu-{{.ID}}" popover role="menu" data-align="end">

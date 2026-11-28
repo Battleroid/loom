@@ -7,6 +7,10 @@ async function shoot(page, name, { fullPage = true } = {}) {
   for (const scheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
+    // Let dialog fades and theme transitions finish (finite ones only).
+    await page.evaluate(() => Promise.all(document.getAnimations()
+      .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+      .map((a) => a.finished.catch(() => {}))));
     await page.screenshot({ path: `out/shots/${name}-${scheme}.png`, fullPage });
   }
 }
@@ -75,7 +79,7 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   await admin.getByRole("button", { name: "Revoke invite" }).click();
   await expect(admin.locator("[data-invite-row][data-invite-state=revoked]")).toHaveCount(1);
   expect((await invitee.request.get(new URL(revokeURL).pathname)).status()).toBe(410);
-  await shoot(admin, "admin-invites");
+
 
   // The audit log shows all of it.
   await admin.goto("/admin/audit?action=invite");
@@ -87,7 +91,7 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   await expect(admin.locator('[data-audit-row][data-action="auth.login"]')).toHaveCount(1);
   await admin.goto("/admin/audit");
   await expect(admin.locator('[data-audit-row][data-action="auth.login"]').first()).toBeVisible();
-  await shoot(admin, "admin-audit");
+
 });
 
 test("the New user dialog lays its admin checkbox out beside one-line text", async ({ page }) => {
@@ -134,9 +138,14 @@ test("the New user dialog lays its admin checkbox out beside one-line text", asy
 
 test("every admin section renders", async ({ page }) => {
   await login(page, ADMIN);
-  for (const [path, section] of [["/admin", "overview"], ["/admin/users", "users"], ["/admin/sso", "sso"]]) {
+  for (const [path, section] of [["/admin", "overview"], ["/admin/users", "users"], ["/admin/invites", "invites"], ["/admin/audit", "audit"], ["/admin/sso", "sso"]]) {
     await page.goto(path);
     await expect(page.locator(`[data-admin-section=${section}][aria-current=page]`)).toBeVisible();
+    // At desktop width the tables fit: the actions column is never cut off.
+    for (const el of await page.locator(".pb-tablescroll").all()) {
+      const clipped = await el.evaluate((s) => s.scrollWidth > s.clientWidth + 1);
+      expect(clipped, `${path}: a table scrolls sideways`).toBe(false);
+    }
     await shoot(page, `admin-${section}`);
   }
   await page.goto("/admin");

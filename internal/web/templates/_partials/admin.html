@@ -19,3 +19,6 @@ current section's name: overview, users, invites, audit or sso. */}}
 <td>{{if .Actor}}<span class="pb-mono">@{{.Actor}}</span>{{else}}<span class="loom-meta">system</span>{{end}}</td>
 <td><span class="pb-badge" data-status="{{.Status}}"><span class="pb-icon"></span>{{.Action}}</span></td>
 <td>{{if .TargetLabel}}{{.TargetLabel}}{{else if .Target}}<span class="pb-mono loom-meta">{{.Target}}</span>{{else}}—{{end}}</td>{{end}}
+
+{{/* A date-only cell for narrow columns; the full time is the tooltip. */}}
+{{define "admin.date"}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.UTC.Format "2006-01-02 15:04 UTC"}}">{{.UTC.Format "2006-01-02"}}</time>{{end}}

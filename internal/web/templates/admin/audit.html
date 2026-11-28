@@ -24,7 +24,7 @@
       <tbody>{{range $p.Rows}}
         <tr data-audit-row data-audit-id="{{.ID}}" data-action="{{.Action}}" data-actor="{{.Actor}}">{{template "admin.audit.cells" .}}
           <td>{{if .IP}}<span class="pb-mono">{{.IP}}</span>{{else}}—{{end}}</td>
-          <td>{{with .DetailText}}<code class="loom-audit__details">{{.}}</code>{{else}}—{{end}}</td>
+          <td>{{with .DetailText}}<code class="loom-audit__details" title="{{.}}">{{.}}</code>{{else}}—{{end}}</td>
         </tr>{{else}}
         <tr><td class="pb-table__empty" colspan="6">{{if $f.Active}}No entries match these filters.{{else}}Nothing has been logged yet.{{end}}</td></tr>{{end}}
       </tbody>
