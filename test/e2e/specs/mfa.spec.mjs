@@ -80,6 +80,7 @@ async function shoot(page, name, target) {
 
 async function signOut(page) {
   await page.goto("/settings");
+  await page.locator("button[data-user-menu]").click();
   await page.locator("form[action='/logout'] button[type=submit]").first().click();
   await page.waitForURL(/\/login/);
 }
