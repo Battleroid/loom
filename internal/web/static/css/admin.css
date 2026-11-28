@@ -148,3 +148,8 @@
 /* The last column's resize handle reaches past the table's edge and made the
    whole table scroll sideways by a few pixels: the last column needs none. */
 .loom-audit th:last-child .pb-dt__resize { display: none; }
+
+/* Audit actions as kit scope tokens (js/admin.js scopeToken). */
+.loom-audit__scope { max-width: 100%; }
+.loom-audit__scope span { white-space: nowrap; }
+.loom-audit__scope.pb-scope--admin span { color: var(--down); background: var(--down-tint); }

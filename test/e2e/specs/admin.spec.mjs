@@ -98,6 +98,8 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   for (const a of ["invite.create", "invite.redeem", "invite.revoke"]) {
     await expect(admin.locator(`[data-audit-row][data-action="${a}"]`).first()).toBeVisible();
   }
+  // A removal reads red.
+  await expect(admin.locator('[data-audit-row][data-action="invite.revoke"] .pb-scope').first()).toHaveClass(/pb-scope--admin/);
   await admin.goto(`/admin/audit?actor=${name}`);
   await expect(admin.locator('[data-audit-row][data-action="user.register"]')).toHaveCount(1);
   await expect(admin.locator('[data-audit-row][data-action="auth.login"]')).toHaveCount(1);
@@ -115,6 +117,15 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   await expect(entry).toHaveCount(1);
   await expect(entry.locator("td[data-k=actor]")).toContainText(`@${ADMIN.username}`);
   await expect(entry.locator("td[data-k=at] time[datetime]")).toBeVisible();
+  // The action is a kit scope token: resource | verb, tinted by kind.
+  const scope = entry.locator("td[data-k=action] .pb-scope[data-audit-action='invite.create']");
+  await expect(scope.locator("b")).toHaveText("invite");
+  await expect(scope.locator("span")).toHaveText("create");
+  await expect(scope).toHaveAttribute("data-access", "write");
+  await expect(scope).not.toHaveClass(/pb-scope--admin/);
+  // Initials are capitals even for a lowercase name.
+  const initials = entry.locator("td[data-k=actor] .pb-avatar");
+  expect(await initials.evaluate((el) => getComputedStyle(el).textTransform)).toBe("uppercase");
   // Enter on the row's chevron opens it, the kit's TableTools pattern.
   await entry.locator(".pb-dt__exp").focus();
   await admin.keyboard.press("Enter");
