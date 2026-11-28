@@ -32,6 +32,7 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   await dlg.locator("[data-invite-create]").click();
   const urlField = dlg.locator("[data-invite-url]");
   await expect(urlField).toBeVisible();
+  await expect(urlField).toHaveValue(/\/invite\//);
   const inviteURL = await urlField.inputValue();
   expect(inviteURL).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
   await shoot(admin, "admin-invite-dialog", { fullPage: false });
@@ -63,8 +64,11 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   // A second invite, revoked through the row menu and the kit confirm.
   await admin.locator("[data-invite-new]").click();
   await dlg.locator("[data-invite-create]").click();
+  await expect(dlg.locator("[data-invite-url]")).toHaveValue(/\/invite\//);
   const revokeURL = await dlg.locator("[data-invite-url]").inputValue();
   await dlg.locator("[data-invite-done]").click();
+  // Done reloads the list: the new invite is the only pending one.
+  await expect(admin.locator("[data-invite-row][data-invite-state=pending]")).toHaveCount(1);
   const pending = admin.locator("[data-invite-row][data-invite-state=pending]").first();
   await pending.locator("[data-invite-menu]").click();
   await pending.locator("[data-invite-revoke]").click();
