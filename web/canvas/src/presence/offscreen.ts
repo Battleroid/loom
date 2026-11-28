@@ -210,8 +210,9 @@ export function glideView(view: ViewCell, size: () => Size, to: Point, zoom: num
     if (view.get() !== mine) return; // someone else moved the view
     if (t0 < 0) t0 = now;
     const k = Math.min(1, (now - t0) / dur);
-    mine = glideStep(start, to, zoom, size(), k);
-    view.set(mine);
+    view.set(glideStep(start, to, zoom, size(), k));
+    mine = view.get(); // the cell may keep its old value for a step it counts as the same view
+
     if (k < 1) raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);

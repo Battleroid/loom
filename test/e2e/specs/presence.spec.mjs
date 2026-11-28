@@ -174,7 +174,7 @@ test("markers point at collaborators who are off screen, and take you there", as
 
   await test.step("panned far away, the admin's cursor becomes a marker on the left edge pointing at it", async () => {
     const v = await view(me);
-    await me.evaluate((v) => window.__loomCanvas.ui.view.set({ x: v.x + 6000, y: v.y, zoom: v.zoom }), v);
+    await me.evaluate((v) => window.__loomCanvas.ui.view.set({ x: v.x - 6000, y: v.y, zoom: v.zoom }), v);
     await nudge();
     await expect(markers).toHaveCount(2);
     await expect(me.locator("[data-presence-cursor]:visible")).toHaveCount(0);

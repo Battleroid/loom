@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockedOn, direction, distanceFade, edgePoint, glideStep, insetRect, layoutMarkers, markerLabel, overshoot, pointAngle, spread } from "../src/presence/offscreen.ts";
+import { blockedOn, direction, distanceFade, edgePoint, glideStep, glideView, insetRect, layoutMarkers, markerLabel, overshoot, pointAngle, spread } from "../src/presence/offscreen.ts";
 
 const size = { w: 800, h: 600 };
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≈ ${b}`);
@@ -119,4 +119,32 @@ test("glideStep starts where we are and ends with the target centred at its zoom
   near(-200 * end.zoom + end.y, 300);
   const mid = glideStep(a, { x: 5000, y: -200 }, 4, size, 0.5);
   near(mid.zoom, 2, 1e-9); // geometric: halfway from 1 to 4 is 2
+});
+
+test("glideView reaches the target through a cell that ignores near-equal views, and yields to a pan", async () => {
+  const { Signal } = await import("../src/store/signal.ts");
+  const frames: ((t: number) => void)[] = [];
+  const g = globalThis as { requestAnimationFrame?: unknown; cancelAnimationFrame?: unknown };
+  g.requestAnimationFrame = (f: (t: number) => void) => frames.push(f);
+  g.cancelAnimationFrame = () => {};
+  const run = (until: number) => {
+    for (let t = 0; frames.length && t <= until; t += 16) frames.shift()!(t);
+  };
+  try {
+    const same = (a: { x: number; y: number; zoom: number }, b: { x: number; y: number; zoom: number }) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && a.zoom === b.zoom;
+    const view = new Signal({ x: 0, y: 0, zoom: 1 }, same);
+    glideView(view, () => size, { x: 1000, y: 0 }, 1, false, 200);
+    run(1000);
+    near(view.get().x, 400 - 1000, 0.01);
+    // A pan mid-glide wins.
+    const v2 = new Signal({ x: 0, y: 0, zoom: 1 }, same);
+    glideView(v2, () => size, { x: 1000, y: 0 }, 1, false, 200);
+    run(48);
+    v2.set({ x: 5, y: 5, zoom: 1 });
+    run(1000);
+    assert.deepEqual(v2.get(), { x: 5, y: 5, zoom: 1 });
+  } finally {
+    delete g.requestAnimationFrame;
+    delete g.cancelAnimationFrame;
+  }
 });
