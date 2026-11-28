@@ -411,11 +411,48 @@ func (s *Service) settingsPage(w http.ResponseWriter, r *http.Request) {
 	if mfa.Available {
 		scripts = append(scripts, "js/mfa.js")
 	}
-	s.d.Render.Page(w, r, http.StatusOK, "admin/settings", web.Page{
+	sso := s.ssoView(r, p, u)
+	s.d.Render.Page(w, r, http.StatusOK, "settings/settings", web.Page{
 		Title: "Settings", Scripts: scripts, Styles: []string{"css/perms.css", "css/mfa.css"},
 		Data: map[string]any{"User": u, "DisplayName": display.String, "PasswordLogin": s.d.PasswordLogin, "OIDCName": s.d.OIDCName,
-			"MFA": mfa, "MustEnrollMFA": p.MustEnrollMFA},
+			"MFA": mfa, "MustEnrollMFA": p.MustEnrollMFA, "SSO": sso},
 	})
+}
+
+// SSOView is the single sign-on row of the settings Sign-in section.
+type SSOView struct {
+	Enabled       bool      // LOOM_OIDC_* is configured
+	Name          string    // LOOM_OIDC_NAME
+	Linked        *Identity // the identity from the configured provider (or any, when SSO is off)
+	CanUnlink     bool      // the account still signs in another way without it
+	PasswordProof bool      // confirm-it's-you asks for the password
+	Admin         bool      // a site admin: point at /admin/sso when SSO is off
+	State         string    // "linked", "unlinked" or "off" (data-sso-state)
+	Notice        string    // ?sso=linked|unlinked after a change
+}
+
+func (s *Service) ssoView(r *http.Request, p *auth.Principal, u *User) SSOView {
+	v := SSOView{Enabled: s.d.Accounts.OIDCEnabled(), Name: s.d.OIDCName, Admin: p.IsAdmin(), State: "off"}
+	if v.Name == "" {
+		v.Name = "single sign-on"
+	}
+	if len(u.Identities) > 0 {
+		id := u.Identities[0]
+		v.Linked = &id
+	}
+	pwCounts := u.HasPassword && s.d.PasswordLogin
+	v.PasswordProof = pwCounts
+	v.CanUnlink = v.Linked != nil && (pwCounts || len(u.Identities) > 1)
+	switch {
+	case v.Linked != nil:
+		v.State = "linked"
+	case v.Enabled:
+		v.State = "unlinked"
+	}
+	if n := r.URL.Query().Get("sso"); n == "linked" || n == "unlinked" {
+		v.Notice = n
+	}
+	return v
 }
 
 // updateMe handles PATCH /api/me {"displayName"}: "" goes back to the
