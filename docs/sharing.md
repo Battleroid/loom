@@ -38,7 +38,7 @@ A share link gives access to one board without adding anyone by name. Make one f
 
 ## Seeing each other
 
-Everyone on a board sees the others' avatars in the top right, and, as they work, their cursors, selections, and a small badge on a note being typed in or moved. Click an avatar to jump to where that person is looking.
+Everyone on a board sees the others' avatars in the top right (their profile picture if they set one under Settings, otherwise their initials in their colour), and, as they work, their cursors, selections, and a small badge on a note being typed in or moved. Click an avatar to jump to where that person is looking.
 
 The eye button next to the avatars opens two switches:
 

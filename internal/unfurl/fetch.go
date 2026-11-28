@@ -71,12 +71,17 @@ func (d *Draft) tracef(format string, a ...any) { d.Trace = append(d.Trace, fmt.
 type Fetcher struct {
 	Get       Getter
 	MetaToken string // Instagram Graph oEmbed; "" skips it
+	// MaxVideo is LOOM_MAX_UNFURL_VIDEO: X videos pick the best mp4 variant
+	// expected to fit (0: no limit).
+	MaxVideo int64
 }
 
 // GraphVersion is the Graph API version for Instagram oEmbed.
 const GraphVersion = "v23.0"
 
-const maxMedia = 4
+// maxMedia is how many pictures and videos one preview keeps (an Instagram
+// carousel holds up to 20; X posts at most 4).
+const maxMedia = 10
 
 // Fetch builds a draft for t. It never fails: with nothing from the
 // provider it returns a minimal card from the URL (OK false).
@@ -223,6 +228,20 @@ func (f *Fetcher) youtube(ctx context.Context, t Target, d *Draft) {
 func (f *Fetcher) x(ctx context.Context, t Target, d *Draft) {
 	d.SiteName = "X"
 	status := t.URL
+	// The syndication endpoint has every photo and video of the post
+	// (xsynd.go). Its text stops at 280 characters for a long post
+	// (note_tweet), so oEmbed still supplies the text then.
+	if f.syndication(ctx, t, d) {
+		d.OK = true
+		if d.Title == "" && d.Author != "" {
+			d.Title = d.Author + " on X"
+		}
+		if d.Icon == "" {
+			d.Icon = "https://abs.twimg.com/favicons/twitter.3.ico"
+		}
+		return
+	}
+	d.Media, d.Text, d.Author, d.AuthorURL, d.Icon = nil, "", "", "", ""
 	var o oembed
 	if f.getJSON(ctx, d, "x oembed", "https://publish.twitter.com/oembed?url="+url.QueryEscape(status)+"&omit_script=1&dnt=true", &o) {
 		d.OK = true
@@ -310,8 +329,11 @@ func (f *Fetcher) instagram(ctx context.Context, t Target, d *Draft) {
 		}
 	}
 	// The embed page is server-rendered and has the whole caption and the
-	// uncropped first image (og:image is a 640 px square crop).
-	if d.Text == "" || len(d.Media) == 0 || f.MetaToken == "" {
+	// uncropped first image (og:image is a 640 px square crop), and its
+	// script's contextJSON has every picture of a carousel (igcontext.go).
+	// Graph oEmbed, even with a token, gives only one thumbnail, so the
+	// page is always read.
+	{
 		res, err := f.Get.Get(ctx, netguard.Request{URL: "https://www.instagram.com/p/" + t.ID + "/embed/captioned/", Accept: "text/html"})
 		if err != nil {
 			d.tracef("instagram embed page: %s", errText(err))
@@ -322,7 +344,14 @@ func (f *Fetcher) instagram(ctx context.Context, t Target, d *Draft) {
 				d.Text = e.caption
 				d.OK = true
 			}
-			if img := absFrom(res, e.image); img != "" {
+			if ms := igContextMedia(res.Body); len(ms) > 0 {
+				d.tracef("instagram embed page: %d media in contextJSON", len(ms))
+				if len(d.Media) > 0 && d.Media[0].Kind == "image" && ms[0].Kind == "image" {
+					ms[0].Alt = append(ms[0].Alt, d.Media[0].URL)
+				}
+				d.Media = ms
+				d.OK = true
+			} else if img := absFrom(res, e.image); img != "" {
 				if len(d.Media) > 0 && d.Media[0].Kind == "image" {
 					d.Media[0] = Media{Kind: "image", URL: img, Alt: []string{d.Media[0].URL}}
 				} else if len(d.Media) == 0 {

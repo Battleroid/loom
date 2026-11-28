@@ -1,0 +1,47 @@
+{{/* Settings, profile picture (internal/avatars, js/avatar-settings.js). Takes
+     no data: the script reads GET /api/me/avatar. Call it right after the
+     profile section of the settings page: {{template "settings.avatar"}} (it
+     brings its own stylesheet and script).
+
+     The large avatar is the subject, with the name and the actions beside it
+     (stacked and centred on a phone). Clicking it, or the button, opens the
+     file picker; a file dropped on it works too. A picked file previews in the
+     avatar itself, cropped as the server crops it, until Save or Cancel.
+     data-state on the stage is idle, over (a drag is over it), picked or
+     saving. */}}
+{{define "settings.avatar"}}<section id="settings-avatar" class="loom-avset" aria-labelledby="settings-avatar-h" data-avatar-settings>
+  <link rel="stylesheet" href="{{asset "css/avatar.css"}}">
+  <script type="module" src="{{asset "js/avatar-settings.js"}}"></script>
+  <h2 id="settings-avatar-h">Profile picture</h2>
+  <div class="pb-fieldset">
+    <div class="pb-fieldset__body">
+      <div class="loom-avset__stage" data-avatar-drop data-state="idle">
+        <div class="loom-avset__frame" data-avatar-frame>
+          <span class="pb-avatar loom-avset__now" data-avatar data-name="" data-avatar-now></span>
+          <span class="loom-avset__veil loom-avset__veil--edit" aria-hidden="true"><span class="pb-icon pb-icon--edit"></span></span>
+          <span class="loom-avset__veil loom-avset__veil--drop" aria-hidden="true">Drop to upload</span>
+          <span class="loom-avset__veil loom-avset__veil--busy" aria-hidden="true"><span class="pb-spinner pb-spinner--lg"></span></span>
+        </div>
+        <div class="loom-avset__side">
+          <div class="loom-avset__who">
+            <p class="loom-avset__name" data-avatar-name></p>
+            <p class="loom-avset__user" data-avatar-user></p>
+          </div>
+          <p class="loom-avset__hint" id="avset-hint">Shown beside your name to people you work with. Square-cropped from the centre.</p>
+          <div class="loom-avset__actions" data-avatar-idle>
+            <button type="button" class="pb-btn" data-avatar-pick aria-describedby="avset-hint"><span class="pb-icon pb-icon--upload" aria-hidden="true"></span><span data-avatar-pick-label>Upload photo</span></button>
+            <button type="button" class="pb-btn pb-btn--ghost" data-avatar-remove hidden>Remove</button>
+          </div>
+          <div class="loom-avset__actions" data-avatar-pending hidden>
+            <button type="button" class="pb-btn pb-btn--primary" data-avatar-save>Save photo</button>
+            <button type="button" class="pb-btn" data-avatar-cancel>Cancel</button>
+          </div>
+          <p class="pb-field__error loom-avset__error" role="alert" data-avatar-error hidden><span class="pb-icon pb-icon--status-down pb-icon--16" aria-hidden="true"></span><span data-avatar-error-text></span></p>
+          <p class="loom-avset__rules">PNG, JPEG, WebP or GIF, up to 5 MB.</p>
+          <span class="pb-sr" data-avatar-status role="status"></span>
+        </div>
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-avatar-input aria-label="Choose a photo" tabindex="-1" hidden>
+      </div>
+    </div>
+  </div>
+</section>{{end}}

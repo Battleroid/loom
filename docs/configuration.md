@@ -81,10 +81,12 @@ Uploads are stored once per content hash under `LOOM_DATA_DIR/files/media/`. Med
 
 loom fetches pasted links on the server and turns them into cards (YouTube, X, Instagram, any other page). Those fetches only ever reach public addresses on ports 80 and 443, through `internal/netguard`. Images and small videos are re-hosted under `files/unfurl/` and served from `/u/{id}`.
 
+A post with several pictures keeps up to 10 of them: every photo and video of an X post (read from X's own embed endpoint, `cdn.syndication.twimg.com`, the one its embed widget uses) and every item of an Instagram carousel (read from the post's public embed page, with or without `LOOM_META_TOKEN`: Graph oEmbed only ever returns one thumbnail). The per-preview caps below still apply, so a large carousel may keep fewer.
+
 | Variable | Default | Notes |
 |---|---|---|
 | `LOOM_META_TOKEN` | empty | Instagram Graph oEmbed token. Without it, Instagram cards are read from the post's public OpenGraph tags and embed page. `_FILE` variant. |
-| `LOOM_MAX_UNFURL_VIDEO` | `25MiB` | Largest `og:video` (mp4 or webm only) loom re-hosts, one per preview. A larger video keeps only its poster and plays through the live embed, or not at all. Preview images are capped at 5 MiB each. |
+| `LOOM_MAX_UNFURL_VIDEO` | `25MiB` | Largest video (mp4 or webm only: `og:video`, an X video's mp4, an Instagram video) loom re-hosts, one per preview. For X, loom picks the best mp4 whose bitrate times duration fits. A larger video, and any further video of the post, keeps only its poster and plays through the live embed, or not at all. Preview images are capped at 5 MiB each and 25 MiB together. |
 | `LOOM_UNFURL_FIXTURES` | empty | **Tests only.** A directory of canned responses (`index.json` plus files; see `internal/unfurl/fixtures.go`) used instead of the network. Any URL without a fixture fails. Never set it in production. |
 
 ## Development

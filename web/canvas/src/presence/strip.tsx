@@ -14,6 +14,16 @@ function label(p: Person): string {
   return `${who}${role}${state}`;
 }
 
+/** The picture, or the initials when there is none or it fails to load (the avatar was removed, say). */
+function Face({ p }: { p: Person }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [p.avatar]);
+  if (p.avatar && !failed) {
+    return <img class="lc-pr-avatar__img" src={p.avatar} alt="" draggable={false} decoding="async" onError={() => setFailed(true)} />;
+  }
+  return <span class="lc-pr-avatar__letters">{initials(p.name)}</span>;
+}
+
 function AvatarButton({ p, following, onPick }: { p: Person; following: boolean; onPick: (p: Person) => void }) {
   const canJump = !p.hidden && !!p.view;
   const title = canJump ? `${label(p)}. ${following ? "Following; pan to stop" : "Click to follow"}` : label(p);
@@ -23,6 +33,7 @@ function AvatarButton({ p, following, onPick }: { p: Person; following: boolean;
       class="lc-pr-person"
       data-presence-avatar=""
       data-user-id={p.key}
+      data-has-avatar={p.avatar ? "" : undefined}
       data-muted={p.hidden ? "" : undefined}
       data-following={following ? "" : undefined}
       aria-label={title}
@@ -33,7 +44,7 @@ function AvatarButton({ p, following, onPick }: { p: Person; following: boolean;
       onClick={() => onPick(p)}
     >
       <span class="pb-avatar lc-pr-avatar" aria-hidden="true">
-        <span class="lc-pr-avatar__letters">{initials(p.name)}</span>
+        <Face p={p} />
         <span class="pb-dot lc-pr-avatar__dot" data-status={p.hidden ? undefined : "ok"}></span>
       </span>
       {p.viewer && <span class="lc-pr-person__role">viewer</span>}

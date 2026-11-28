@@ -22,6 +22,10 @@ export const isGuest = (u: Pick<PresenceUser, "id"> | null | undefined) => !u ||
 export const displayName = (u: PresenceUser | null | undefined): string =>
   isGuest(u) ? "Guest" : (u!.name || "").trim() || "Someone";
 
+/** Only a same-origin avatar URL from the server ever reaches an img src: /avatars/{userId}/{64|256}?v={hash}. */
+const AVATAR = /^\/avatars\/[a-z2-7]{16}\/(64|256)\?v=[0-9a-f]{16}$/;
+export const safeAvatar = (a: unknown): string => (typeof a === "string" && AVATAR.test(a) ? a : "");
+
 /** One or two uppercase letters for the avatar: first and last word initials, or one letter for a single word. */
 export function initials(name: string): string {
   const p = name.trim().split(/[\s._@-]+/).filter(Boolean);
@@ -144,6 +148,8 @@ export interface Person {
   user: PresenceUser;
   name: string;
   color: string;
+  /** A validated avatar URL, or "" for initials. */
+  avatar: string;
   clients: number[];
   /** Every client of this person has sharing off. */
   hidden: boolean;
@@ -184,6 +190,7 @@ export function collapsePeople(states: ReadonlyMap<number, unknown>, selfClient:
         user: u,
         name: displayName(u),
         color: safeColor(u.color),
+        avatar: isGuest(u) ? "" : safeAvatar(u.avatar),
         clients: [],
         hidden: true,
         viewer: true,
@@ -212,7 +219,7 @@ export const samePeople = (a: readonly Person[], b: readonly Person[]) =>
   a.length === b.length &&
   a.every((p, i) => {
     const q = b[i];
-    return p.key === q.key && p.name === q.name && p.color === q.color && p.hidden === q.hidden && p.viewer === q.viewer && p.self === q.self && p.clients.join() === q.clients.join() && !!p.view === !!q.view;
+    return p.key === q.key && p.name === q.name && p.color === q.color && p.avatar === q.avatar && p.hidden === q.hidden && p.viewer === q.viewer && p.self === q.self && p.clients.join() === q.clients.join() && !!p.view === !!q.view;
   });
 
 // ---- idle ---------------------------------------------------------------------------------------------------------

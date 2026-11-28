@@ -31,6 +31,36 @@ test("the user menu holds settings, admin, the theme and sign out", async ({ pag
   await expect(menu.locator("[data-theme-switch] input")).toHaveCount(3);
   await expect(menu.locator("[data-version]")).toHaveText(/^loom \S+ · \S+$/);
   await shoot(page, "user-menu", page, { clip: { x: 760, y: 0, width: 520, height: 300 } });
+  await page.keyboard.press("Escape");
+
+  // With a profile picture, the menu button shows it instead of initials.
+  const up = await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#3a6ea5";
+    g.fillRect(0, 0, 128, 128);
+    g.fillStyle = "#f4c95d";
+    g.beginPath();
+    g.arc(64, 54, 26, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(24, 92, 80, 36);
+    const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+    const res = await fetch("/api/me/avatar", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/octet-stream" }, body: blob });
+    return res.status;
+  });
+  expect(up).toBeLessThan(300);
+  try {
+    await page.reload();
+    await expect(button.locator("img[data-avatar-img]")).toHaveAttribute("src", /^\/avatars\//);
+    await button.click();
+    await expect(menu).toBeVisible();
+    await shoot(page, "user-menu-photo", page, { clip: { x: 760, y: 0, width: 520, height: 300 } });
+    await page.keyboard.press("Escape");
+  } finally {
+    await page.request.delete("/api/me/avatar").catch(() => {});
+  }
+  await button.click();
 
   await menu.locator("a[data-nav-settings]").click();
   await page.waitForURL(/\/settings/);

@@ -114,3 +114,22 @@ func TestUserMenuVersion(t *testing.T) {
 		t.Errorf("signed-out page shows the version: %d", res.StatusCode)
 	}
 }
+
+// The header menu shows the user's avatar picture once they have one.
+func TestUserMenuAvatar(t *testing.T) {
+	s := testutil.NewServer(t)
+	ann := s.CreateUser(t, "ann", auth.RoleUser)
+	c := s.SignIn(t, ann.ID)
+	if strings.Contains(page(t, s, c, "/"), "data-avatar-img") {
+		t.Error("an avatar picture without an avatar")
+	}
+	if _, err := s.App.DB.W.Exec(`INSERT INTO user_avatars (user_id, hash, mime, img256, img64, updated_at) VALUES (?, '0123456789abcdef', 'image/png', x'00', x'00', 0)`, ann.ID); err != nil {
+		t.Fatal(err)
+	}
+	home := page(t, s, c, "/")
+	want := `src="/avatars/` + ann.ID + `/`
+	i := strings.Index(home, "data-user-menu")
+	if i < 0 || !strings.Contains(home[i:i+600], want) {
+		t.Error("the header menu lacks the avatar picture")
+	}
+}

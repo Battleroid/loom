@@ -15,6 +15,8 @@ import (
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/admin"
+	"github.com/Battleroid/loom/internal/auth"
+	"github.com/Battleroid/loom/internal/avatars"
 	"github.com/Battleroid/loom/internal/boards"
 	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/config"
@@ -22,6 +24,7 @@ import (
 	"github.com/Battleroid/loom/internal/exportimport"
 	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/media"
+	"github.com/Battleroid/loom/internal/prefs"
 	"github.com/Battleroid/loom/internal/purge"
 	"github.com/Battleroid/loom/internal/share"
 	"github.com/Battleroid/loom/internal/syncapi"
@@ -94,8 +97,12 @@ func (a *App) build(opts Options) error {
 	if err != nil {
 		return err
 	}
-	site := func(*http.Request) web.Site {
-		return web.Site{Name: "loom", Host: cfg.PublicURL.Host, OIDCEnabled: cfg.OIDC.Enabled(), OIDCName: cfg.OIDC.Name, PasswordLogin: cfg.PasswordLogin}
+	site := func(r *http.Request) web.Site {
+		s := web.Site{Name: "loom", Host: cfg.PublicURL.Host, OIDCEnabled: cfg.OIDC.Enabled(), OIDCName: cfg.OIDC.Name, PasswordLogin: cfg.PasswordLogin}
+		if p := auth.FromContext(r.Context()); p != nil {
+			s.UserAvatar = avatars.URL(r.Context(), a.DB.R, p.UserID)
+		}
+		return s
 	}
 	render, err := web.NewRenderer(assets, site, a.Log)
 	if err != nil {
@@ -125,6 +132,7 @@ func (a *App) build(opts Options) error {
 	rt.HandleFunc("GET /healthz", a.healthz, web.Public(), web.PasswordChange())
 	a.Accounts.Register(rt)
 	a.Boards.Register(rt)
+	avatars.New(avatars.Deps{DB: a.DB, Log: a.Log, Errors: errs}).Register(rt)
 	a.Media = media.New(media.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, FilesDir: cfg.FilesDir, MaxUpload: cfg.MaxUpload, MaxBoardBytes: cfg.MaxBoardBytes, Flusher: a.Sync})
 	a.Media.Register(rt)
 	a.Share.Register(rt)
@@ -132,6 +140,7 @@ func (a *App) build(opts Options) error {
 	a.Admin.Register(rt)
 	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Flusher: a.Sync})
 	a.Unfurl.Register(rt)
+	prefs.New(prefs.Deps{DB: a.DB, Log: a.Log, Errors: errs}).Register(rt)
 	a.Purge = purge.New(purge.Deps{DB: a.DB, Log: a.Log, Media: a.Media, Unfurls: a.Unfurl, Retention: cfg.DeletedBoardRetention})
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())
