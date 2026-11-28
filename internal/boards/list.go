@@ -40,6 +40,20 @@ type Board struct {
 	CreatedAt time.Time   `json:"-"`
 	UpdatedAt time.Time   `json:"-"`
 	Role      access.Role `json:"-"` // the user's effective role (home page)
+	// Home page cards: the preview's hash ("" for none), the node count (of
+	// the preview when it is newer than the stored projection, else of the
+	// projection), and the last change to the board or its doc.
+	PreviewHash string    `json:"-"`
+	Items       int       `json:"-"`
+	EditedAt    time.Time `json:"-"`
+}
+
+// PreviewURL is the board's preview image, or "" when it has none.
+func (b Board) PreviewURL() string {
+	if b.PreviewHash == "" {
+		return ""
+	}
+	return PreviewPath(b.ID, b.PreviewHash)
 }
 
 // Owned reports whether the user may rename, delete and share the board.
@@ -97,22 +111,30 @@ func (s *Store) Projects(ctx context.Context, p *auth.Principal) ([]Project, err
 	if err := rows.Err(); err != nil || len(out) == 0 {
 		return out, err
 	}
-	brows, err := s.db.R.QueryContext(ctx, `SELECT b.id, b.project_id, b.name, b.slug, b.created_at, b.updated_at, coalesce(`+access.BoardMemberRoleSQL+`, '')
+	// Edited is the later of the board row (renames) and its doc (every
+	// stored update); the list is ordered by it, newest first.
+	brows, err := s.db.R.QueryContext(ctx, `SELECT b.id, b.project_id, b.name, b.slug, b.created_at, b.updated_at, coalesce(`+access.BoardMemberRoleSQL+`, ''),
+			coalesce(bp.hash, ''),
+			CASE WHEN bp.board_id IS NOT NULL AND bp.updated_at >= coalesce(d.snapshot_at, 0) THEN bp.items
+				WHEN json_valid(d.projection_json) THEN (SELECT count(*) FROM json_each(d.projection_json, '$.nodes')) ELSE 0 END,
+			max(b.updated_at, coalesce(d.updated_at, 0)) AS edited
 		FROM boards b LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = ?
 		LEFT JOIN share_links l ON l.id = bm.via_link_id
+		LEFT JOIN board_previews bp ON bp.board_id = b.id
+		LEFT JOIN board_docs d ON d.board_id = b.id
 		JOIN projects p ON p.id = b.project_id
-		WHERE b.deleted_at IS NULL AND p.archived_at IS NULL ORDER BY b.updated_at DESC, b.id`, now, uid)
+		WHERE b.deleted_at IS NULL AND p.archived_at IS NULL ORDER BY edited DESC, b.id`, now, uid)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = brows.Close() }()
 	for brows.Next() {
 		var (
-			b                Board
-			created, updated int64
-			role             string
+			b                        Board
+			created, updated, edited int64
+			role                     string
 		)
-		if err := brows.Scan(&b.ID, &b.ProjectID, &b.Name, &b.Slug, &created, &updated, &role); err != nil {
+		if err := brows.Scan(&b.ID, &b.ProjectID, &b.Name, &b.Slug, &created, &updated, &role, &b.PreviewHash, &b.Items, &edited); err != nil {
 			return nil, err
 		}
 		i, ok := index[b.ProjectID]
@@ -124,7 +146,7 @@ func (s *Store) Projects(ctx context.Context, p *auth.Principal) ([]Project, err
 		if b.Role == access.None {
 			continue
 		}
-		b.CreatedAt, b.UpdatedAt = db.Time(created), db.Time(updated)
+		b.CreatedAt, b.UpdatedAt, b.EditedAt = db.Time(created), db.Time(updated), db.Time(edited)
 		pr.Boards = append(pr.Boards, b)
 	}
 	return out, brows.Err()

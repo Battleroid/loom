@@ -1,9 +1,11 @@
 {{/*
-The projects page (internal/boards home, js/home.js). Tables follow
-docs/ui-patterns.md: one kind of thing per column, text left, numbers and
-dates right, and a row-actions menu in the last column. "New project" and
-"New board" open dialogs; "Show archived" is a switch that reloads with
-?archived=1.
+The projects page (internal/boards home, js/home.js). Each project's boards
+are kit CollectionCards in a pb-collgrid: the cover is the board's preview
+(drawn by an editor's canvas, /b/{id}/preview) or the kit's board stand-in,
+the title link opens the board, and the owner's menu sits outside the link.
+The last tile makes a new board. The archived and admin listings stay tables
+(docs/ui-patterns.md). "New project" and "New board" open dialogs; "Show
+archived" is a switch that reloads with ?archived=1.
 */}}
 {{define "content"}}<header class="pb-pagehead">
   <h1 class="pb-pagehead__title">Projects</h1>
@@ -24,7 +26,6 @@ dates right, and a row-actions menu in the last column. "New project" and
       <p class="loom-meta loom-project__meta">{{len .Boards}} {{plural (len .Boards) "board" "boards"}}{{if ne .OwnerID $.Data.Me}} · shared by {{.OwnerName}}{{end}}{{if and .Role (not .Owned)}} · you {{if eq .Role "editor"}}can edit{{else}}can view{{end}}{{end}}</p>
     </div>
     <div class="loom-project__actions">
-      {{if .CanAddBoards}}<button type="button" class="pb-btn pb-btn--sm" data-pb-open="#new-board-{{.ID}}" data-board-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New board</button>{{end}}
       {{if .Owned}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="pm-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Name}}" data-project-more><span class="pb-icon pb-icon--more"></span></button>
       <div class="pb-menu" role="menu" id="pm-{{.ID}}" popover data-align="end">
         <button type="button" class="pb-menu__item" role="menuitem" data-project-members><span class="pb-icon pb-icon--user" aria-hidden="true"></span>Members</button>
@@ -36,25 +37,21 @@ dates right, and a row-actions menu in the last column. "New project" and
       </div>{{end}}
     </div>
   </div>
-  {{if .Boards}}<div class="pb-tablewrap loom-table">
-    <div class="pb-tablescroll" data-stack>
-      <table class="pb-table pb-table--compact" aria-labelledby="p-{{.ID}}-title">
-        <thead><tr><th scope="col">Board</th><th scope="col">Access</th><th scope="col" class="pb-num">Updated</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
-        <tbody>{{range .Boards}}<tr data-board-item data-board-id="{{.ID}}" data-board-name="{{.Name}}">
-          <td class="pb-table__name"><a class="loom-board__name" href="/b/{{.ID}}" data-board-link data-board-id="{{.ID}}">{{.Name}}</a></td>
-          <td>{{template "home.role" .Role}}</td>
-          <td class="pb-num pb-mono"><time datetime="{{.UpdatedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{date .UpdatedAt}}</time></td>
-          <td class="pb-cell-actions">{{if .Owned}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="bm-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Name}}" data-board-more><span class="pb-icon pb-icon--more"></span></button>
-            <div class="pb-menu" role="menu" id="bm-{{.ID}}" popover data-align="end">
-              <a class="pb-menu__item" role="menuitem" href="/b/{{.ID}}"><span class="pb-icon pb-icon--link-internal" aria-hidden="true"></span>Open</a>
-              <button type="button" class="pb-menu__item" role="menuitem" data-board-rename><span class="pb-icon pb-icon--edit" aria-hidden="true"></span>Rename</button>
-              <hr class="pb-menu__sep">
-              <button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-board-delete><span class="pb-icon pb-icon--trash" aria-hidden="true"></span>Delete…</button>
-            </div>{{else}}—{{end}}</td>
-        </tr>{{end}}</tbody>
-      </table>
+  {{if or .Boards .CanAddBoards}}<ul class="pb-collgrid" aria-labelledby="p-{{.ID}}-title">{{range .Boards}}<li class="pb-coll" data-board-item data-board-id="{{.ID}}" data-board-name="{{.Name}}">
+    {{if .PreviewURL}}<div class="pb-coll__cover"><img src="{{.PreviewURL}}" alt="" width="640" height="400" loading="lazy" decoding="async" data-board-preview></div>{{else if .Items}}<div class="pb-coll__cover pb-coll__cover--board"><span></span><span></span><span></span><span></span><span></span><span></span></div>{{else}}<div class="pb-coll__cover pb-coll__cover--empty"><span class="pb-icon pb-icon--grid" aria-hidden="true"></span>No items yet</div>{{end}}
+    {{if not .Owned}}<div class="pb-coll__badges">{{template "home.role" .Role}}</div>{{end}}
+    <div class="pb-coll__body">
+      <h3 class="pb-coll__title"><a class="pb-coll__link loom-board__name" href="/b/{{.ID}}" data-board-link data-board-id="{{.ID}}">{{.Name}}</a></h3>
+      <div class="pb-coll__foot"><span class="pb-coll__meta">{{if .Items}}<span>{{.Items}} {{plural .Items "item" "items"}}</span>{{else}}<span>empty</span>{{end}}<span><time datetime="{{.EditedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{date .EditedAt}}</time></span></span>
+        {{if .Owned}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm pb-coll__menu" popovertarget="bm-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Name}}" data-board-more><span class="pb-icon pb-icon--more"></span></button>
+        <div class="pb-menu" role="menu" id="bm-{{.ID}}" popover data-align="end">
+          <a class="pb-menu__item" role="menuitem" href="/b/{{.ID}}"><span class="pb-icon pb-icon--link-internal" aria-hidden="true"></span>Open</a>
+          <button type="button" class="pb-menu__item" role="menuitem" data-board-rename><span class="pb-icon pb-icon--edit" aria-hidden="true"></span>Rename</button>
+          <hr class="pb-menu__sep">
+          <button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-board-delete><span class="pb-icon pb-icon--trash" aria-hidden="true"></span>Delete…</button>
+        </div>{{end}}</div>
     </div>
-  </div>{{else}}<p class="loom-quiet">No boards yet.</p>{{end}}
+  </li>{{end}}{{if .CanAddBoards}}<li class="pb-coll pb-coll--new"><button type="button" class="pb-coll__new" data-pb-open="#new-board-{{.ID}}" data-board-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New board</button></li>{{end}}</ul>{{else}}<p class="loom-quiet">No boards yet.</p>{{end}}
   {{if .CanAddBoards}}<dialog class="pb-dialog pb-dialog--sm" id="new-board-{{.ID}}">
   <form method="post" action="/api/projects/{{.ID}}/boards" data-form="new-board" data-api>
     <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New board</h3><p class="pb-dialog__sub">In {{.Name}}. Everyone with access to the project gets it.</p></div>

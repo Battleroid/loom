@@ -158,3 +158,61 @@ document.addEventListener('click', (e) => {
 
 if (renameDlg) enterClicks(renameDlg, () => renameDlg.querySelector('[data-rename-save]'));
 if (membersDlg) enterClicks(membersDlg, () => null);
+
+// A board left a moment ago may have sent its preview as its page went (with
+// keepalive): the page Back shows can predate it, from the back/forward cache
+// or because it loaded first. The canvas notes those boards in this tab's
+// session storage (preview/capture.ts); ask for their current preview and
+// swap the cover when it changed. docs/contracts.md, "Board previews".
+const SENT_KEY = 'loom:preview-sent:';
+
+function coverImage(cover, id, hash) {
+  let img = cover.querySelector('img[data-board-preview]');
+  if (!img) {
+    img = document.createElement('img');
+    img.alt = '';
+    img.width = 640;
+    img.height = 400;
+    img.decoding = 'async';
+    img.dataset.boardPreview = '';
+    cover.className = 'pb-coll__cover';
+    cover.replaceChildren(img);
+  }
+  img.src = `/b/${encodeURIComponent(id)}/preview?v=${encodeURIComponent(hash)}`;
+}
+
+async function refreshCover(id, tries) {
+  const item = [...document.querySelectorAll('[data-board-item]')].find((el) => el.dataset.boardId === id);
+  const cover = item?.querySelector('.pb-coll__cover');
+  if (!cover) return;
+  const img = cover.querySelector('img[data-board-preview]');
+  const current = img ? new URL(img.src, location.href).searchParams.get('v') : '';
+  let hash = '';
+  try {
+    const res = await fetch(`/b/${encodeURIComponent(id)}/preview`, { method: 'HEAD', cache: 'no-cache', credentials: 'same-origin' });
+    if (res.ok) hash = (res.headers.get('ETag') || '').replaceAll('"', '');
+  } catch {
+    /* offline: keep the cover */
+  }
+  if (hash && hash !== current) coverImage(cover, id, hash);
+  else if (tries > 0) setTimeout(() => refreshCover(id, tries - 1), 700);
+}
+
+addEventListener('pageshow', () => {
+  let keys = [];
+  try {
+    keys = Object.keys(sessionStorage).filter((k) => k.startsWith(SENT_KEY));
+  } catch {
+    return;
+  }
+  for (const k of keys) {
+    let at = 0;
+    try {
+      at = Number(sessionStorage.getItem(k));
+      sessionStorage.removeItem(k);
+    } catch {
+      /* ignore */
+    }
+    if (Date.now() - at < 60_000) refreshCover(k.slice(SENT_KEY.length), 4);
+  }
+});

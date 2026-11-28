@@ -213,6 +213,8 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /invite/{token}` → the invite page; `POST /invite/{token}` (form `username`, `displayName`, `email`, `password`) → account, session, `303` to the invite's `next` or `/`; `GET /invite/{token}/sso` (a link, not a form: a POST redirected off-site would break `form-action 'self'`) → `302` to the OIDC provider with the invite in the state | public (rate-limited, 20 a minute per address) | M7 |
 | `POST /api/boards/{id}/media` → `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"\|""}` | editor | M4 |
 | `GET /m/{id}`, `GET /m/{id}/thumb` | board viewer or above | M4 |
+| `PUT /api/boards/{id}/preview` (the image as the body, `X-Loom-Items`) → `204`; `DELETE /api/boards/{id}/preview` → `204` (see Board previews) | editor | previews |
+| `GET /b/{id}/preview?v={hash}` (see Board previews) | board viewer or above; anyone else a plain `404` | previews |
 | `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
 | `POST /api/unfurl` `{"url","board","refresh"?}` → `UnfurlJSON` | editor on `board` | M5 |
 | `GET /api/unfurl/{id}[?board=]` → `UnfurlJSON` | viewer on a board that shows it (`board` narrows the check to that board) | M5 |
@@ -498,11 +500,14 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `form[data-form=login]` with `input[name=username]`, `input[name=password]`, `button[type=submit]` | Go | Password sign-in |
 | `a[data-oidc-start]` | Go | "Sign in with <name>" button, present only when OIDC is configured |
 | `button[data-project-new]` opening `dialog#new-project-dialog` with `form[data-form=new-project] input[name=name]` | Go | Create project: the dialog's one submit button is Create, so Enter in the field creates |
-| `[data-project-id] button[data-board-new]` opening the project's `dialog#new-board-{id}` with `form[data-form=new-board] input[name=name]` (inside `[data-project-id]`) | Go | Create board in that project |
+| `[data-project-id] button[data-board-new]` opening the project's `dialog#new-board-{id}` with `form[data-form=new-board] input[name=name]` (inside `[data-project-id]`) | Go | Create board in that project: the last tile of the project's board grid (`li.pb-coll--new`), for project editors |
+| `[data-project-id] li.pb-coll[data-board-item][data-board-id][data-board-name]` | Go | One board's card (kit CollectionCard): `.pb-coll__cover` holds `img[data-board-preview]` (`/b/{id}/preview?v={hash}`) once the board has a preview, else the kit's board stand-in (`--board`) for a board with nodes or the empty cover (`--empty`) for one without. `.pb-coll__badges` has the role badge when the user isn't an owner; `.pb-coll__meta` is the count (`N items`, or `empty`) and the last edit as `time[datetime]` |
 | `button[data-user-menu]` (with `.loom-bar__user`, the username) opening `#user-menu[role=menu]`: `a[data-nav-settings]`, `a[data-nav-admin]` (admins), the theme switch, `form[action='/logout'] button[data-sign-out]` and `[data-version]` ("loom {version} · {commit}") | Go | Header user menu on every app page (signed in) |
 | `#settings-signin [data-signin-row=password\|mfa\|sso]`, `[data-sso-state=linked\|unlinked\|off]`, `button[data-sso-link]`, `button[data-sso-unlink]`, `dialog#sso-proof` (`input[name=current]`, `input[name=code]`, `[data-sso-proof-go]`), `[data-sso-linked-notice]` | Go | Settings, Sign-in: one row per way in, and SSO link and unlink |
 | `a[data-board-link][data-board-id]` | Go | Link to `/b/{id}` |
 | `#canvas-root[data-board][data-role]` | Go | Canvas mount point. The page sets `data-role`; the canvas rewrites it whenever a ticket brings a different role (int-canvas), and the board chrome follows it |
+| `#canvas-root[data-preview-stale]` | Go | Set for an editor when the board's preview is missing or older than its doc: the canvas draws one once the doc has loaded (see Board previews) |
+| `#board-chrome a[data-board-back]` | Go | The way back to the project (or home). The canvas holds a plain click on it for up to 1.5 s while a preview is pending |
 | `#board-chrome` | Go | Template-owned top bar (back link, board name, later the share button) |
 | `.lc-viewport` | canvas | Pan/zoom surface; double-clicking empty space adds a note (editors) |
 | `[data-node-id][data-node-type]` | canvas | One rendered node. Its world position is exposed as `data-x` and `data-y`, and its size as `data-w` and `data-h` (rounded ints, the live preview while a gesture runs). |
@@ -544,7 +549,7 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `#share-dialog select[data-link-kind]`, `[data-link-exp] input`, `[data-link-label]`, `[data-link-create]` | Go | New link |
 | `#share-dialog [data-link-url]` | Go | The new link's URL, shown once |
 | `#share-dialog [data-link-row][data-link-id][data-link-kind]` with `[data-link-revoke]` | Go | One link |
-| `[data-project-id] [data-project-more]` opening the project menu: `[data-project-members]`, `[data-project-rename]`, `[data-project-export]`, `[data-project-archive]`, `[data-project-delete]`; `tr[data-board-item]` with `[data-board-more]` opening `[data-board-rename]`, `[data-board-delete]` | Go | Home page owner tools. Menu items are hidden until their menu is open: click the "more" button first |
+| `[data-project-id] [data-project-more]` opening the project menu: `[data-project-members]`, `[data-project-rename]`, `[data-project-export]`, `[data-project-archive]`, `[data-project-delete]`; `li[data-board-item]` with `button.pb-coll__menu[data-board-more]` (outside the card's title link) opening `[data-board-rename]`, `[data-board-delete]` | Go | Home page owner tools. Menu items are hidden until their menu is open: click the "more" button first |
 | `[data-tool=<id>]` | canvas | A toolbar button added with `registerTool` |
 | `.lc-node.is-selected`, `[data-locked]`, `[data-rot]` | canvas | Selection state, a lock, and rotation in degrees (absent when 0) on a node |
 | `[data-selection-frame] [data-handle=nw\|n\|ne\|e\|se\|s\|sw\|w\|rot]` | canvas | Resize and rotate handles (editors; none while any selected node is locked). The `rot` knob is a filled disc above the frame; drag it to rotate (Shift snaps to 15°) |
@@ -610,6 +615,18 @@ Canvas notes for e2e:
 - While an upload runs, the uploader inserts a placeholder whose `mediaId` is `""` and which carries `name` and `mime`. Other clients show it as "uploading".
 - On success the node gets the real `mediaId` and `type` (the server's `kind`), and is resized to the media's aspect ratio. On failure it is removed.
 - `MediaData.size` (bytes, added in M4) is copied from the upload answer so file and audio cards can show it without a request.
+
+## Board previews
+
+Each board's card on the projects page (a kit CollectionCard) shows the board's last state as its cover.
+
+- **Drawn by the canvas.** An editor's canvas redraws the whole board from the store onto a 640 × 400 canvas (`web/canvas/src/preview/`): fitted with a 24 px margin, never scaled past 0.6; the board's ground and pattern; edges; notes as their paper with their first lines of text, in their font; images as their `/m/{id}/thumb`; link cards as their preview's same-origin image, else their title; video as a dark card with a play mark. Colours and fonts are read from the live board, so the theme and the light/dark setting the editor sees are what the card shows. Only same-origin images are drawn, so the canvas is never tainted.
+- **When.** Every local transaction (not remote updates) marks the preview dirty. 1.5 s after the first unsent change the canvas draws it and sends it (later changes ride along), at most once every 6 s. Uploads under 60 KiB go with `keepalive`, so leaving the page never cuts one off. On `pagehide` or when the page is hidden, anything unsent, or still being drawn, is drawn at once with the images loaded so far and sent with `keepalive` (a JPEG under 60 KiB). A plain click on `a[data-board-back]` waits for a pending preview (up to 1.5 s) before it navigates. Every upload also sets `sessionStorage["loom:preview-sent:{boardId}"]` (a timestamp); on `pageshow` the projects page (`js/home.js`) takes those under a minute old, asks `HEAD /b/{id}/preview` for the current `ETag` (up to five tries, 0.7 s apart) and swaps the card's cover when it changed, because the page the browser's Back shows can predate the upload. A board with nothing on it sends `DELETE` instead, so its card shows the kit's empty cover. Viewers and guests never send.
+- **Stale previews.** The board page sets `#canvas-root[data-preview-stale]` for an editor when there is no preview or `board_docs.last_seq` has moved past the preview's `doc_seq` (an edit from another client, a library placement, an import). That canvas sends one 1.5 s after the doc has loaded.
+- **Upload.** `PUT /api/boards/{id}/preview` takes the image itself as the body (PNG, JPEG or WebP by its bytes, up to 512 KiB, 16 × 10 to 1280 × 1280 px), with `X-Loom-Items: <node count>`. Signed-in board editors only: `401` signed out, `404` for a board the caller cannot see, `403` for viewers, `415` for another type, `413` past the size, `422` for one that won't decode or is out of range, `429` (`Retry-After`) past 20 a minute (burst 10) per user and board. The server decodes it under media's caps, crops it to 16:10, scales it to 640 × 400 on white and stores its own JPEG (quality 84) with a hash (16 hex characters of its sha256), the doc's `last_seq` and the item count (`board_previews`, migration 0830). The upload is never kept. `DELETE` removes it (`204`, also when there was none).
+- **Serving.** `GET /b/{id}/preview?v={hash}` needs viewer or above on the board; anyone else, and a board with none, gets a plain `404`. It is `image/jpeg` with the raw-content headers; with the current `v` it is `private, max-age=31536000, immutable`, otherwise `private, no-cache`.
+- **The card.** The projects page lists each board with `board_previews.hash`, and its count: the preview's `items` while the preview is newer than the stored projection (`board_docs.snapshot_at`), else the projection's node count. The date is the later of the board row's and its doc's `updated_at`, and boards are listed newest first by it.
+- **Lifetime.** The row cascades with its board, so a purged board loses it. Export and import leave previews out; the first editor to open an imported board draws one.
 
 ## Export and import (M6)
 
@@ -700,6 +717,7 @@ Each signed-in user has a personal library (`internal/library`, migrations 0810�
   | 0750–0799 | M7 (0750–0759: avatars, user_avatars; 0760: user_prefs) |
   | 0800–0809 | API keys: api_keys and its revoke triggers (0800) |
   | 0810–0829 | Library |
+  | 0830–0839 | Board previews: board_previews (0830) |
 
 ## Environment
 

@@ -49,6 +49,10 @@ type Service struct {
 	// tickets limits ticket minting per principal: each ticket opens a
 	// socket, and the first SyncStep1 on it can cost a full encode of the doc.
 	tickets *ratelimit.Limiter
+	// previews limits preview uploads per user and board, and decodes how
+	// many decode at once (preview.go).
+	previews *ratelimit.Limiter
+	decodes  chan struct{}
 }
 
 // Ticket minting: a burst of TicketBurst, then TicketsPerMinute. The canvas
@@ -63,7 +67,8 @@ func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{d: d, store: NewStore(d.DB), tickets: ratelimit.New(TicketsPerMinute, time.Minute, TicketBurst).WithClock(d.Now)}
+	return &Service{d: d, store: NewStore(d.DB), tickets: ratelimit.New(TicketsPerMinute, time.Minute, TicketBurst).WithClock(d.Now),
+		previews: ratelimit.New(PreviewsPerMinute, time.Minute, PreviewBurst).WithClock(d.Now), decodes: make(chan struct{}, 2)}
 }
 
 // Store returns the project and board store.
@@ -83,6 +88,9 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("DELETE /api/boards/{id}", s.deleteBoard, web.SignedIn())
 	r.HandleFunc("GET /b/{id}", s.boardPage, web.Board())
 	r.HandleFunc("POST /api/boards/{id}/ticket", s.ticket, web.Board())
+	r.HandleFunc("PUT /api/boards/{id}/preview", s.putPreview, web.Board())
+	r.HandleFunc("DELETE /api/boards/{id}/preview", s.deletePreview, web.Board())
+	r.HandleFunc("GET /b/{id}/preview", s.servePreview, web.Board())
 }
 
 // viewLink reads the request's view-link grant for the board in the path
@@ -308,11 +316,22 @@ func (s *Service) boardPage(w http.ResponseWriter, r *http.Request) {
 		}
 		showProject = pr != access.None
 	}
+	// An editor whose canvas finds the card's preview missing or behind the
+	// doc draws a new one once the board has loaded (preview.go).
+	previewStale := false
+	if role.AtLeast(access.Editor) && p != nil {
+		var err error
+		if previewStale, err = s.store.PreviewStale(r.Context(), b.ID); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+	}
 	assets := s.d.Render.Assets()
 	page := web.Page{Title: b.Name, NoReferrer: b.Guest(), Data: map[string]any{
 		"ID": b.ID, "Name": b.Name, "ProjectID": b.ProjectID, "ProjectName": b.ProjectName, "ShowProject": showProject,
 		"Role": string(role), "UserJSON": string(uj), "Bundle": assets.Has(canvasJS),
 		"CanShare": role.AtLeast(access.Owner), "ViewOnly": role == access.Viewer, "Guest": b.Guest(), "SignedIn": p != nil,
+		"PreviewStale": previewStale,
 	}}
 	page.Scripts = []string{"js/share.js", "js/board.js"}
 	page.Styles = []string{"css/perms.css"}
