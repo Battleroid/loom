@@ -24,6 +24,8 @@ A share link gives access to one board without adding anyone by name. Make one f
 - Visitors are **guests**. They see a "View only" badge and cannot edit.
 - Guests do not see who anyone is: every signed-in collaborator appears to them as "Collaborator", and other guests as "Guest". Cursors and colours still show, so the board feels alive, but no names or avatars leak.
 - Guests get no link back to the project.
+- Guests receive the board's content as it is, which includes an opaque author id on each card and arrow. Nothing a guest can open turns those ids into names.
+- One view link can have 32 guests on the board at once. Each person can have 8 tabs open on one board. Past either limit, the new tab keeps retrying until a place frees up. An admin can raise both (`SYNC_MAX_SOCKETS_PER_LINK`, `SYNC_MAX_SOCKETS_PER_USER` in [configuration](configuration.md)).
 
 **Edit links** let people join as editors.
 - Opening one asks you to sign in, then shows a page, "Join this board as an editor?". Nothing happens until you press Join, so a link preview or a stray click cannot add anyone.

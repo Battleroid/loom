@@ -8,7 +8,7 @@ import { deriveKeys, loadSecret, TicketVerifier, type TicketPayload } from "./au
 import { internalHandler } from "./internal.ts";
 import { presenceKey } from "./anon.ts";
 import { Conn, LoomSocket, MESSAGE_MAX_BYTES } from "./protocol.ts";
-import { DEFAULT_STORE_OPTIONS, DocStore, HttpGoClient, type GoClient, type StoreOptions } from "./store.ts";
+import { Board, DEFAULT_STORE_OPTIONS, DocStore, HttpGoClient, type GoClient, type StoreOptions } from "./store.ts";
 import { log } from "./log.ts";
 
 export interface SyncConfig {
@@ -25,16 +25,33 @@ export interface SyncConfig {
   pingIntervalMs?: number;
 }
 
+/** A positive integer from env[name], or undefined when unset. */
+function envInt(env: NodeJS.ProcessEnv, name: string): number | undefined {
+  const v = env[name];
+  if (v === undefined || v === "") return undefined;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`${name} must be a positive integer`);
+  return n;
+}
+
 export function configFromEnv(env: NodeJS.ProcessEnv): SyncConfig {
   const publicUrl = env.LOOM_PUBLIC_URL;
   if (!publicUrl) throw new Error("LOOM_PUBLIC_URL is required");
   new URL(publicUrl); // throws on a malformed URL
+  const store: Partial<StoreOptions> = {};
+  const budgetMiB = envInt(env, "SYNC_MEMORY_BUDGET_MB");
+  if (budgetMiB !== undefined) store.memoryBudget = budgetMiB * 1024 * 1024;
+  const perUser = envInt(env, "SYNC_MAX_SOCKETS_PER_USER");
+  if (perUser !== undefined) store.maxSocketsPerUser = perUser;
+  const perLink = envInt(env, "SYNC_MAX_SOCKETS_PER_LINK");
+  if (perLink !== undefined) store.maxSocketsPerLink = perLink;
   return {
     secret: loadSecret(env),
     publicUrl,
     internalUrl: env.LOOM_INTERNAL_URL || "http://loom:8081",
     listen: env.SYNC_LISTEN || ":1234",
     internalListen: env.SYNC_INTERNAL_LISTEN || ":1235",
+    store,
   };
 }
 
@@ -78,6 +95,9 @@ export function createSyncServer(cfg: SyncConfig): SyncServer {
     maxPayload: MESSAGE_MAX_BYTES,
     perMessageDeflate: false,
     WebSocket: LoomSocket,
+    // One message per socket per event-loop turn, and no reading ahead while it waits: a flood on one socket cannot
+    // starve the others or the internal listener (kicks, flushes).
+    allowSynchronousEvents: false,
   });
 
   const publicServer = createServer((_req, res) => {
@@ -105,7 +125,13 @@ export function createSyncServer(cfg: SyncConfig): SyncServer {
   });
 
   function onConnection(ws: LoomSocket, ticket: TicketPayload, boardId: string): void {
-    const board = store.acquire(boardId);
+    const admitted = store.admit(boardId, ticket);
+    if (!(admitted instanceof Board)) {
+      log.info("connection refused", { board: boardId, user: ticket.u, link: ticket.l, code: admitted.code, reason: admitted.reason });
+      ws.close(admitted.code, admitted.reason);
+      return;
+    }
+    const board = admitted;
     const conn = new Conn(ws, ticket, board, store, now);
     conns.add(conn);
     // Listeners go on before anything async, so nothing sent during the load is lost.

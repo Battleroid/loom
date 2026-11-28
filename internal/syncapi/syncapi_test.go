@@ -340,3 +340,44 @@ func TestBodyLimit(t *testing.T) {
 		t.Errorf("oversized: %d", res.StatusCode)
 	}
 }
+
+// TestSecP2TolerantRefs: one non-string ref (an editor can put anything in
+// a node's data) must not make every snapshot of the board fail. Refs that
+// are not strings are skipped; the rest are stored.
+func TestSecP2TolerantRefs(t *testing.T) {
+	f := newFixture(t)
+	f.post("u1")
+	for i, raw := range []string{
+		`{"media":[{"evil":1},"m1",7,null,"",["x"],"m2"],"unfurls":[true,"x1"]}`,
+		`{"media":"m1","unfurls":{"a":1}}`,
+		`[1,2]`,
+		`"refs"`,
+		`null`,
+	} {
+		body := map[string]any{
+			"coversSeq":  1,
+			"state":      b64("state"),
+			"projection": map[string]any{"schema": 1},
+			"refs":       json.RawMessage(raw),
+		}
+		code, out := f.call("PUT", "/internal/docs/"+board+"/snapshot", body)
+		if code != http.StatusNoContent {
+			t.Fatalf("refs %d %s: %d %s", i, raw, code, out)
+		}
+		rows, _ := f.db.R.Query(`SELECT kind || ':' || ref_id FROM doc_refs WHERE board_id = ? ORDER BY 1`, board)
+		var got []string
+		for rows.Next() {
+			var s string
+			_ = rows.Scan(&s)
+			got = append(got, s)
+		}
+		_ = rows.Close()
+		want := ""
+		if i == 0 {
+			want = "media:m1,media:m2,unfurl:x1"
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("refs %d: stored %q, want %q", i, strings.Join(got, ","), want)
+		}
+	}
+}

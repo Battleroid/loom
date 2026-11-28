@@ -14,14 +14,22 @@ export const MSG_AWARENESS = 1;
 /** Origin tag for updates applied while loading from Go: never re-posted or broadcast. */
 export const LOAD_ORIGIN = Symbol("load");
 
+/**
+ * What a send carries: "presence" may be dropped for a backed-up socket, "state" is a full-state answer that gets
+ * send-buffer room while it drains, "sync" is everything else (see protocol.Conn.send).
+ */
+export type SendKind = "sync" | "state" | "presence";
+
 /** One connected socket, as the store sees it (implemented by protocol.Conn). */
 export interface Peer {
   readonly ticket: TicketPayload;
+  /** The socket is closing or closed; it no longer counts against the per-identity caps. */
+  readonly closing: boolean;
   /** A view-link guest (ticket `l` set): sees collaborators anonymised. */
   readonly guest: boolean;
   /** The awareness client id this socket owns, or null. */
   ownedClientId: number | null;
-  send(data: Uint8Array): void;
+  send(data: Uint8Array, kind?: SendKind): void;
   close(code: number, reason: string): void;
   /** Called once the board has loaded (or at once if it already had). */
   onReady(): void;
@@ -50,6 +58,13 @@ export interface GoClient {
   postUpdates(id: string, updates: Uint8Array[]): Promise<number[]>;
   /** Returns "conflict" when Go answers 409. */
   putSnapshot(id: string, body: SnapshotBody): Promise<"ok" | "conflict">;
+}
+
+/** Go answered 404 to a post or snapshot: the board was deleted while loaded. */
+export class BoardGoneError extends Error {
+  constructor(readonly boardId: string) {
+    super(`board ${boardId} is gone`);
+  }
 }
 
 export const b64 = (u: Uint8Array) => Buffer.from(u.buffer, u.byteOffset, u.byteLength).toString("base64");
@@ -106,6 +121,7 @@ export class HttpGoClient implements GoClient {
     });
     if (res.status !== 200) {
       await res.body?.cancel();
+      if (res.status === 404) throw new BoardGoneError(id);
       throw new Error(`post updates ${id}: HTTP ${res.status}`);
     }
     const j = (await res.json()) as { seqs: number[] };
@@ -124,6 +140,7 @@ export class HttpGoClient implements GoClient {
     });
     await res.body?.cancel();
     if (res.status === 409) return "conflict";
+    if (res.status === 404) throw new BoardGoneError(id);
     if (res.status !== 204 && res.status !== 200) throw new Error(`put snapshot ${id}: HTTP ${res.status}`);
     return "ok";
   }
@@ -141,6 +158,25 @@ export interface StoreOptions {
   docMaxBytes: number; // 50 MiB of encoded state
   postBatchBytes: number; // split pending posts above this size
   loadQueueMax: number; // messages queued per board while loading
+  snapshotGiveUpMs: number; // an idle board whose snapshots keep failing unloads anyway after this (updates are stored)
+
+  // Abuse limits (docs/contracts.md §Abuse limits).
+  sendBufferMax: number; // bytes buffered for one socket before it is cut off (4 MiB)
+  syncStep1Editor: Rate; // SyncStep1 answers per editor socket
+  syncStep1Viewer: Rate; // SyncStep1 answers per viewer socket
+  queryAwareness: Rate; // query-awareness answers per socket
+  awarenessRate: Rate; // awareness updates accepted per socket; the rest are dropped
+  awarenessStateMax: number; // bytes in one client's awareness state (4 KiB)
+  strikeLimit: number; // violations before a socket is closed with 1008
+  maxSocketsPerUser: number; // concurrent sockets per signed-in user per board
+  maxSocketsPerLink: number; // concurrent sockets per view link per board
+  memoryBudget: number; // estimated heap for all loaded docs; past it idle docs unload and new loads get 1013
+}
+
+/** A token bucket: `burst` at once, then one more every `everyMs`. */
+export interface Rate {
+  burst: number;
+  everyMs: number;
 }
 
 export const DEFAULT_STORE_OPTIONS: StoreOptions = {
@@ -153,7 +189,21 @@ export const DEFAULT_STORE_OPTIONS: StoreOptions = {
   docMaxBytes: 50 * 1024 * 1024,
   postBatchBytes: 8 * 1024 * 1024,
   loadQueueMax: 10_000,
+  snapshotGiveUpMs: 10 * 60_000,
+  sendBufferMax: 4 * 1024 * 1024,
+  syncStep1Editor: { burst: 3, everyMs: 10_000 },
+  syncStep1Viewer: { burst: 1, everyMs: 20_000 },
+  queryAwareness: { burst: 3, everyMs: 5_000 },
+  awarenessRate: { burst: 100, everyMs: 20 },
+  awarenessStateMax: 4096,
+  strikeLimit: 20,
+  maxSocketsPerUser: 8,
+  maxSocketsPerLink: 32,
+  memoryBudget: 512 * 1024 * 1024,
 };
+
+/** Rough heap cost of one Yjs struct (measured 210 B for text runs, 470 B for map entries). */
+export const HEAP_PER_ITEM = 400;
 
 export type BoardState = "loading" | "ready" | "closed";
 
@@ -182,6 +232,14 @@ export class Board {
   nextAttemptAt = 0;
   tickQueued = false;
   unloadTimer: NodeJS.Timeout | null = null;
+  /** When the last socket left (LRU order for the memory budget). */
+  idleSince = 0;
+  /** Being unloaded to make room for another doc. */
+  evicting = false;
+  /** First failed snapshot since the last good one. */
+  snapFailingSince: number | null = null;
+  /** No compaction attempt before this (backoff after a failed one). */
+  compactRetryAt = 0;
   private chain: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -212,8 +270,9 @@ export class Board {
         let plain: Uint8Array | null = null;
         let guest: Uint8Array | null = null;
         for (const c of this.conns) {
-          if (c.guest) c.send((guest ??= this.awarenessMessage(changed, true)));
-          else c.send((plain ??= this.awarenessMessage(changed, false)));
+          // "presence": dropped for a backed-up socket, so a presence flood cannot get anyone cut off.
+          if (c.guest) c.send((guest ??= this.awarenessMessage(changed, true)), "presence");
+          else c.send((plain ??= this.awarenessMessage(changed, false)), "presence");
         }
       },
     );
@@ -239,6 +298,17 @@ export class Board {
     const p = this.chain.then(fn);
     this.chain = p.catch(() => undefined);
     return p;
+  }
+
+  /**
+   * Estimated heap for the live doc. Yjs keeps about 20-25x the encoded size for docs made of many small items and
+   * about 1-2x for a few large ones, so the estimate counts structs as well as bytes.
+   */
+  heapEstimate(): number {
+    if (this.state !== "ready") return 0;
+    let items = 0;
+    this.doc.store.clients.forEach((structs) => (items += structs.length));
+    return items * HEAP_PER_ITEM + this.sizeEstimate * 2;
   }
 
   /** True if applying `len` more bytes could take the doc over the cap. */
@@ -305,11 +375,66 @@ export class DocStore {
     return b;
   }
 
+  /**
+   * The board a new socket with `t` may join, or the close code it gets instead (1013): too many sockets for that
+   * user or link on the board, or the board isn't loaded and loading it would go past the memory budget.
+   */
+  admit(id: string, t: TicketPayload): Board | { code: number; reason: string } {
+    const b = this.boards.get(id);
+    if (!b) {
+      if (!this.makeRoom()) {
+        log.warn("memory budget reached, load refused", { board: id, budget: this.opts.memoryBudget });
+        return { code: 1013, reason: "server busy" };
+      }
+      return this.acquire(id);
+    }
+    const limit = t.u !== "" ? this.opts.maxSocketsPerUser : this.opts.maxSocketsPerLink;
+    let same = 0;
+    for (const c of b.conns) {
+      if (!c.closing && (t.u !== "" ? c.ticket.u === t.u : c.ticket.l === t.l)) same++;
+    }
+    if (same >= limit) {
+      log.warn("socket cap reached", { board: id, user: t.u, link: t.l, sockets: same });
+      return { code: 1013, reason: "too many connections" };
+    }
+    return b;
+  }
+
+  /** Estimated heap of the loaded docs that are not on their way out. */
+  loadedHeap(): number {
+    let total = 0;
+    for (const b of this.boards.values()) if (!b.evicting) total += b.heapEstimate();
+    return total;
+  }
+
+  /**
+   * True if one more doc may load. Over the budget, idle docs are unloaded, least recently used first (each is
+   * snapshotted first, so they leave as they would 30 s after their last socket).
+   */
+  private makeRoom(): boolean {
+    let total = this.loadedHeap();
+    if (total < this.opts.memoryBudget) return true;
+    const idle = [...this.boards.values()]
+      .filter((b) => b.state === "ready" && b.conns.size === 0 && !b.evicting)
+      .sort((x, y) => x.idleSince - y.idleSince);
+    for (const b of idle) {
+      if (total < this.opts.memoryBudget) break;
+      total -= b.heapEstimate();
+      b.evicting = true;
+      log.info("evicting idle board", { board: b.id, heap: b.heapEstimate() });
+      if (b.unloadTimer) clearTimeout(b.unloadTimer);
+      b.unloadTimer = null;
+      this.unload(b);
+    }
+    return total < this.opts.memoryBudget;
+  }
+
   attach(b: Board, peer: Peer): void {
     if (b.unloadTimer) {
       clearTimeout(b.unloadTimer);
       b.unloadTimer = null;
     }
+    b.evicting = false;
     b.conns.add(peer);
     if (b.state === "ready") peer.onReady();
   }
@@ -330,7 +455,10 @@ export class DocStore {
       b.owners.delete(id);
       if (b.state !== "closed") awarenessProtocol.removeAwarenessStates(b.awareness, [id], null);
     }
-    if (b.conns.size === 0 && b.state === "ready") this.scheduleUnload(b);
+    if (b.conns.size === 0 && b.state === "ready") {
+      b.idleSince = this.now();
+      this.scheduleUnload(b);
+    }
   }
 
   private async load(b: Board): Promise<void> {
@@ -379,7 +507,10 @@ export class DocStore {
       if (b.state !== "ready") break;
       peer.handle(data);
     }
-    if (b.conns.size === 0) this.scheduleUnload(b);
+    if (b.conns.size === 0) {
+      b.idleSince = this.now();
+      this.scheduleUnload(b);
+    }
   }
 
   private drop(b: Board, code: number, reason: string): void {
@@ -387,6 +518,13 @@ export class DocStore {
     b.queue = [];
     b.closeAll(code, reason);
     b.destroy();
+  }
+
+  /** Go answered 404 to a post or snapshot: the board was deleted. Nothing is left to save it to. */
+  private gone(b: Board): void {
+    if (b.state === "closed") return;
+    log.info("board gone, dropping it", { board: b.id, pending: b.pending.length, sockets: b.conns.size });
+    this.drop(b, 4004, "board gone");
   }
 
   // ---- persistence -----------------------------------------------------------
@@ -445,19 +583,25 @@ export class DocStore {
       b.tickQueued = true;
       void b
         .run(async () => {
+          if (b.state !== "ready") return;
           try {
             await this.postPending(b);
           } catch (err) {
+            if (err instanceof BoardGoneError) return this.gone(b);
             this.noteFailure(b, err);
             return;
           }
           b.failingSince = null;
           b.backoffMs = 0;
           b.nextAttemptAt = 0;
-          if (b.postedSinceSnapshot >= this.opts.compactEvery) {
+          if (b.postedSinceSnapshot >= this.opts.compactEvery && this.now() >= b.compactRetryAt) {
             try {
               await this.compactNow(b, false);
+              b.compactRetryAt = 0;
             } catch (err) {
+              if (err instanceof BoardGoneError) return this.gone(b);
+              // Each attempt is a full encode and projection: do not repeat it every tick.
+              b.compactRetryAt = this.now() + Math.max(this.opts.backoffMaxMs, 30_000);
               log.warn("compaction failed", { board: b.id, err });
             }
           }
@@ -484,26 +628,47 @@ export class DocStore {
     if (b.unloadTimer || this.stopped) return;
     b.unloadTimer = setTimeout(() => {
       b.unloadTimer = null;
-      void b
-        .run(async () => {
-          if (b.conns.size > 0 || b.state !== "ready") return;
-          await this.compactNow(b, false);
-          // Re-check: a socket may have attached while the snapshot was in flight.
-          if (b.conns.size > 0 || b.state !== "ready") return;
-          if (b.pending.length > 0) {
-            this.scheduleUnload(b);
-            return;
-          }
-          if (this.boards.get(b.id) === b) this.boards.delete(b.id);
-          b.destroy();
-          log.info("board unloaded", { board: b.id });
-        })
-        .catch((err) => {
-          // Never drop a board whose state isn't safely stored; try again later.
-          log.warn("unload compaction failed", { board: b.id, err });
-          if (b.conns.size === 0 && b.state === "ready") this.scheduleUnload(b);
-        });
+      this.unload(b);
     }, this.opts.unloadDelayMs);
+  }
+
+  /** Snapshots an idle board and unloads it (the unload timer, or an eviction for the memory budget). */
+  private unload(b: Board): void {
+    void b
+      .run(async () => {
+        if (b.conns.size > 0 || b.state !== "ready") return;
+        // Throws (and keeps the board) unless every update is stored in Go.
+        await this.postPending(b);
+        try {
+          await this.compactNow(b, false);
+          b.snapFailingSince = null;
+        } catch (err) {
+          if (err instanceof BoardGoneError) throw err;
+          // The updates are stored, so nothing is lost by unloading; a snapshot only compacts them and refreshes
+          // the projection. Keep trying for a while, then let go, or the board could never unload.
+          b.snapFailingSince ??= this.now();
+          if (this.now() - b.snapFailingSince < this.opts.snapshotGiveUpMs) throw err;
+          log.error("snapshots keep failing; unloading with the updates stored", { board: b.id, err });
+        }
+        // Re-check: a socket may have attached while the snapshot was in flight.
+        if (b.conns.size > 0 || b.state !== "ready") return;
+        if (b.pending.length > 0) {
+          this.scheduleUnload(b);
+          return;
+        }
+        if (this.boards.get(b.id) === b) this.boards.delete(b.id);
+        b.destroy();
+        log.info("board unloaded", { board: b.id });
+      })
+      .catch((err) => {
+        if (err instanceof BoardGoneError) return this.gone(b);
+        // Never drop a board whose state isn't safely stored; try again later.
+        log.warn("unload compaction failed", { board: b.id, err });
+        if (b.conns.size === 0 && b.state === "ready") this.scheduleUnload(b);
+      })
+      .finally(() => {
+        b.evicting = false;
+      });
   }
 
   // ---- control API -----------------------------------------------------------
@@ -512,7 +677,14 @@ export class DocStore {
   async flush(id: string): Promise<"ok" | "conflict" | "absent"> {
     const b = this.boards.get(id);
     if (!b || b.state !== "ready") return "absent";
-    const r = await b.run(() => this.compactNow(b, true));
+    let r;
+    try {
+      r = await b.run(() => this.compactNow(b, true));
+    } catch (err) {
+      if (!(err instanceof BoardGoneError)) throw err;
+      this.gone(b);
+      return "absent";
+    }
     return r === "conflict" ? "conflict" : "ok";
   }
 

@@ -50,6 +50,12 @@ services:
       LOOM_INTERNAL_URL: http://loom:8081
       SYNC_LISTEN: ":1234"
       SYNC_INTERNAL_LISTEN: ":1235"
+      # Live docs are held in memory. The sidecar unloads idle docs and refuses new loads (1013) past
+      # SYNC_MEMORY_BUDGET_MB of estimated heap; the V8 heap limit leaves room above that for compaction and
+      # send buffers, and mem_limit caps the whole process. Raise all three together (docs/configuration.md).
+      SYNC_MEMORY_BUDGET_MB: ${SYNC_MEMORY_BUDGET_MB:-512}
+      NODE_OPTIONS: --max-old-space-size=${SYNC_HEAP_MB:-1024}
+    mem_limit: ${SYNC_MEM_LIMIT:-1536m}
     tmpfs: [/tmp]
     networks: [edge, internal]
     healthcheck:
