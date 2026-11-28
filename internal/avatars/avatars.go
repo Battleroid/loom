@@ -90,7 +90,7 @@ func (s *Service) serverError(w http.ResponseWriter, r *http.Request, err error)
 	s.d.Errors.Error(w, r, http.StatusInternalServerError, "Something went wrong.")
 }
 
-// status handles GET /api/me/avatar: {"name","avatar":{url,url256,hash}|null}.
+// status handles GET /api/me/avatar: {"name","username","avatar":{url,url256,hash}|null}.
 // name is the display name the initials come from.
 func (s *Service) status(w http.ResponseWriter, r *http.Request) {
 	p := auth.FromContext(r.Context())
@@ -104,7 +104,7 @@ func (s *Service) status(w http.ResponseWriter, r *http.Request) {
 	if err := s.d.DB.R.QueryRowContext(r.Context(), `SELECT coalesce(display_name, '') FROM users WHERE id = ?`, p.UserID).Scan(&display); err == nil && strings.TrimSpace(display) != "" {
 		name = strings.TrimSpace(display)
 	}
-	web.JSON(w, http.StatusOK, map[string]any{"name": name, "avatar": info(p.UserID, hash)})
+	web.JSON(w, http.StatusOK, map[string]any{"name": name, "username": p.Username, "avatar": info(p.UserID, hash)})
 }
 
 // upload handles POST /api/me/avatar. The body is the image itself (PNG,

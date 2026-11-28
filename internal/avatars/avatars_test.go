@@ -159,6 +159,7 @@ func (e *env) get(t *testing.T, c *http.Client, path string, hdr ...string) (*ht
 type avatarJSON struct {
 	Avatar *avatars.Info `json:"avatar"`
 	Name   string        `json:"name"`
+	User   string        `json:"username"`
 }
 
 func (e *env) ok(t *testing.T, body []byte) *avatars.Info {
@@ -421,7 +422,7 @@ func TestRemoveAndAudit(t *testing.T) {
 	}
 	res, out := e.get(t, e.c, "/api/me/avatar")
 	var s avatarJSON
-	if res.StatusCode != 200 || json.Unmarshal(out, &s) != nil || s.Avatar != nil || s.Name != "ann" {
+	if res.StatusCode != 200 || json.Unmarshal(out, &s) != nil || s.Avatar != nil || s.Name != "ann" || s.User != "ann" {
 		t.Errorf("status: %d %s", res.StatusCode, out)
 	}
 }

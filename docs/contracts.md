@@ -210,7 +210,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /api/unfurl/{id}[?board=]` → `UnfurlJSON` | viewer on a board that shows it (`board` narrows the check to that board) | M5 |
 | `GET /u/{assetId}` | viewer (session or view link) on a board that shows its unfurl; every refusal is `404` | M5 |
 | `GET /api/projects/{p}/export[?include=permissions][&check=1]`, `POST /api/import[?addMembers=1]` (see Export and import) | project owner or site admin / session | M6 |
-| `GET /api/me/avatar` → `{"name","avatar":{"url","url256","hash"}|null}`, `POST /api/me/avatar` (the image as the body), `DELETE /api/me/avatar` (see Avatars) | session | avatars |
+| `GET /api/me/avatar` → `{"name","username","avatar":{"url","url256","hash"}|null}`, `POST /api/me/avatar` (the image as the body), `DELETE /api/me/avatar` (see Avatars) | session | avatars |
 | `GET /avatars/{userId}/{size}?v={hash}`, size `64` or `256` (see Avatars) | session | avatars |
 | `GET /healthz` | public | M0 |
 

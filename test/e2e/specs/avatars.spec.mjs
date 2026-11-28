@@ -52,32 +52,86 @@ function makePng(w, h) {
   return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-async function shot(page, name) {
+// Takes target (default: the page) in light and dark. Toasts are not part of the picture, and the kit fades
+// colours when the theme changes.
+async function shot(page, name, target = page, { hover = false } = {}) {
   mkdirSync(SHOTS, { recursive: true });
-  // Toasts are not part of the picture, and the kit fades colours when the theme changes.
   await page.evaluate(() => document.querySelectorAll(".pb-toast").forEach((t) => t.remove()));
+  if (!hover) await page.mouse.move(0, 0); // no stray hover state in the picture
   for (const scheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
     await page.waitForTimeout(600);
-    await page.screenshot({ path: new URL(`avatars-${name}-${scheme}.png`, SHOTS).pathname.replace(/^\/([A-Za-z]:)/, "$1") });
+    const path = fileURLToPath(new URL("avatars-" + name + "-" + scheme + ".png", SHOTS));
+    if (target === page) {
+      await page.screenshot({ path });
+      continue;
+    }
+    const b = await target.boundingBox();
+    b.y += await page.evaluate(() => window.scrollY); // boundingBox is viewport-relative, the clip is page-relative
+    const pad = 24;
+    const vp = page.viewportSize();
+    const x = Math.max(0, b.x - pad);
+    await page.screenshot({ path, clip: { x, y: Math.max(0, b.y - pad), width: Math.min(vp.width - x, b.width + 2 * pad), height: b.height + 2 * pad }, fullPage: true });
   }
 }
 
+// A file drag over / drop on locator, as the browser delivers them.
+async function drag(locator, type, file) {
+  await locator.evaluate(
+    (el, { type, file }) => {
+      const dt = new DataTransfer();
+      if (file) dt.items.add(new File([Uint8Array.from(atob(file.b64), (c) => c.charCodeAt(0))], file.name, { type: file.mime }));
+      else dt.items.add(new File(["x"], "x.png", { type: "image/png" }));
+      el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+    },
+    { type, file: file && { name: file.name, mime: file.mime, b64: file.buffer.toString("base64") } },
+  );
+}
+
 test("upload in settings, then another person's strip shows the picture", async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const { pageA: ann, pageB: bob } = await twoContexts(browser);
   await login(ann, ADMIN);
   try {
-    await test.step("settings: a wrong file is refused, a picture is cropped and shown", async () => {
+    await test.step("settings: the avatar is the focus, a drop highlights it, a pick previews in it", async () => {
       await ann.goto("/settings");
       const sec = ann.locator("[data-avatar-settings]");
       await expect(sec).toBeVisible();
-      await expect(sec.locator("[data-avatar-now] img")).toHaveCount(0);
-      await expect(sec.locator("[data-avatar-remove]")).toBeHidden();
+      const now = sec.locator("[data-avatar-now]");
+      const stage = sec.locator("[data-avatar-drop]");
 
+      // Empty: big initials (uppercase, centred) on the ring, who this is, and one Upload button.
+      await expect(sec.locator("[data-avatar-name]")).toHaveText(/\S/);
+      await expect(sec.locator("[data-avatar-user]")).toHaveText("@" + ADMIN.username);
+      await expect(now).toHaveText(/\S/);
+      await expect(now).toHaveCSS("text-transform", "uppercase");
+      const box = await now.boundingBox();
+      expect(Math.round(box.width)).toBe(128);
+      expect(Math.round(box.height)).toBe(128);
+      await expect(now).toHaveCSS("border-radius", /999px|50%|64px/);
+      await expect(now.locator("img")).toHaveCount(0);
+      await expect(sec.locator("[data-avatar-pick-label]")).toHaveText("Upload photo");
+      await expect(sec.locator("[data-avatar-remove]")).toBeHidden();
+      await sec.scrollIntoViewIfNeeded();
+      await shot(ann, "settings-empty", sec);
+
+      // A file dragged over the avatar highlights it and says so on the avatar.
+      await drag(stage, "dragenter");
+      await expect(stage).toHaveAttribute("data-state", "over");
+      await expect(sec.locator(".loom-avset__veil--drop")).toBeVisible();
+      await expect(sec.locator(".loom-avset__veil--drop")).toHaveText("Drop to upload");
+      await shot(ann, "settings-drop", sec);
+      await drag(stage, "dragleave");
+      await expect(stage).toHaveAttribute("data-state", "idle");
+
+      // Wrong type and too big: a kit field error under the buttons, nothing changes.
       await sec.locator("[data-avatar-input]").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
       await expect(sec.locator("[data-avatar-error]")).toContainText("PNG, JPEG, WebP or GIF");
+      await expect(sec.locator("[data-avatar-error]")).toHaveClass(/pb-field__error/);
+      await expect(sec.locator("[data-avatar-pending]")).toBeHidden();
+      await sec.locator("[data-avatar-input]").setInputFiles({ name: "huge.png", mimeType: "image/png", buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
+      await expect(sec.locator("[data-avatar-error]")).toContainText("too large");
 
       // A text file renamed .png passes the browser's type check but not the server's sniffing.
       await sec.locator("[data-avatar-input]").setInputFiles({ name: "page.png", mimeType: "image/png", buffer: Buffer.from("<html><script>alert(1)</script></html>") });
@@ -85,18 +139,51 @@ test("upload in settings, then another person's strip shows the picture", async 
       await sec.locator("[data-avatar-save]").click();
       await expect(sec.locator("[data-avatar-error]")).toContainText("PNG, JPEG, WebP or GIF");
       await sec.locator("[data-avatar-cancel]").click();
-
-      await sec.locator("[data-avatar-input]").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: makePng(600, 300) });
-      await expect(sec.locator("[data-avatar-pending]")).toBeVisible();
+      await expect(now.locator("img")).toHaveCount(0);
       await expect(sec.locator("[data-avatar-error]")).toBeHidden();
-      await shot(ann, "settings-preview");
+
+      // Dropping a real picture on the avatar previews it IN the large avatar; Save photo and Cancel replace Upload.
+      const me = { name: "me.png", mime: "image/png", buffer: makePng(600, 300) };
+      await drag(stage, "drop", me);
+      const preview = sec.locator("[data-avatar-now] img");
+      await expect(preview).toHaveAttribute("src", /^blob:/);
+      await expect.poll(() => preview.evaluate((i) => i.complete && i.naturalWidth)).toBe(600);
+      const pb = await preview.boundingBox();
+      expect(Math.round(pb.width)).toBe(128); // the crop fills the large circular avatar itself
+      expect(Math.round(pb.height)).toBe(128);
+      await expect(preview).toHaveCSS("border-radius", /999px|50%|64px/); // clipped to the circle
+      await expect(stage).toHaveAttribute("data-state", "picked");
+      await expect(sec.locator("[data-avatar-save]")).toHaveText("Save photo");
+      await expect(sec.locator("[data-avatar-cancel]")).toBeVisible();
+      await expect(sec.locator("[data-avatar-idle]")).toBeHidden();
+      await expect(sec.locator("[data-avatar-error]")).toBeHidden();
+      await shot(ann, "settings-preview", sec);
+
+      // Save: the toast, then the saved image (256 px from the server) replaces the preview.
       await sec.locator("[data-avatar-save]").click();
+      await expect(ann.locator(".pb-toast")).toContainText("Profile picture updated");
       const img = sec.locator("[data-avatar-now] img");
       await expect(img).toHaveAttribute("src", /^\/avatars\/[a-z2-7]{16}\/256\?v=[0-9a-f]{16}$/);
       await expect.poll(() => img.evaluate((i) => i.complete && i.naturalWidth)).toBe(256);
+      await expect(stage).toHaveAttribute("data-state", "idle");
       await expect(sec.locator("[data-avatar-pending]")).toBeHidden();
+      await expect(sec.locator("[data-avatar-pick-label]")).toHaveText("Change photo");
       await expect(sec.locator("[data-avatar-remove]")).toBeVisible();
-      await shot(ann, "settings");
+      await shot(ann, "settings-set", sec);
+
+      // Hovering the avatar shows the edit overlay.
+      await sec.locator("[data-avatar-frame]").hover();
+      await expect(sec.locator(".loom-avset__veil--edit")).toHaveCSS("opacity", "1");
+      await shot(ann, "settings-hover", sec, { hover: true });
+
+      // At phone width the avatar sits above the text, centred.
+      await ann.setViewportSize({ width: 390, height: 844 });
+      const [ab, nb] = [await now.boundingBox(), await sec.locator("[data-avatar-name]").boundingBox()];
+      expect(nb.y).toBeGreaterThan(ab.y + ab.height - 1);
+      expect(Math.abs(ab.x + ab.width / 2 - 195)).toBeLessThan(40);
+      await sec.scrollIntoViewIfNeeded();
+      await shot(ann, "settings-phone", sec);
+      await ann.setViewportSize({ width: 1280, height: 900 });
     });
 
     const board = await newBoard(ann);
