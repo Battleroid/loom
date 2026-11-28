@@ -7,7 +7,6 @@ package admin
 import (
 	"context"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -425,7 +424,8 @@ func (s *Service) updateMe(w http.ResponseWriter, r *http.Request) {
 }
 
 // changePassword handles POST /api/me/password {"current","new"}. It ends
-// every other session of the user. Accounts without a password (SSO only)
+// every session of the user, this one included, and gives this browser a
+// fresh session cookie. Accounts without a password (SSO only)
 // can't set one here.
 func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -478,15 +478,22 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	keep, _ := hex.DecodeString(p.SessionID)
+	// Every session ends, this one too: the browser that made the change
+	// gets a fresh one, so a copy of its old cookie is worth nothing.
+	actor := accounts.Actor(r)
+	var fresh string
 	err = s.d.DB.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?`, hash, db.Millis(s.now()), p.UserID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id != ?`, p.UserID, keep); err != nil {
+		if err := s.d.Accounts.Sessions().RevokeAllTx(ctx, tx, p.UserID); err != nil {
 			return err
 		}
-		a := accounts.Actor(r)
+		var err error
+		if fresh, err = s.d.Accounts.Sessions().Create(ctx, tx, p.UserID, actor.IP, r.UserAgent()); err != nil {
+			return err
+		}
+		a := actor
 		a.Action, a.Target = "user.password_change", "user:"+p.UserID
 		return accounts.AuditTx(ctx, tx, a)
 	})
@@ -495,6 +502,7 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pw.Reset("pw:" + p.UserID)
+	s.d.Accounts.SetSessionCookie(w, fresh)
 	// The signed-out sessions may have boards open: close their sockets.
 	// (This session's own board tabs close too, and reopen on reload.)
 	s.d.Kick.User(ctx, p.UserID)

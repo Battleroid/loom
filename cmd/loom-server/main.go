@@ -28,6 +28,7 @@ func main() {
 const usage = `usage:
   loom-server [serve]
   loom-server admin create-user --username U [--email E] [--admin] [--keep-password] --password-stdin
+  loom-server admin reset-password --username U [--keep-password] --password-stdin
   loom-server healthcheck
   loom-server unfurl-check URL...
   loom-server export --project ID|SLUG --out FILE.zip [--include-permissions] [--stale-ok]

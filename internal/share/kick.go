@@ -21,6 +21,12 @@ type Sidecar interface {
 // never fails the request that changed access.
 const KickTimeout = 3 * time.Second
 
+// KickBackoff is the wait before each retry of a failed kick. A kick lost
+// to a busy sidecar would leave a revoked socket open, so a failure is
+// tried again (in the background) this many times, each retry judged by
+// the access as it is then.
+var KickBackoff = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
+
 // Kicker tells the sidecar to close sockets whose access changed
 // (docs/contracts.md, "Internal API: sync"). Every method runs after the
 // change has committed, and logs failures instead of returning them.
@@ -36,6 +42,8 @@ type Kicker struct {
 	store   *Store
 	log     *slog.Logger
 	recheck time.Duration
+	backoff []time.Duration
+	pending sync.WaitGroup // repeats and retries still to run
 }
 
 // Recheck is how long after a kick it is repeated: past the last moment a
@@ -44,48 +52,96 @@ const Recheck = tickets.TTL + 2*time.Second
 
 // NewKicker returns a kicker. sc may be nil (no sidecar: nothing is sent).
 func NewKicker(sc Sidecar, rs *access.Resolver, st *Store, log *slog.Logger) *Kicker {
-	return &Kicker{sc: sc, access: rs, store: st, log: log, recheck: Recheck}
+	return &Kicker{sc: sc, access: rs, store: st, log: log, recheck: Recheck, backoff: KickBackoff}
 }
 
 // SetRecheck changes the repeat delay; 0 turns repeats off (tests).
 func (k *Kicker) SetRecheck(d time.Duration) { k.recheck = d }
 
+// SetBackoff changes the retry delays; nil turns retries off (tests).
+func (k *Kicker) SetBackoff(d []time.Duration) { k.backoff = d }
+
+// Wait blocks until every scheduled repeat and retry has run, or ctx ends.
+// The admin CLI calls it before exiting, so its kicks are not cut short.
+func (k *Kicker) Wait(ctx context.Context) error {
+	if k == nil {
+		return nil
+	}
+	done := make(chan struct{})
+	go func() { k.pending.Wait(); close(done) }()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// later runs fn after d, counted in pending.
+func (k *Kicker) later(d time.Duration, fn func()) {
+	k.pending.Add(1)
+	time.AfterFunc(d, func() {
+		defer k.pending.Done()
+		fn()
+	})
+}
+
 func (k *Kicker) send(ctx context.Context, boardID string, kk syncclient.Kick) {
 	if k == nil || k.sc == nil {
 		return
 	}
-	k.post(ctx, boardID, kk)
+	if err := k.post(ctx, boardID, kk); err != nil {
+		k.retry(boardID, kk, 0)
+	}
 	if k.recheck > 0 && !(kk.LinkID != "" && kk.NewRole != "") { // a guest-upgrade nudge needs no repeat
-		time.AfterFunc(k.recheck, func() { k.again(boardID, kk) })
+		k.later(k.recheck, func() { k.attempt(boardID, kk, 0) })
 	}
 }
 
-func (k *Kicker) post(ctx context.Context, boardID string, kk syncclient.Kick) {
+// retry schedules retry n (0-based) of a failed kick, if any are left.
+func (k *Kicker) retry(boardID string, kk syncclient.Kick, n int) {
+	if n < len(k.backoff) {
+		k.later(k.backoff[n], func() { k.attempt(boardID, kk, n+1) })
+	}
+}
+
+// attempt sends a repeat or a retry, judged by the access now, and
+// schedules retry n if it fails.
+func (k *Kicker) attempt(boardID string, kk syncclient.Kick, n int) {
+	if err := k.again(boardID, kk); err != nil {
+		k.retry(boardID, kk, n)
+	}
+}
+
+func (k *Kicker) post(ctx context.Context, boardID string, kk syncclient.Kick) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), KickTimeout)
 	defer cancel()
-	if err := k.sc.Kick(ctx, boardID, kk); err != nil {
+	err := k.sc.Kick(ctx, boardID, kk)
+	if err != nil {
 		k.log.WarnContext(ctx, "sync kick failed", "board", boardID, "user", kk.UserID, "link", kk.LinkID, "all", kk.All, "err", err)
 	}
+	return err
 }
 
-// again repeats a kick after the ticket window, judged by the access as it
-// is now.
-func (k *Kicker) again(boardID string, kk syncclient.Kick) {
+// again sends a kick once more (a repeat after the ticket window, or a
+// retry), judged by the access as it is now: a user is told their current
+// role, and a board-wide close is sent only while the board is still gone.
+func (k *Kicker) again(boardID string, kk syncclient.Kick) error {
 	ctx := context.Background()
 	switch {
 	case kk.UserID != "":
 		role, err := k.access.UserRole(ctx, kk.UserID, boardID)
 		if err != nil {
 			k.log.Warn("kick recheck", "board", boardID, "user", kk.UserID, "err", err)
-			return
+			return err
 		}
 		kk.NewRole = string(role)
 	case kk.All:
 		if _, err := k.access.Resolve(ctx, nil, nil, boardID); !errors.Is(err, access.ErrNotFound) {
-			return // the board is back (or unreadable): nothing to repeat
+			return nil // the board is back (or unreadable): nothing to repeat
 		}
 	}
-	k.post(ctx, boardID, kk)
+	return k.post(ctx, boardID, kk)
 }
 
 // parallel runs fn(0..n-1), a few at a time.
@@ -255,4 +311,22 @@ func (k *Kicker) UserEverywhere(ctx context.Context, userID string) Roles {
 		return nil
 	}
 	return k.Snapshot(ctx, Pairs(boards, []string{userID}))
+}
+
+// UserNow tells the sidecar userID's role as it is now on every live board:
+// no role left closes their sockets (4003), any role makes them reconnect
+// with a fresh ticket (4012). It needs no snapshot from before the change,
+// so it suits changes that reach every board in ways that are awkward to
+// predict: an SSO demotion, or a sign-out that leaves other sessions open
+// (the signed-out browser then gets no ticket, the others reconnect once).
+func (k *Kicker) UserNow(ctx context.Context, userID string) {
+	if k == nil {
+		return
+	}
+	boards, err := k.store.AllBoards(ctx)
+	if err != nil {
+		k.log.WarnContext(ctx, "kick user: list boards", "err", err)
+		return
+	}
+	k.Expired(ctx, Pairs(boards, []string{userID}))
 }

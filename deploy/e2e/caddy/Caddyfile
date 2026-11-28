@@ -1,7 +1,29 @@
+# Secrets that ride in URLs: share tokens (/s/<token>), socket tickets (?t=), setup tokens,
+# OIDC code/state and the login "next" (which can itself be a /s/ path). Redacted from the request URI
+# and the Referer in every log line. Applied to the access log and, through the global "log" below,
+# the default logger that carries the error log (http.log.error), whose lines repeat the request.
+(redact) {
+	format filter {
+		request>uri multi_regexp {
+			regexp "/s/[^/?#]+" "/s/REDACTED"
+			regexp "([?&](?:t|token|code|state|next)=)[^&#]*" "${1}REDACTED"
+		}
+		request>headers>Referer multi_regexp {
+			regexp "/s/[^/?#]+" "/s/REDACTED"
+			regexp "([?&](?:t|token|code|state|next)=)[^&#]*" "${1}REDACTED"
+		}
+	}
+}
+
 {
 	admin off
 	auto_https disable_redirects
 	skip_install_trust
+
+	# Runtime and error logs (http.log.error) go to the default logger.
+	log {
+		import redact
+	}
 }
 
 https://loom-e2e.test:8443 {
@@ -12,5 +34,8 @@ https://loom-e2e.test:8443 {
 	}
 	handle {
 		reverse_proxy loom:8080
+	}
+	log {
+		import redact
 	}
 }

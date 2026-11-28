@@ -15,7 +15,7 @@ rand() { head -c 36 /dev/urandom | base64 | tr -d '/+=\n' | head -c 40; }
 export E2E_IMAGE E2E_SYNC_IMAGE
 export E2E_UID="$(id -u)" E2E_GID="$(id -g)"
 export E2E_SECRET_KEY="$(rand)$(rand)" E2E_SYNC_SECRET="$(rand)$(rand)"
-ADMIN_PW="$(rand)" BOB_PW="$(rand)"
+ADMIN_PW="$(rand)" BOB_PW="$(rand)" CAROL_PW="$(rand)"
 
 dc() { docker compose -p "$E2E_PROJECT" -f deploy/e2e/compose.yml "$@"; }
 pw() {
@@ -24,6 +24,7 @@ pw() {
     -e BASE_URL=https://loom-e2e.test:8443 \
     -e E2E_ADMIN_USER=e2e-admin -e E2E_ADMIN_PASSWORD="$ADMIN_PW" \
     -e E2E_BOB_USER=e2e-bob -e E2E_BOB_PASSWORD="$BOB_PW" \
+    -e E2E_CAROL_USER=e2e-carol -e E2E_CAROL_PASSWORD="$CAROL_PW" -e E2E_CAROL_OLD_PASSWORD="old-$CAROL_PW" \
     "$PW_IMAGE" npx playwright test "$@"
 }
 # The loom log is kept in test/e2e/out/loom.log (gitignored) for checks after the run,
@@ -46,6 +47,9 @@ printf '%s\n' "$ADMIN_PW" | dc exec -T loom loom-server admin create-user \
   --username e2e-admin --email e2e-admin@e2e.invalid --admin --keep-password --password-stdin || exit 1
 printf '%s\n' "$BOB_PW" | dc exec -T loom loom-server admin create-user \
   --username e2e-bob --email e2e-bob@e2e.invalid --keep-password --password-stdin || exit 1
+# sec-auth.spec.mjs checks the recovery path: carol's password is reset by the CLI (to a temporary one).
+printf '%s\n' "old-$CAROL_PW" | dc exec -T loom loom-server admin create-user --username e2e-carol --keep-password --password-stdin || exit 1
+printf '%s\n' "$CAROL_PW" | dc exec -T loom loom-server admin reset-password --username e2e-carol --password-stdin || exit 1
 
 # shellcheck disable=SC2086
 pw --project=main ${E2E_ARGS:-}

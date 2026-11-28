@@ -41,13 +41,14 @@ type Service struct {
 	oidc     *oidcFlow // nil when SSO is not configured
 	setup    *setup
 	lim      limits
+	kick     Kicker // nil until SetKicker
 
 	cookieSession, cookieOIDC string
 }
 
 type limits struct {
 	loginIP      *ratelimit.Limiter // attempts per client address
-	loginAccount *ratelimit.Limiter // failed attempts per submitted name
+	loginAccount *ratelimit.Limiter // failed attempts per (account, address); unknown names per (name, address)
 	oidc         *ratelimit.Limiter
 	setup        *ratelimit.Limiter
 }
@@ -75,9 +76,43 @@ func New(d Deps) (*Service, error) {
 		if s.oidc, err = newOIDCFlow(d.Cfg, d.OIDCClient); err != nil {
 			return nil, err
 		}
+		if d.Cfg.OIDC.AutoProvision && len(d.Cfg.OIDC.AllowedGroups) == 0 {
+			d.Log.Warn("LOOM_OIDC_AUTO_PROVISION is on and LOOM_OIDC_ALLOWED_GROUPS is empty: every account the provider has can create a loom account by signing in",
+				"provider", d.Cfg.OIDC.Name)
+		}
 	}
 	s.setup = newSetup()
 	return s, nil
+}
+
+// Kicker is what accounts needs from the sync kicker (share.Kicker), which
+// is built after this service: close a user's sockets everywhere (User),
+// or tell every board their role as it is now (UserNow).
+type Kicker interface {
+	User(ctx context.Context, userID string)
+	UserNow(ctx context.Context, userID string)
+}
+
+// SetKicker wires the sync kicker in (internal/app). Until then, and with
+// nil, nothing is kicked.
+func (s *Service) SetKicker(k Kicker) { s.kick = k }
+
+func (s *Service) kickUser(ctx context.Context, uid string) {
+	if s.kick != nil {
+		s.kick.User(ctx, uid)
+	}
+}
+
+func (s *Service) kickUserNow(ctx context.Context, uid string) {
+	if s.kick != nil {
+		s.kick.UserNow(ctx, uid)
+	}
+}
+
+// SetSessionCookie sets the session cookie to raw, a value from
+// Sessions.Create (a password change rotates the session this way).
+func (s *Service) SetSessionCookie(w http.ResponseWriter, raw string) {
+	s.setCookie(w, s.cookieSession, raw, SessionAbsolute)
 }
 
 // Store returns the account store.

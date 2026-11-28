@@ -33,12 +33,14 @@ LOOM_OIDC_NAME=Gitea                               # button label
 Optional:
 
 ```sh
-LOOM_OIDC_AUTO_PROVISION=true         # create accounts for new Gitea users (default true)
+LOOM_OIDC_AUTO_PROVISION=true         # create accounts for new Gitea users (default true; see below)
 LOOM_OIDC_ALLOWED_GROUPS=family       # only these Gitea orgs/teams may sign in
 LOOM_OIDC_ADMIN_GROUPS=family:owners  # these orgs/teams are loom admins
 LOOM_OIDC_LINK_BY_EMAIL=false         # read "Existing local accounts" first
 LOOM_PASSWORD_LOGIN=true              # false: Gitea only
 ```
+
+With `LOOM_OIDC_AUTO_PROVISION` on (the default) and no `LOOM_OIDC_ALLOWED_GROUPS`, **anyone with an account on the Gitea instance** gets a loom account by signing in, and loom logs a warning at startup saying so. On a Gitea with open registration that is anyone at all, so set `LOOM_OIDC_ALLOWED_GROUPS`, or turn provisioning off and create accounts yourself.
 
 Restart loom. It fetches `https://git.example.com/.well-known/openid-configuration` on the first sign-in, not at startup, so loom starts even when Gitea is down; the button answers "Gitea is not reachable" until it is back. Gitea writes its issuer with a trailing slash; either spelling works in `LOOM_OIDC_ISSUER`.
 
@@ -53,15 +55,24 @@ Gitea sends a `groups` claim listing:
 
 Use those strings in `LOOM_OIDC_ALLOWED_GROUPS` and `LOOM_OIDC_ADMIN_GROUPS` (comma separated). Gitea may send groups only in its userinfo response; loom fetches userinfo when the ID token has no `groups` claim.
 
-With `LOOM_OIDC_ADMIN_GROUPS` set, loom recomputes an SSO user's site role at every SSO sign-in: members of those groups are admins, everyone else is a user. Removing someone from the admin team demotes them the next time they sign in, and the demotion ends their other sessions. The mapping never demotes the last active admin; it keeps the role and logs a warning. Roles are read only at sign-in: an admin removed from the team keeps admin rights in sessions they already have until they sign in again or the session ends.
+With `LOOM_OIDC_ADMIN_GROUPS` set, loom recomputes an SSO user's site role at every SSO sign-in: members of those groups are admins, everyone else is a user. Removing someone from the admin team demotes them the next time they sign in, and the demotion ends their other sessions. The mapping never demotes the last active admin; it keeps the role and logs a warning. A demotion also makes their open boards reconnect with the new role.
 
-Removing someone from `LOOM_OIDC_ALLOWED_GROUPS` refuses their next Gitea sign-in and ends their sessions.
+Removing someone from `LOOM_OIDC_ALLOWED_GROUPS` refuses their next Gitea sign-in, ends their sessions and closes their open boards.
+
+**Group changes take effect at the next sign-in.** loom learns about groups only when someone signs in with Gitea; it keeps no Gitea tokens, so it can't ask Gitea in between. Someone removed from a team or an organisation keeps what they had in sessions they already have until they sign in with Gitea again or the session ends (30 days unused, 90 at most). For immediate effect, also **disable** the user in **Users** (`/admin/users`): that ends every session and closes their open boards at once.
 
 ## Existing local accounts
 
 A Gitea sign-in never takes over a local account with the same username: a Gitea user `ann` arriving when a local `ann` exists becomes `ann-2`.
 
-`LOOM_OIDC_LINK_BY_EMAIL=true` signs a Gitea user into a local account with the same verified address only when that account has no password (one an admin created with an email and no password). Accounts with a password are never linked by email: whoever set the password might not own the address, and would keep a way into the account that person's Gitea sign-in then lands in.
+`LOOM_OIDC_LINK_BY_EMAIL=true` signs a Gitea user with a verified address into the local account with the same address, but only when that account has **no password** and its own address is **verified** in loom. Both are needed:
+
+- **No password**, because whoever set the password might not own the address, and would keep a way into the account that the address's owner then signs in to.
+- **A verified address**, because otherwise anyone who could type the address into an account (an admin making a typo, say) would hand it to whoever owns that address at Gitea.
+
+In practice few accounts qualify. Accounts made at `/setup` or with `loom-server admin create-user` always have a password. Accounts an admin makes in **Users** without a password (possible only while password sign-in is off) have an address that counts as unverified. So linking by email mostly fires for an account an earlier SSO sign-in created (its address came from the provider), for example when `LOOM_OIDC_ISSUER` changes and the old identity no longer matches.
+
+Gitea's `email_verified` claim may not mean that anyone confirmed the address: depending on how the Gitea instance is set up, it can report an address as verified that no one ever proved they own. Turn linking on only if you trust the addresses your Gitea reports.
 
 ## SSO only
 
@@ -70,6 +81,8 @@ To turn password sign-in off, set `LOOM_PASSWORD_LOGIN=false` (it needs `LOOM_OI
 ## First admin with Gitea only
 
 With `LOOM_PASSWORD_LOGIN=false` there is no first-run setup page. Put the people who should run loom in a team and list it in `LOOM_OIDC_ADMIN_GROUPS`; their first sign-in makes them admins.
+
+With password sign-in on, the first account is always the operator's: until it exists (through `/setup` or `loom-server admin create-user`), a Gitea sign-in is refused with "loom isn't set up yet", so nobody can take the first-admin slot by signing in early.
 
 ## Troubleshooting
 
@@ -81,4 +94,5 @@ With `LOOM_PASSWORD_LOGIN=false` there is no first-run setup page. Put the peopl
 | "expired or was started in another tab" | The sign-in took over 10 minutes, or cookies are blocked for the loom host. |
 | "not in a group that may use loom" | The user is in none of `LOOM_OIDC_ALLOWED_GROUPS`. |
 | "No account here uses this Gitea account" | `LOOM_OIDC_AUTO_PROVISION=false` and no account is linked. |
+| "loom isn't set up yet" | Password sign-in is on and no account exists. Finish `/setup` (the link is in the server log) or run `loom-server admin create-user` first. |
 | "already uses this email address and has a password" | `LOOM_OIDC_LINK_BY_EMAIL` found a local account with a password. Sign in with the password. |
