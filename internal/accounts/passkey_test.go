@@ -543,3 +543,104 @@ func TestPasskeySignInRefused(t *testing.T) {
 		t.Fatalf("disabled account: %d", st)
 	}
 }
+
+func TestPasskeyBackupFlags(t *testing.T) {
+	e := newMFAEnv(t)
+	e.user("ann", auth.RoleUser)
+	b := newBrowser(t, e.s)
+	b.mustLogin("ann")
+	synced := newAuthenticator(e)
+	synced.BackupEligible, synced.BackupState, synced.Counting = true, true, false
+	b.mustAddPasskey(synced, map[string]string{"current": pw})
+
+	var be, bs bool
+	var count int64
+	var transports string
+	_ = e.s.App.DB.R.QueryRow(`SELECT backup_eligible, backup_state, sign_count, transports FROM webauthn_credentials`).Scan(&be, &bs, &count, &transports)
+	if !be || !bs || count != 0 || transports != `["internal"]` {
+		t.Fatalf("stored: be=%v bs=%v count=%d transports=%s", be, bs, count, transports)
+	}
+	if _, body := b.get("/settings"); !strings.Contains(body, `<span class="pb-icon"></span>synced</span>`) {
+		t.Fatal("no synced badge")
+	}
+	// A synced passkey reports 0 every time: sign-ins in a row work.
+	for i := range 2 {
+		if status, out := newBrowser(t, e.s).passkeyLogin(synced, "/"); status != http.StatusOK {
+			t.Fatalf("synced sign-in %d: %d %v", i, status, out)
+		}
+	}
+	// A key that is neither discoverable nor synced is a security key.
+	key := newAuthenticator(e)
+	key.ResidentKey = false
+	for range 2 {
+		b.mustAddPasskey(key, map[string]string{"current": pw, "passkey": b.proof(synced)})
+		key.Credentials = nil // the next one is another key
+	}
+	if n := passkeyNames(t, e.s); n != "Passkey,Security key,Security key 2" {
+		t.Fatalf("names %q", n)
+	}
+	// The backup state may change, and is kept.
+	synced.Credentials[0].BackupState = false
+	if status, _ := newBrowser(t, e.s).passkeyLogin(synced, "/"); status != http.StatusOK {
+		t.Fatalf("after the backup state changed: %d", status)
+	}
+	_ = e.s.App.DB.R.QueryRow(`SELECT backup_state FROM webauthn_credentials ORDER BY id LIMIT 1`).Scan(&bs)
+	if bs {
+		t.Fatal("backup_state not updated")
+	}
+	// Backup eligibility can't.
+	synced.Credentials[0].BackupEligible = false
+	if status, _ := newBrowser(t, e.s).passkeyLogin(synced, "/"); status != http.StatusUnauthorized {
+		t.Fatalf("backup eligibility flipped: %d", status)
+	}
+}
+
+// The first passkey, like the first factor of any kind, signs the user
+// out elsewhere and closes those sockets; the second changes nothing.
+func TestPasskeyFirstEndsOtherSessions(t *testing.T) {
+	e := newMFAEnv(t)
+	ann := e.user("ann", auth.RoleUser)
+	k := &kickRecorder{}
+	e.s.App.Accounts.SetKicker(k)
+	here, there := newBrowser(t, e.s), newBrowser(t, e.s)
+	here.mustLogin("ann")
+	there.mustLogin("ann")
+	a := newAuthenticator(e)
+	codes := here.mustAddPasskey(a, map[string]string{"current": pw})
+	if len(codes) != 10 || here.whoami() != "ann" || there.whoami() != "" {
+		t.Fatalf("first passkey: %d codes, here %q, there %q", len(codes), here.whoami(), there.whoami())
+	}
+	if u, n := k.take(); len(u) != 0 || len(n) != 1 || n[0] != ann.ID {
+		t.Fatalf("first passkey kicks: user %v, now %v", u, n)
+	}
+	there.passwordStep("ann")
+	there.mfaPasskey(a)
+	if again := here.mustAddPasskey(newAuthenticator(e), map[string]string{"current": pw, "passkey": here.proof(a)}); len(again) != 0 {
+		t.Fatal("codes made again")
+	}
+	if there.whoami() != "ann" {
+		t.Fatal("the second passkey ended the other session")
+	}
+	if u, n := k.take(); len(u)+len(n) != 0 {
+		t.Fatalf("second passkey kicked: %v %v", u, n)
+	}
+	if f := factorsOf(t, e.s, ann.ID); f.Passkeys != 2 || f.RecoveryLeft != 10 {
+		t.Fatalf("factors %+v", f)
+	}
+}
+
+func TestPasskeyBeginLimit(t *testing.T) {
+	e := newMFAEnv(t)
+	b := newBrowser(t, e.s)
+	for i := range 30 {
+		if status, _ := b.ceremony("/login/passkey/begin", nil); status != http.StatusOK {
+			t.Fatalf("begin %d: %d", i, status)
+		}
+	}
+	if status, _ := b.ceremony("/login/passkey/begin", nil); status != http.StatusTooManyRequests {
+		t.Fatalf("begin 31: %d, want 429", status)
+	}
+	// Its own budget: the password one is untouched.
+	e.user("ann", auth.RoleUser)
+	b.mustLogin("ann")
+}

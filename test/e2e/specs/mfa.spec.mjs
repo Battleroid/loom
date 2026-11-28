@@ -5,7 +5,7 @@
 // (CDP WebAuthn) and signs in with it, and then an admin resets it all.
 // e2e-admin and e2e-bob are never enrolled: later specs sign in as them.
 import { createHmac } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, ADMIN, login, twoContexts } from "../helpers.mjs";
@@ -45,7 +45,10 @@ function codes(secret) {
       for (;;) {
         const cur = Math.floor(Date.now() / 1000 / 30);
         const step = Math.max(last + 1, cur - 1);
-        if (step <= cur + 1) {
+        // The previous step leaves the window at the next rollover: not
+        // within 3 s of it.
+        const left = 30 - ((Date.now() / 1000) % 30);
+        if (step <= cur + 1 && !(step === cur - 1 && left < 3)) {
           last = step;
           return totp(secret, step);
         }
@@ -136,6 +139,14 @@ test("TOTP, recovery codes and passkeys as a second factor; an admin resets them
     recovery = await codesDlg.locator("[data-mfa-codes] li").allTextContents();
     expect(recovery).toHaveLength(10);
     await shoot(page, "mfa-recovery-codes");
+    // Saving them: the download and the copy carry every code, one per line.
+    const [download] = await Promise.all([page.waitForEvent("download"), codesDlg.locator("[data-mfa-codes-download]").click()]);
+    const saved = await download.path().then((p) => readFileSync(p, "utf8"));
+    expect(download.suggestedFilename()).toMatch(/^loom-recovery-codes-.*\.txt$/);
+    for (const c of recovery) expect(saved).toContain(c);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await codesDlg.locator("[data-mfa-codes-copy]").click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(recovery.join("\n"));
     await codesDlg.locator("[data-mfa-codes-done]").click();
     await expect(page.locator("[data-mfa-state=totp-on]")).toBeVisible();
     await expect(page.locator("[data-mfa-recovery-left='10']")).toBeVisible();
@@ -212,6 +223,20 @@ test("TOTP, recovery codes and passkeys as a second factor; an admin resets them
     await page.locator("button[data-webauthn=mfa]").click();
     await page.waitForURL((u) => u.pathname === "/");
     await expect(page.locator(".loom-bar__user")).toHaveText(user.username);
+
+    // Rename it, then turn the app off with the passkey as the proof.
+    await page.goto("/settings#settings-2fa");
+    await page.locator("[data-mfa-passkey-row] [data-mfa-passkey-rename]").click();
+    const rename = page.locator("dialog#mfa-rename");
+    await rename.locator("input[name=name]").fill("Test laptop");
+    await rename.locator("[data-mfa-rename-go]").click();
+    await expect(page.locator("[data-mfa-passkey-row][data-passkey-name='Test laptop']")).toBeVisible();
+    await page.locator("[data-mfa-totp-remove]").click();
+    const offProof = page.locator("dialog#mfa-proof");
+    await offProof.locator("input[name=current]").fill(user.password);
+    await offProof.locator("[data-mfa-proof-passkey]").click();
+    await expect(page.locator("[data-mfa-state=totp-off]")).toBeVisible();
+    await expect(page.locator("[data-mfa-state=passkeys-on]")).toBeVisible();
   });
 
   await test.step("an admin resets the user's two-factor authentication", async () => {

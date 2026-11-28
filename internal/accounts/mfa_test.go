@@ -655,6 +655,8 @@ func TestAdminResetMFA(t *testing.T) {
 	b := newBrowser(t, e.s)
 	b.mustLogin("root")
 	path := "/api/admin/users/" + ann.ID + "/mfa/reset"
+	k := &kickRecorder{}
+	e.s.App.Accounts.SetKicker(k)
 
 	if st, _ := b.json("POST", path, map[string]string{"current": "not the password"}); st != http.StatusUnprocessableEntity {
 		t.Fatalf("reset with a wrong password: %d", st)
@@ -675,8 +677,31 @@ func TestAdminResetMFA(t *testing.T) {
 	if a.whoami() != "" || countAudit(t, e.s, "user.mfa_reset") != 1 {
 		t.Fatal("still signed in, or not audited")
 	}
+	if u, n := k.take(); len(u) != 1 || u[0] != ann.ID || len(n) != 0 {
+		t.Fatalf("reset kicks: user %v, now %v", u, n)
+	}
 	newBrowser(t, e.s).mustLogin("ann")
 	if _, body := b.get("/admin/users"); !strings.Contains(body, `data-mfa-state="off"`) {
 		t.Error("admin list doesn't show the state")
+	}
+}
+
+// With LOOM_PASSWORD_LOGIN=false there are no second factors: the settings
+// hide them, the API refuses, and passkey sign-in is off.
+func TestMFAOffWithoutPasswordLogin(t *testing.T) {
+	s, _ := ssoServer(t, testutil.Host("example.com"), testutil.Env("PASSWORD_LOGIN", "false"))
+	u := createUser(t, s, "ann", "ann@example.com", auth.RoleUser)
+	b := &browser{t: t, s: s, c: s.SignIn(t, u.ID)}
+	if _, body := b.get("/settings"); strings.Contains(body, "data-mfa") || strings.Contains(body, "settings-2fa") {
+		t.Error("settings show two-factor authentication")
+	}
+	if st, _ := b.json("POST", "/api/me/mfa/totp", map[string]string{"current": pw}); st != http.StatusForbidden {
+		t.Errorf("TOTP setup: %d", st)
+	}
+	if st, _ := newBrowser(t, s).ceremony("/login/passkey/begin", nil); st != http.StatusForbidden {
+		t.Errorf("passkey sign-in: %d", st)
+	}
+	if _, body := newBrowser(t, s).get("/login"); strings.Contains(body, "data-webauthn") {
+		t.Error("the sign-in page offers passkeys")
 	}
 }

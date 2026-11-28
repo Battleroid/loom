@@ -124,6 +124,8 @@ const codesDlg = document.getElementById('mfa-codes');
 function showCodes(codes) {
   const list = codesDlg.querySelector('[data-mfa-codes]');
   list.replaceChildren(...codes.map((c) => Object.assign(document.createElement('li'), { textContent: c })));
+  const copy = codesDlg.querySelector('[data-mfa-codes-copy]');
+  if (copy) copy.dataset.copyValue = codes.join('\n'); // the kit's Copy would join the items with nothing
   codesDlg.addEventListener('close', () => location.reload(), { once: true });
   codesDlg.showModal();
 }
