@@ -43,7 +43,7 @@ Every internal HTTP call, in either direction, carries `Authorization: Bearer <l
 ```
 
 - Exactly one of `u` and `l` is non-empty. `l` means a view-link guest, whose `r` is always `viewer`: anonymous, or (M1) signed in with no role of their own on the board (see Share links).
-- **The ticket window.** `exp` is 20 s (it was 60 s before the M1–M5 integration). A ticket minted just before a revoke, kick or role change can still open a socket until its `exp`, after the kick has gone out. Go narrows that window itself, best effort: every kick that removes access or changes a role is sent again `exp` + 2 s later (22 s), with the role as it is then (`{userId}` if none is left, else `{userId,newRole}`; `{linkId}` again for a revoked view link; `{all}` again only if the board is still gone). A socket opened on an old ticket is closed by the repeat; one opened on a fresh ticket at worst reconnects once more. The repeat is an in-memory timer, so a loom restart within those 22 s, or a failed call, loses it. The format and the vectors are unchanged, and the sidecar needs no change.
+- **The ticket window.** `exp` is 20 s (it was 60 s before the M1–M5 integration). A ticket minted just before a revoke, kick or role change can still open a socket until its `exp`, after the kick has gone out. Go narrows that window itself, best effort: every kick that removes access or changes a role is sent again `exp` + 2 s later (22 s), with the role as it is then (`{userId}` if none is left, else `{userId,newRole}`; `{linkId}` again for a revoked view link; `{all}` again only if the board is still gone). A socket opened on an old ticket is closed by the repeat; one opened on a fresh ticket at worst reconnects once more. A call that fails (the sidecar is down or too busy to answer in 3 s) is retried in the background after 1, 2, 4 and 8 s, each retry judged by the access at that moment like the repeat, and the repeat is retried the same way. Repeats and retries are in-memory timers, so a loom restart within that time loses them. The format and the vectors are unchanged, and the sidecar needs no change.
 
 **Connecting.** The client opens `wss://<host>/ws/{boardId}?t=<ticket>`. Caddy strips `t` from its access logs.
 
@@ -164,7 +164,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET/POST /api/projects/{p}/members`, `PUT/DELETE /api/projects/{p}/members/{userId}` | project owner | M1 |
 | `PATCH /api/projects/{p}` `{"name"}`, `POST /api/projects/{p}/archive` | project owner | M1 |
 | `POST /api/projects/{p}/restore` (an archived project) | the project's `owner_id` or a site admin; anyone else `404` | M1 |
-| `GET /api/users?q=` → `{"users":[{"id","username","name"}]}` (active users, at most 50, never emails) | session | M1 |
+| `GET /api/users?q=` → `{"users":[{"username","name"}]}` (active users, at most 50, never emails; site admins also get `"id"`) | session | M1 |
 | `GET /admin/users`, `GET/POST /api/admin/users`, `PATCH /api/admin/users/{id}` | admin | M1 |
 | `GET /settings`, `PATCH /api/me` `{"displayName"}`, `POST /api/me/password` `{"current","new"}` | session | M1 |
 | `GET /password` (change a temporary password; anyone else is sent to `/settings`) | session | M1 |
@@ -178,6 +178,8 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /healthz` | public | M0 |
 
 Details the Go side settled in M0:
+
+**Sign-in limits.** `POST /login` allows 10 attempts a minute per client address (a correct password gives its attempt back), and 5 failed attempts per account per client address (one more every 3 minutes): an account's username and email share that budget, and failures from one address never lock the account out at another. While an address is over its budget for an account, even the right password is refused there (`429`). A name no account has gets the same budget per (name, address), so the limits never tell a real account from a made-up one. `loom-server admin reset-password --username U --password-stdin [--keep-password]` is the recovery path: it sets a new password (temporary unless `--keep-password`), deletes every session of the account, and kicks its sockets, waiting out the ticket window.
 
 - `data-user` is the ticket response's `user` object: `{"id","name","color","avatar"}`. `name` is the user's display name, or their username. For a view-link guest it is `{"id":"","name":"Guest","color":"<GuestColor>","avatar":""}`.
 - Without the bundle (`static/canvas/` is gitignored) the page still renders, with a notice and no script.
@@ -265,7 +267,12 @@ What each role can do:
 | View link revoked | `{"linkId"}` |
 | Edit link revoked or expired | each member who joined with it, by the rule above |
 | Someone with no role on a board gets one | also `{"linkId","newRole":"viewer"}` for each live view link of the board, because their open guest socket's ticket names the link, not them; guests reconnect once, and theirs comes back with the member role |
-| Password changed | `{"userId"}` on every live board (sessions other than the current one are deleted) |
+| Password changed | `{"userId"}` on every live board (every session is deleted; the browser that changed it gets a new one) |
+| Password reset (`loom-server admin reset-password`; sessions are deleted) | `{"userId"}` on every live board |
+| Sign-out, the user's last session | `{"userId"}` on every live board |
+| Sign-out, other sessions still live | `{"userId","newRole"}` on every live board where they have a role, `{"userId"}` elsewhere: every socket fetches a new ticket, which the signed-out browser can't |
+| SSO sign-in refused for leaving `LOOM_OIDC_ALLOWED_GROUPS` (sessions are deleted) | `{"userId"}` on every live board |
+| SSO sign-in that changes the site role (`LOOM_OIDC_ADMIN_GROUPS`) | that user's role as it is now on every live board |
 | Board member added, changed or removed | that user on that board |
 | Project member added, changed or removed | that user on every board of the project |
 | Board deleted | `{"all":true}` |
@@ -273,7 +280,7 @@ What each role can do:
 | User disabled (sessions are also deleted) | `{"userId"}` on every live board |
 | Site admin promoted or demoted | that user on every live board, by the rule above |
 
-Each call has a 3 s timeout, and is repeated once after the ticket window (see "Socket ticket"). A failure is logged and never fails the request.
+Each call has a 3 s timeout, is retried with backoff when it fails, and is repeated once after the ticket window (see "Socket ticket"). A failure is logged and never fails the request.
 
 ## Members and links API (M1)
 
@@ -288,8 +295,8 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   ```
 
   `owner` is true for the project owner. Their role can't be changed or removed here (`409`). Project lists have `boardRole: ""`.
-- **Adding.** `POST …/members {"user":"<username or email>","role"}` returns `201` with the list. It answers `404` when there is no active user by that name or email, and `422` for a bad role.
-- **Changing.** `PUT …/members/{userId} {"role"}` returns `200` with the list.
+- **Adding.** `POST …/members {"user":"<username or email>","role"}` returns `201` with the list. It answers `404` when there is no active user by that name or email, and `422` for a bad role. An email must be a whole address; it matches case-insensitively and nothing else (no prefixes). A miss stays a `404`: the `201`'s list shows a hit, so a uniform answer would hide nothing. Instead lookups are limited to 30 an hour per user (`429` with `Retry-After`); an add counts, hit or miss, and so does a `PUT` for someone not yet in the list.
+- **Changing.** `PUT …/members/{userId} {"role"}` returns `200` with the list. For someone not yet in the list it costs one lookup (see Adding).
 - **Removing.** `DELETE …/members/{userId}` returns `200` with the list, or `404` when the user has no row.
 
 **Links:**
@@ -326,7 +333,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 **Settings:**
 
 - `PATCH /api/me {"displayName"}` sets the display name (at most 64 characters; `""` means the username) and returns `200 {"name"}`.
-- `POST /api/me/password {"current","new"}` returns `204`, signs out every other session, closes the user's sockets on every live board (`{"userId"}`; the current session's own board tabs reopen on reload) and clears `must_change_password`. The new password must differ from the current one (`422`).
+- `POST /api/me/password {"current","new"}` returns `204`, deletes every session of the user (this one too) and sets a fresh session cookie on the browser that made the change, closes the user's sockets on every live board (`{"userId"}`; the current browser's own board tabs reopen on reload) and clears `must_change_password`. A copy of the old cookie is worth nothing afterwards. The new password must differ from the current one (`422`).
   - It answers `409` for an account without a password, `422` for a wrong current password or a weak new one, and `403` when password sign-in is off.
   - It is rate-limited to 5 per 15 minutes per user.
 
