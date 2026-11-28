@@ -236,10 +236,10 @@
 .lc-pr-off:focus-visible .lc-pr-off__chip { box-shadow: 0 0 0 2px var(--lc-pr-color), 0 0 0 4px var(--pb-focus-color, var(--accent)); }
 .lc-pr-off__arrow {
   position: absolute;
-  left: 5px;
-  top: 5px;
+  left: 4px;
+  top: 4px;
   overflow: visible;
-  transform: rotate(var(--lc-pr-angle, 0deg)) translateX(17px);
+  transform: rotate(var(--lc-pr-angle, 0deg)) translateX(18px);
   filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--ink) 30%, transparent));
 }
 .lc-pr-off__arrow path {

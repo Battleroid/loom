@@ -161,7 +161,7 @@ test("markers point at collaborators who are off screen, and take you there", as
   const nudge = async () => {
     wiggle = (wiggle + 1) % 4;
     await vpAdmin.hover({ position: { x: 360 + wiggle, y: 260 }, force: true });
-    await vpBob.hover({ position: { x: 820 + wiggle, y: 520 }, force: true });
+    await vpBob.hover({ position: { x: 900 + wiggle, y: 330 }, force: true });
   };
   await nudge();
   await expect(me.locator("[data-presence-cursor][data-user-id]")).toHaveCount(2);

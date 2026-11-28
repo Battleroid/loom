@@ -96,8 +96,8 @@ function markerEl(onGo: () => void): MarkerEl {
   const arrow = document.createElementNS(SVG, "svg");
   arrow.setAttribute("class", "lc-pr-off__arrow");
   arrow.setAttribute("viewBox", "0 0 12 12");
-  arrow.setAttribute("width", "12");
-  arrow.setAttribute("height", "12");
+  arrow.setAttribute("width", "14");
+  arrow.setAttribute("height", "14");
   arrow.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(SVG, "path");
   path.setAttribute("d", "M2.5 1.5 L10.5 6 L2.5 10.5 L4.6 6 Z");

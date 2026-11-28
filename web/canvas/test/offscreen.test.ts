@@ -57,7 +57,7 @@ test("distance fades the marker, but never out", () => {
   near(overshoot(size, { x: 1800, y: 300 }), 1);
   assert.equal(distanceFade(0), 1);
   assert.ok(distanceFade(1) < 1 && distanceFade(1) > distanceFade(5));
-  assert.equal(distanceFade(1e9), 0.55);
+  assert.equal(distanceFade(1e9), 0.65);
 });
 
 test("spread keeps neighbours apart, inside the edge, and out of blocked stretches", () => {
@@ -107,7 +107,7 @@ test("layoutMarkers: edges, stacking, chrome, and arrows that point at the curso
   out.forEach((m, i) => near(m.angle, pointAngle(m, items[i].p)));
   // The marker beside the toolbar still points at the cursor straight below the centre.
   assert.ok(bottom.angle > 0 && bottom.angle < 180);
-  for (const m of out) assert.ok(m.fade > 0.5 && m.fade <= 1);
+  for (const m of out) assert.ok(m.fade >= 0.65 && m.fade <= 1);
 });
 
 test("glideStep starts where we are and ends with the target centred at its zoom", () => {
