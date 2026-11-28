@@ -29,7 +29,7 @@ import { CONNECTOR_OUT, distanceToPath, pathBounds, sidePoint, SIDES, type Side 
 import { containsPoint, inflate } from "../geom/rect.ts";
 import { snapMove, snapResize, snapTargets, type SnapTargets } from "../geom/snap.ts";
 import { pointInGeom, rotatedAABB } from "../geom/transform.ts";
-import { createNodeJSON, getNodeDef, keepsAspect } from "../nodes/registry.ts";
+import { aspectExtraOf, createNodeJSON, getNodeDef, keepsAspect } from "../nodes/registry.ts";
 import { pathOf } from "../render/edgepath.ts";
 import { boardTheme, themePattern } from "../render/themes.ts";
 import type { WireEnd } from "../store/ui.ts";
@@ -298,7 +298,7 @@ export class Interaction {
   /** The press is on the focused editor of the node or edge label being edited: leave it to the browser. */
   private inLiveEditor(e: PointerEvent | MouseEvent) {
     const t = e.target as HTMLElement | null;
-    const ed = t?.closest?.("[data-note-editor],[data-edge-label-editor]");
+    const ed = t?.closest?.("[data-note-editor],[data-edge-label-editor],[data-caption-editor]");
     return !!ed && ed === document.activeElement;
   }
 
@@ -533,6 +533,9 @@ export class Interaction {
     // A note resized by hand stops growing with its text.
     const style = final && g.op === "resize" ? new Map([...g.preview.keys()].filter((id) => this.c.store.records.get(id)?.type === "note").map((id) => [id, { sized: true }])) : undefined;
     this.c.store.setGeometry(g.preview, style);
+    // Nodes that fit their height to their content (a caption under media) re-measure at the new width now, inside
+    // the gesture, so the fit is part of the same undo step.
+    if (final && g.op === "resize") this.c.ui.grow.set({ ids: new Set(g.preview.keys()) });
   }
 
   // ---- resize and rotate ----------------------------------------------------------------------
@@ -579,7 +582,7 @@ export class Interaction {
       if (g.single) {
         const def = getNodeDef(g.single.type);
         const keep = keepsAspect(g.single) !== e.shiftKey;
-        let ng = resizeGeom(g.orig.get(g.single.id)!, h, p, { keepAspect: keep, fromCenter: e.altKey, min: def.minSize });
+        let ng = resizeGeom(g.orig.get(g.single.id)!, h, p, { keepAspect: keep, fromCenter: e.altKey, min: def.minSize, extraH: aspectExtraOf(g.single) });
         // Snap the moving edges of an unrotated box (not while the aspect is locked, nor with Alt).
         if (g.snap && !keep && !e.altKey && Math.abs(ng.rot) < 0.01) {
           const ex = h.includes("w") ? "min" : h.includes("e") ? "max" : null;
@@ -595,7 +598,14 @@ export class Interaction {
           return !!r && keepsAspect(r);
         });
         const nb = resizeGeom({ ...g.bounds, rot: 0 }, h, p, { keepAspect: anyKeep !== e.shiftKey, fromCenter: e.altKey, min: GROUP_MIN });
-        for (const [id, o] of g.orig) out.set(id, scaleGeom(o, g.bounds, nb, getNodeDef(store.records.get(id)?.type ?? "").minSize));
+        for (const [id, o] of g.orig) {
+          const r = store.records.get(id);
+          const ng = scaleGeom(o, g.bounds, nb, getNodeDef(r?.type ?? "").minSize);
+          // A caption block under the media keeps its height; the media box above it keeps its aspect.
+          const ex = r && keepsAspect(r) ? aspectExtraOf(r) : 0;
+          if (ex && o.w > 0) ng.h = (o.h - ex) * (ng.w / o.w) + ex;
+          out.set(id, ng);
+        }
       }
     } else {
       const about = g.single ? centerOf(g.orig.get(g.single.id)!) : centerOf(g.bounds);

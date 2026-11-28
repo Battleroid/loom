@@ -5,6 +5,7 @@ import { mediaURL } from "../media/api.ts";
 import { MissingCard, UploadingCard, fence, mediaData } from "../media/common.tsx";
 import { humanSize, typeLabel } from "../media/layout.ts";
 import { lodOf } from "../media/view.ts";
+import { withCaptions } from "./caption.tsx";
 import { registerNode, type NodeProps } from "./registry.ts";
 
 function AudioView(props: NodeProps) {
@@ -52,8 +53,11 @@ function AudioNode(props: NodeProps) {
   return <AudioView key={d.mediaId} {...props} />;
 }
 
-registerNode("audio", {
-  Component: AudioNode,
-  defaults: () => ({ w: 320, h: 92 }),
-  minSize: { w: 220, h: 84 },
-});
+registerNode(
+  "audio",
+  withCaptions({
+    Component: AudioNode,
+    defaults: () => ({ w: 320, h: 92 }),
+    minSize: { w: 220, h: 84 },
+  }),
+);

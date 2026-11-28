@@ -215,8 +215,8 @@ func (e *inst) seed() *source {
 		"schema": 1, "meta": map[string]any{"schema": 1, "bg": "paper"},
 		"nodes": map[string]any{
 			"note000001": map[string]any{"type": "note", "x": 10, "y": 20, "w": 240, "h": 180, "z": 1, "rot": 0, "locked": false, "style": map[string]any{"color": "amber"}, "by": u.ID, "at": 1700000000000, "text": "tide pools"},
-			"image00001": map[string]any{"type": "image", "x": 300, "y": 20, "w": 350, "h": 150, "z": 2, "rot": 5, "locked": true, "style": map[string]any{}, "by": u.ID, "at": 1700000000001, "data": map[string]any{"mediaId": m.ID, "name": "wave.png", "fit": "cover"}},
-			"link000001": map[string]any{"type": "link", "x": 10, "y": 400, "w": 320, "h": 240, "z": 3, "rot": 0, "locked": false, "style": map[string]any{}, "by": "someone-gone", "at": 1700000000002, "data": map[string]any{"url": "https://journal.example/field-notes", "unfurlId": un.ID, "show": "post"}},
+			"image00001": map[string]any{"type": "image", "x": 300, "y": 20, "w": 350, "h": 150, "z": 2, "rot": 5, "locked": true, "style": map[string]any{}, "by": u.ID, "at": 1700000000001, "caption": "Low tide at 6am, **before** the fog", "data": map[string]any{"mediaId": m.ID, "name": "wave.png", "fit": "cover", "captionStyle": "below", "captionH": 52}},
+			"link000001": map[string]any{"type": "link", "x": 10, "y": 400, "w": 320, "h": 240, "z": 3, "rot": 0, "locked": false, "style": map[string]any{}, "by": "someone-gone", "at": 1700000000002, "caption": "the second photo", "data": map[string]any{"url": "https://journal.example/field-notes", "unfurlId": un.ID, "show": "post", "captionStyle": "overlay-solid", "captionPos": "top"}},
 		},
 		"edges": map[string]any{
 			"edge000001": map[string]any{"from": map[string]any{"node": "note000001", "anchor": "auto"}, "to": map[string]any{"node": "image00001", "anchor": "w"}, "style": map[string]any{"head": "arrow"}, "label": "see", "by": u.ID, "at": 1700000000003},
@@ -432,12 +432,20 @@ func TestRoundTripAcrossInstances(t *testing.T) {
 	var by string
 	var d struct {
 		Nodes map[string]struct {
-			By   string
-			Data map[string]string
+			By      string
+			Caption string
+			Data    map[string]any
 		}
 	}
 	_ = json.Unmarshal(projectionOf(t, b, nb), &d)
-	newMedia, newUnfurl, by = d.Nodes["image00001"].Data["mediaId"], d.Nodes["link000001"].Data["unfurlId"], d.Nodes["note000001"].By
+	// Captions and their layout survive the trip.
+	if img := d.Nodes["image00001"]; img.Caption != "Low tide at 6am, **before** the fog" || img.Data["captionStyle"] != "below" || img.Data["captionH"] != float64(52) {
+		t.Fatalf("image caption after import: %+v", img)
+	}
+	if l := d.Nodes["link000001"]; l.Caption != "the second photo" || l.Data["captionStyle"] != "overlay-solid" || l.Data["captionPos"] != "top" {
+		t.Fatalf("link caption after import: %+v", l)
+	}
+	newMedia, newUnfurl, by = d.Nodes["image00001"].Data["mediaId"].(string), d.Nodes["link000001"].Data["unfurlId"].(string), d.Nodes["note000001"].By
 	if newMedia == src.mediaID || newUnfurl == src.unfurlID || by != u.ID {
 		t.Fatalf("ids not remapped: media %s unfurl %s by %s", newMedia, newUnfurl, by)
 	}
@@ -842,6 +850,12 @@ func TestMaliciousArchives(t *testing.T) {
 			}
 			return b
 		}), "link without an http(s) url"},
+		{"caption that is not text", rebuild(t, good, true, func(n string, b []byte) []byte {
+			if strings.HasSuffix(n, src.board+"/doc.json") {
+				return bytes.Replace(b, []byte(`"caption":"the second photo"`), []byte(`"caption":{"html":"<b>x</b>"}`), 1)
+			}
+			return b
+		}), "has a bad caption"},
 		{"bad node id", rebuild(t, good, true, func(n string, b []byte) []byte {
 			if strings.HasSuffix(n, src.board+"/doc.json") {
 				return bytes.Replace(b, []byte(`"note000001":`), []byte(`"no<te>":`), 1)

@@ -8,6 +8,7 @@ import { promptAlt } from "../media/alt.tsx";
 import { MissingCard, UploadingCard, fence, mediaData, setMediaData } from "../media/common.tsx";
 import { lodOf, useBigOnScreen } from "../media/view.ts";
 import type { NodeRec } from "../store/board.ts";
+import { withCaptions } from "./caption.tsx";
 import { registerNode, type NodeAction, type NodeProps } from "./registry.ts";
 
 /**
@@ -91,27 +92,30 @@ function ImageNode(props: NodeProps) {
   return <ImageView key={d.mediaId} {...props} />;
 }
 
-registerNode("image", {
-  Component: ImageNode,
-  defaults: () => ({ w: 360, h: 240 }),
-  minSize: { w: 40, h: 40 },
-  keepAspect: true,
-  actions: (rec, store): NodeAction[] => {
-    const d = mediaData(rec);
-    if (!d.mediaId) return [];
-    const fit = d.fit === "cover" ? "cover" : "contain";
-    return [
-      { id: "fit-contain", label: "Fit: whole image", group: "fit", checked: fit === "contain", run: () => setMediaData(store, rec.id, { fit: "contain" }) },
-      { id: "fit-cover", label: "Fit: fill the frame", group: "fit", checked: fit === "cover", run: () => setMediaData(store, rec.id, { fit: "cover" }) },
-      {
-        id: "alt",
-        label: d.alt ? "Edit alt text…" : "Add alt text…",
-        run: () => {
-          void promptAlt(d.alt ?? "", d.name ?? "").then((v) => {
-            if (v !== null) setMediaData(store, rec.id, { alt: v });
-          });
+registerNode(
+  "image",
+  withCaptions({
+    Component: ImageNode,
+    defaults: () => ({ w: 360, h: 240 }),
+    minSize: { w: 40, h: 40 },
+    keepAspect: true,
+    actions: (rec, store): NodeAction[] => {
+      const d = mediaData(rec);
+      if (!d.mediaId) return [];
+      const fit = d.fit === "cover" ? "cover" : "contain";
+      return [
+        { id: "fit-contain", label: "Fit: whole image", group: "fit", checked: fit === "contain", run: () => setMediaData(store, rec.id, { fit: "contain" }) },
+        { id: "fit-cover", label: "Fit: fill the frame", group: "fit", checked: fit === "cover", run: () => setMediaData(store, rec.id, { fit: "cover" }) },
+        {
+          id: "alt",
+          label: d.alt ? "Edit alt text…" : "Add alt text…",
+          run: () => {
+            void promptAlt(d.alt ?? "", d.name ?? "").then((v) => {
+              if (v !== null) setMediaData(store, rec.id, { alt: v });
+            });
+          },
         },
-      },
-    ];
-  },
-});
+      ];
+    },
+  }),
+);

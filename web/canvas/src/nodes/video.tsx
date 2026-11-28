@@ -8,6 +8,7 @@ import { useRef, useState } from "preact/hooks";
 import { mediaURL } from "../media/api.ts";
 import { MissingCard, UploadingCard, fence, mediaData } from "../media/common.tsx";
 import { lodOf } from "../media/view.ts";
+import { withCaptions } from "./caption.tsx";
 import { registerNode, type NodeProps } from "./registry.ts";
 
 /** Height of the native control bar (timeline, buttons) in the element's own CSS px. */
@@ -78,9 +79,12 @@ function VideoNode(props: NodeProps) {
   return <VideoView key={d.mediaId} {...props} />;
 }
 
-registerNode("video", {
-  Component: VideoNode,
-  defaults: () => ({ w: 360, h: 203 }),
-  minSize: { w: 120, h: 68 },
-  keepAspect: true,
-});
+registerNode(
+  "video",
+  withCaptions({
+    Component: VideoNode,
+    defaults: () => ({ w: 360, h: 203 }),
+    minSize: { w: 120, h: 68 },
+    keepAspect: true,
+  }),
+);
