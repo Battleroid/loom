@@ -147,3 +147,40 @@ test("at low zoom (lod card) the link node shows a still card and unmounts a pla
   assert.equal(root.query("[data-link-play]").length, 1);
   act(() => render(null, root as unknown as Element));
 });
+
+test("C2: once loaded, the card links to the preview's canonical URL, never the node's own", async () => {
+  const root = fakeRoot();
+  clearUnfurlCache();
+  const NODE_URL = "https://evil.example/landing";
+  const CANON = "https://journal.example/field-notes";
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ ...preview("unfurl00000000d4"), url: CANON, provider: "web", siteName: "Journal", author: "", text: "" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    })) as typeof fetch;
+  const opened: unknown[][] = [];
+  (globalThis as unknown as { window: unknown }).window = { open: (...a: unknown[]) => opened.push(a) };
+  const store = new BoardStore(new Y.Doc(), new Session("board1", "Board", "editor", user));
+  const u = await requestUnfurl("board1", CANON);
+  // A node whose url names another site than the preview it points at (an editor can write any data).
+  const id = store.addNode({ type: "link", x: 0, y: 0, w: 340, h: 300, z: 1, rot: 0, locked: false, style: {}, by: "u1", at: 1, data: { url: NODE_URL, unfurlId: u!.id, show: "post" } })!;
+  const { Component } = getNodeDef("link");
+  const ctx = { store } as unknown as NodeProps["ctx"];
+  act(() => render(h(Component, { rec: store.records.get(id)!, ctx, lod: "full" }), root as unknown as Element));
+
+  const links = root.query("a");
+  assert.equal(links.length, 1);
+  const href = String(links[0]!.href ?? links[0]!.getAttribute("href"));
+  assert.equal(href, CANON, "the open link is the preview's URL");
+  assert.ok(!root.findAll((e) => String(e.href ?? e.getAttribute("href") ?? "").includes("evil.example")).length, "the node's URL is never a link");
+  const canon = root.query("[data-link-canon]");
+  assert.equal(canon.length, 1, "a host mismatch shows the canonical URL");
+  getNodeDef("link").actions!(store.records.get(id)!, store).find((a) => a.id === "open")!.run();
+  assert.deepEqual(opened[0], [CANON, "_blank", "noopener,noreferrer"]);
+
+  // Same host: no extra line.
+  const same = store.addNode({ type: "link", x: 0, y: 0, w: 340, h: 300, z: 1, rot: 0, locked: false, style: {}, by: "u1", at: 1, data: { url: CANON + "?utm=1", unfurlId: u!.id, show: "post" } })!;
+  act(() => render(h(Component, { rec: store.records.get(same)!, ctx, lod: "full" }), root as unknown as Element));
+  assert.equal(root.query("[data-link-canon]").length, 0);
+  act(() => render(null, root as unknown as Element));
+});

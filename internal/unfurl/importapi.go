@@ -36,3 +36,7 @@ func SniffAsset(kind string, b []byte) (mime string, w, h int) {
 	}
 	return "", 0, 0
 }
+
+// MaxAssetImage is the largest image or icon loom re-hosts; an import
+// holds an archive's assets to the same cap.
+const MaxAssetImage = maxAssetImage

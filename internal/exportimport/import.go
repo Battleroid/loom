@@ -405,12 +405,17 @@ func (s *Service) stageUnfurl(ctx context.Context, a *archive, u UnfurlMeta) (nu
 	amap := map[string]string{}
 	for _, as := range u.Assets {
 		name := "unfurl-assets/" + as.ID
-		b, err := a.readVerified(a.files[name], maxAsset)
-		if err != nil {
-			return nil, "", err
-		}
 		if as.Kind != "image" && as.Kind != "video" && as.Kind != "icon" {
 			return nil, "", bad("unfurl asset %q has an unknown kind.", as.ID)
+		}
+		// The same caps as a fetch (C3): an image or icon, or the one video.
+		limit := int64(unfurl.MaxAssetImage)
+		if as.Kind == "video" {
+			limit = max(s.d.Cfg.MaxUnfurlVideo, limit)
+		}
+		b, err := a.readVerified(a.files[name], min(limit, maxAsset))
+		if err != nil {
+			return nil, "", err
 		}
 		mime, w, h := unfurl.SniffAsset(as.Kind, b)
 		if mime == "" {
