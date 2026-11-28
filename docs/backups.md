@@ -14,7 +14,7 @@ Besides that, `deploy/caddy-data/` holds Caddy's certificates and ACME account. 
 
 The database runs in WAL mode while loom is up, so copying `loom.db` alone can miss recent writes, or catch it half written. Stopping loom first makes a plain copy safe, but means downtime. SQLite's own `.backup` command makes a consistent snapshot while loom keeps running.
 
-loom's image is Alpine without the `sqlite3` program, and loom has no backup subcommand of its own. So the backup runs in a small helper container (`deploy/backup/Dockerfile`: Alpine plus `sqlite`, built once, on first use).
+loom's image is Alpine without the `sqlite3` program, and loom has no backup subcommand of its own. So the backup runs in a small helper container (`deploy/backup/Dockerfile`: Alpine plus `sqlite` and the `loom-backup` program, built once, on first use as `loom-backup:v2`).
 
 ## Backing up
 
@@ -33,7 +33,21 @@ Each run makes one folder, `loom-<UTC timestamp>/`, holding:
 - `loom.db`: a consistent snapshot, checked with `PRAGMA integrity_check`;
 - `files.tar`: `files/` as a tar.
 
-The database is copied first and `files/` second. Media is only ever added to between purges, so the tar holds everything the snapshot mentions. The helper container has no network, reads your data, runs SQLite as uid 10001 (loom's own user, so nothing in `data/` ever becomes root-owned) and hands the result to whoever ran the script. A folder only gets its final name once complete, so a crash leaves `*.partial`, never a backup that looks good but is not.
+The database is copied first and `files/` second. Media is only ever added to between purges, so the tar holds everything the snapshot mentions. The helper container has no network, reads your data, runs SQLite as uid 10001 (loom's own user, so nothing in `data/` ever becomes root-owned) and hands the result to whoever ran the script.
+
+### Permissions and symlinks
+
+A backup holds every account, the sealed secrets and all uploads, so it is private: the folder is `0700` and the files `0600`, owned by the user who ran the script (a new `-o` directory is created `0700` too; an existing one is left as it is). The script runs with `umask 077`.
+
+The helper container works as root, so it is careful about paths that someone else could prepare:
+
+- Everything is written into a directory made by `mktemp -d` inside the output directory (random name, `0700`, never a predictable `*.partial` that another local user could pre-create or fill with symlinks). SQLite writes into a private directory inside the container and the result is copied across.
+- The finished directory is renamed to `loom-<timestamp>` as the last step, so a crash or an error leaves no backup that looks good but is not (a leftover `.loom-partial.*` directory is removed on the way out; if a kill leaves one, delete it).
+- `/data/loom.db` and `/data/files` must be real files and directories. The script refuses (and says which path) if `loom.db` is a symlink, or if anything under `files/` is a symlink, device or other odd file. loom itself never creates these. The tar is made without `-h`, so it stores symlinks rather than following them.
+
+`scripts/check-backup.sh` tests all of this, including a symlink planted in the output directory while a backup runs.
+
+Because the backup is `0600`, copy it off the machine as that user (or root); a backup process running as another user cannot read it.
 
 If your data lives in a named volume (`-d loom-data`), the same works. Without the script, the equivalent for one database by hand is:
 

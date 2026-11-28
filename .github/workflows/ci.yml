@@ -38,6 +38,10 @@ jobs:
           restore-keys: loom-
       - name: make test
         run: make test
+      - name: Deploy script checks (Caddy log redaction, backup hardening)
+        run: |
+          bash scripts/check-caddy-logs.sh
+          bash scripts/check-backup.sh
 
   e2e:
     runs-on: ubuntu-latest

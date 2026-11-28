@@ -8,8 +8,10 @@
 #     -k  keep only the newest KEEP backups (default: keep all)
 #
 # The sqlite3 CLI comes from a small helper image, built once from deploy/backup/Dockerfile. The container
-# runs sqlite as uid 10001 (loom's uid) and hands the finished backup to the invoking user.
+# runs sqlite as uid 10001 (loom's uid) and hands the finished backup to the invoking user. Backups are
+# 0700/0600 and written through a mktemp directory (deploy/backup/loom-backup.sh has the details).
 set -euo pipefail
+umask 077
 
 DATA=./deploy/data OUT=./backups KEEP=0
 while getopts "d:o:k:h" o; do
@@ -20,7 +22,7 @@ while getopts "d:o:k:h" o; do
 done
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-IMAGE=loom-backup:local
+IMAGE=loom-backup:v2
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -q -t "$IMAGE" "$here/../deploy/backup" >/dev/null
 
 # A path (./x, /x) is bind-mounted; anything else is a volume name.
@@ -29,23 +31,11 @@ case $DATA in
     [ -d "$DATA" ] || { echo "backup: $DATA is not a directory" >&2; exit 1; }
     DATA="$(cd "$DATA" && pwd)" ;;
 esac
-mkdir -p "$OUT"
+[ -d "$OUT" ] || mkdir -p -m 700 "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 name="loom-$(date -u +%Y%m%dT%H%M%SZ)"
 
-# Order matters: the database first, then files/. Media is content-addressed and only ever added to, so
-# files/ taken after the database holds everything the database mentions.
-docker run --rm --network none -v "$DATA:/data" -v "$OUT:/backup" -e NAME="$name" -e OWNER="$(id -u):$(id -g)" "$IMAGE" sh -euc '
-  [ -f /data/loom.db ] || { echo "backup: /data/loom.db not found (is this the data directory?)" >&2; exit 1; }
-  p="/backup/$NAME.partial"
-  mkdir "$p"; chmod 777 "$p"
-  # sqlite runs as the loom uid, so it never leaves a root-owned -shm or -wal file in the data directory.
-  su-exec 10001:10001 sqlite3 /data/loom.db ".timeout 10000" ".backup $p/loom.db"
-  [ "$(su-exec 10001:10001 sqlite3 "$p/loom.db" "PRAGMA integrity_check")" = ok ] || { echo "backup: integrity check failed" >&2; exit 1; }
-  if [ -d /data/files ]; then tar -C /data -cf "$p/files.tar" files; fi
-  chown -R "$OWNER" "$p"; chmod 755 "$p"
-  mv "$p" "/backup/$NAME"
-'
+docker run --rm --network none -v "$DATA:/data" -v "$OUT:/backup" -e NAME="$name" -e OWNER="$(id -u):$(id -g)" "$IMAGE" loom-backup
 echo "backup: $OUT/$name"
 
 if [ "$KEEP" -gt 0 ]; then
