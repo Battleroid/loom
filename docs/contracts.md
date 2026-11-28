@@ -402,7 +402,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 
 - **Creating.** `POST /api/admin/invites {"kind"?:"link|email","email"?,"role"?:"user|admin","expiresIn"?:seconds,"next"?}`:
   - A link answers `201 {"invite":Invite,"url":"<LOOM_PUBLIC_URL>/invite/<token>"}`. The URL is shown only this once.
-  - An email is handed to the `mail.Sender` first and answers `201 {"invite":Invite}`. Its invite expires in 7 days unless `expiresIn` says otherwise, and a refused send answers `502` and keeps no invite.
+  - An email (`mail.InviteEmail`) is sent at once with `mail.SendNow`, bypassing the queue so a refusal is reported here, and answers `201 {"invite":Invite}`. Its invite expires in 7 days unless `expiresIn` says otherwise, and a refused send answers `502` and keeps no invite.
   - Refusals: `422` for a bad kind, role, address or expiry (more than 90 days), and for an email invite without an address. `409` for email while no sender is configured (`mail.Sender.Enabled()` is false), and for an address an account already has.
   - `next` is a relative path, passed through `web.SafeNext`, where the new user lands after redeeming. Nothing sets it yet; it is for invites to a board.
 - **Revoking.** `DELETE /api/admin/invites/{id}` returns `204`, `409` when the invite is already used or revoked, and `404` when there is no such invite.
@@ -437,7 +437,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 
 **Admin panel** (M7):
 
-- **Test email.** `POST /api/admin/mail/test` sends one message to the admin's own address and answers `200 {"to"}`.
+- **Test email.** `POST /api/admin/mail/test` sends `mail.TestEmail` to the admin's own address with `mail.SendNow` (not queued) and answers `200 {"to"}`.
   - Refusals: `409` without a sender or without an address on the account, `502` when the send fails, `429` past 3 a minute.
   - Audited as `mail.test`.
 - **Test discovery.** `POST /api/admin/sso/test` takes no input. It fetches the configured issuer's `/.well-known/openid-configuration` and answers `200 {"ok","url","via":"netguard|direct","issuer","endpoints":{},"error"?,"ms"}`.
