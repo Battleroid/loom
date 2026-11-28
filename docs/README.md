@@ -4,7 +4,7 @@
 
 - [deploy.md](deploy.md): install on a homelab server: DNS, TLS, other reverse proxies, secrets, upgrades, health checks, troubleshooting
 - [configuration.md](configuration.md): every environment variable
-- [gitea-sso.md](gitea-sso.md): sign-in with Gitea or another OIDC provider, groups, SSO-only mode
+- [gitea-sso.md](gitea-sso.md): sign-in with Gitea or another OIDC provider, linking from settings, groups, SSO-only mode
 - [security.md](security.md): two-factor authentication (authenticator apps, passkeys, recovery codes), `LOOM_REQUIRE_MFA`, sign-in limits and account recovery
 - [backups.md](backups.md): online backup, restore and scheduling
 - [maintenance.md](maintenance.md): dependency updates, vulnerability scanning, which checks to require
@@ -18,4 +18,5 @@
 
 - [export-format.md](export-format.md): the export archive, version 1
 - [contracts.md](contracts.md): every interface between the services, the source of truth
+- [ui-patterns.md](ui-patterns.md): page head, tables, row menus, dialogs and switches for the pages Go renders
 - [csp-spike.md](csp-spike.md): how the canvas runs under a strict Content-Security-Policy

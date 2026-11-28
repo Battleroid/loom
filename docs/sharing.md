@@ -86,3 +86,5 @@ Their password stays; every session ends and their open boards close. Everyone w
 ## Archived and deleted
 
 Archiving a project hides it and its boards from everyone, and its share links stop working until it is restored (by its owner or an admin, from the home page's archived list). A deleted board is kept for 30 days by default (`LOOM_DELETED_BOARD_RETENTION`) and then purged for good, with its media.
+
+A project's owners can also delete the whole project, live or archived (an archived one: its owner or a site admin), from its "more" menu on the home page. The dialog asks for the project's name. Every board in it is deleted with it, its share links stop working, and anyone with one of its boards open is shut out. It is purged for good after the same retention.
