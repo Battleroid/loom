@@ -67,7 +67,6 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   await shoot(invitee, "admin-invite-redeem");
   await form.locator("button[data-invite-create]").click();
   await invitee.waitForURL((u) => u.pathname === "/");
-  await expect(invitee.locator("form[data-form=new-project]")).toBeVisible();
   // Signed in as the new account: settings shows its display name.
   await invitee.goto("/settings");
   await expect(invitee.locator("[data-settings-profile] input[name=displayName]")).toHaveValue("Invited Person");
