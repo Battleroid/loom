@@ -6,6 +6,7 @@
 - [configuration.md](configuration.md): every environment variable
 - [gitea-sso.md](gitea-sso.md): sign-in with Gitea or another OIDC provider, groups, SSO-only mode
 - [backups.md](backups.md): online backup, restore and scheduling
+- [maintenance.md](maintenance.md): dependency updates, vulnerability scanning, which checks to require
 
 ## Using loom
 
