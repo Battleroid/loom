@@ -102,7 +102,7 @@ func (a *App) build(opts Options) error {
 	site := func(r *http.Request) web.Site {
 		s := web.Site{Name: "loom", Host: cfg.PublicURL.Host, OIDCEnabled: cfg.OIDC.Enabled(), OIDCName: cfg.OIDC.Name, PasswordLogin: cfg.PasswordLogin}
 		if p := auth.FromContext(r.Context()); p != nil {
-			s.UserAvatar = avatars.URL(r.Context(), a.DB.R, p.UserID)
+			s.UserAvatar, s.UserAvatarLarge = avatars.Own(r.Context(), a.DB.R, p.UserID)
 		}
 		return s
 	}
