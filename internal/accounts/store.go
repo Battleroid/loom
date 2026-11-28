@@ -348,3 +348,26 @@ func mergeDetails(a, b map[string]any) map[string]any {
 	}
 	return out
 }
+
+// ResetPassword sets uid's password (the admin CLI's recovery path): the
+// new hash, must_change_password when mustChange (a temporary password the
+// admin hands over), every session ended, all in one transaction. The
+// caller kicks the user's sockets after it returns.
+func (s *Store) ResetPassword(ctx context.Context, uid, hash string, mustChange bool, actor AuditEntry) error {
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ?`,
+			hash, boolInt(mustChange), db.Millis(s.now()), uid)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, uid); err != nil {
+			return err
+		}
+		actor.Action, actor.Target = "user.password_reset", userTarget(uid)
+		actor.Details = mergeDetails(actor.Details, map[string]any{"mustChange": mustChange})
+		return auditTx(ctx, tx, actor, s.now())
+	})
+}

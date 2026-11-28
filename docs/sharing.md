@@ -14,7 +14,7 @@ There are three roles, from least to most:
 
 A role can be given on a **project** (it applies to every board in it) or on a single **board**. Someone's effective role is the highest one that applies. The person who made a project owns it, and a **site admin** is an owner of everything.
 
-Open **Share** in the board header to add people by username or email, change their role, or remove them. Projects have a **Members** button on the home page for the same thing at project level.
+Open **Share** in the board header to add people by username or email, change their role, or remove them. Projects have a **Members** button on the home page for the same thing at project level. An email address has to be typed in full. Each person can look up 30 people an hour this way, which is plenty for sharing and stops anyone from testing a list of addresses to see who has an account.
 
 ## Share links
 
@@ -60,6 +60,17 @@ printf '%s\n' 'a long password' | docker compose exec -T loom \
 ```
 
 Without `--keep-password` that password is temporary too.
+
+If someone forgets their password, or it may have leaked, set a new one on the server:
+
+```sh
+printf '%s\n' 'a new long password' | docker compose exec -T loom \
+  loom-server admin reset-password --username ines --password-stdin
+```
+
+They must change it at their next sign-in (unless you add `--keep-password`), and every session they had ends at once, along with any boards they have open. The command waits about half a minute before it finishes, to close any board that was opening at that moment.
+
+Too many wrong passwords from one place lock sign-in for that account from that place only, for a few minutes; the account's owner can still sign in from anywhere else.
 
 ## Archived and deleted
 
