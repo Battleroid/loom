@@ -10,6 +10,7 @@ import (
 	"github.com/Battleroid/loom/internal/auth"
 	"github.com/Battleroid/loom/internal/boards"
 	"github.com/Battleroid/loom/internal/testutil"
+	"github.com/Battleroid/loom/internal/version"
 )
 
 func page(t *testing.T, s *testutil.Server, c *http.Client, path string) string {
@@ -97,5 +98,19 @@ func TestAllProjectsAndRestore(t *testing.T) {
 	}
 	if strings.Contains(page(t, s, rc, "/"), `data-admin-project-id="`+annP.ID+`"`) == false {
 		t.Error("restored project not back in All projects")
+	}
+}
+
+// The user menu shows the running version, to signed-in users only.
+func TestUserMenuVersion(t *testing.T) {
+	s := testutil.NewServer(t)
+	ann := s.CreateUser(t, "ann", auth.RoleUser)
+	home := page(t, s, s.SignIn(t, ann.ID), "/")
+	if !strings.Contains(home, `data-version>loom `+version.Version+` · `+version.Short()+`</p>`) {
+		t.Error("no version line in the user menu")
+	}
+	res, body := testutil.Do(t, s.Client(), s.Request(t, "GET", "/login", nil))
+	if res.StatusCode != 200 || strings.Contains(body, "data-version") {
+		t.Errorf("signed-out page shows the version: %d", res.StatusCode)
 	}
 }

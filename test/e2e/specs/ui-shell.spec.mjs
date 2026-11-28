@@ -29,6 +29,7 @@ test("the user menu holds settings, admin, the theme and sign out", async ({ pag
   await expect(menu.locator("a[data-nav-settings]")).toHaveAttribute("href", "/settings");
   await expect(menu.locator("a[data-nav-admin]")).toHaveAttribute("href", "/admin");
   await expect(menu.locator("[data-theme-switch] input")).toHaveCount(3);
+  await expect(menu.locator("[data-version]")).toHaveText(/^loom \S+ · \S+$/);
   await shoot(page, "user-menu", page, { clip: { x: 760, y: 0, width: 520, height: 300 } });
 
   await menu.locator("a[data-nav-settings]").click();

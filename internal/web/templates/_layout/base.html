@@ -38,8 +38,8 @@ centred card) or the board page, which draws its own chrome. Pages define
 </main>{{end}}
 
 {{/* The top-right user menu (kit Menu): the avatar and username open
-     Settings, Admin (site admins), the theme and Sign out (a POST). Call
-     with the principal. */}}
+     Settings, Admin (site admins), the theme and Sign out (a POST), with
+     the running version at the foot. Call with the principal. */}}
 {{define "user.menu"}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm loom-usermenu" popovertarget="user-menu" aria-haspopup="menu" data-user-menu>{{template "user.avatar" (dict "Name" .Username "Size" 24)}}<span class="loom-bar__user">{{.Username}}</span><span class="pb-icon pb-icon--chevron-down" aria-hidden="true"></span></button>
 <div class="pb-menu loom-usermenu__menu" role="menu" id="user-menu" popover data-align="end" aria-label="Account">
   <p class="pb-menu__label" role="presentation">Signed in as @{{.Username}}</p>
@@ -49,6 +49,7 @@ centred card) or the board page, which draws its own chrome. Pages define
   <div class="loom-usermenu__theme" role="presentation"><span class="loom-usermenu__themelabel" id="user-menu-theme">Theme</span>{{template "theme.switch" "menu"}}</div>
   <hr class="pb-menu__sep">
   <form method="post" action="/logout" class="loom-usermenu__out"><button type="submit" class="pb-menu__item" role="menuitem" data-sign-out><span class="pb-icon pb-icon--log-out" aria-hidden="true"></span>Sign out</button></form>
+  <p class="loom-usermenu__version" role="presentation" data-version>loom {{version}} · {{commit}}</p>
 </div>{{end}}
 
 {{define "layout.auth"}}<main class="pb-auth loom-authpage" id="main">

@@ -80,6 +80,13 @@ a.loom-wordmark:hover { color: var(--accent); }
   font-size: var(--pb-text-13);
 }
 .loom-usermenu__out { margin: 0; }
+.loom-usermenu__version {
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-11);
+  color: var(--ink-muted);
+}
 
 .loom-main {
   max-width: var(--size-page);
