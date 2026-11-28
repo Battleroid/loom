@@ -31,14 +31,27 @@ centred card) or the board page, which draws its own chrome. Pages define
 <header class="loom-bar">
   <a class="loom-wordmark" href="/">loom</a>
   <span class="loom-bar__spacer"></span>
-  {{template "theme.switch" "app"}}
-  {{with .P}}{{if .IsAdmin}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-bar__link" href="/admin/users" data-nav-admin>users</a>{{end}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-bar__link" href="/settings" data-nav-settings><span class="pb-icon pb-icon--settings" aria-hidden="true"></span>settings</a>{{end}}
-  {{with .P}}<span class="loom-bar__user">{{.Username}}</span>
-  <form method="post" action="/logout" class="loom-bar__out"><button type="submit" class="pb-btn pb-btn--ghost pb-btn--sm"><span class="pb-icon pb-icon--log-out" aria-hidden="true"></span>sign out</button></form>{{end}}
+  {{if .P}}{{template "user.menu" .}}{{else}}{{template "theme.switch" "app"}}{{end}}
 </header>
 <main class="loom-main" id="main">
 {{template "content" .}}
 </main>{{end}}
+
+{{/* The top-right user menu (kit Menu): the avatar and username open
+     Settings, Admin (site admins), the theme and Sign out (a POST), with
+     the running version at the foot. Call with the page's view (signed in):
+     .P is the principal, .Site.UserAvatar its picture. */}}
+{{define "user.menu"}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm loom-usermenu" popovertarget="user-menu" aria-haspopup="menu" data-user-menu>{{template "user.avatar" (dict "Name" .P.Username "Avatar" .Site.UserAvatar "Size" 24)}}<span class="loom-bar__user">{{.P.Username}}</span><span class="pb-icon pb-icon--chevron-down" aria-hidden="true"></span></button>
+<div class="pb-menu loom-usermenu__menu" role="menu" id="user-menu" popover data-align="end" aria-label="Account">
+  <p class="pb-menu__label" role="presentation">Signed in as @{{.P.Username}}</p>
+  <a class="pb-menu__item" role="menuitem" href="/settings" data-nav-settings><span class="pb-icon pb-icon--settings" aria-hidden="true"></span>Settings</a>
+  {{if .P.IsAdmin}}<a class="pb-menu__item" role="menuitem" href="/admin" data-nav-admin><span class="pb-icon pb-icon--shield" aria-hidden="true"></span>Admin</a>{{end}}
+  <hr class="pb-menu__sep">
+  <div class="loom-usermenu__theme" role="presentation"><span class="loom-usermenu__themelabel" id="user-menu-theme">Theme</span>{{template "theme.switch" "menu"}}</div>
+  <hr class="pb-menu__sep">
+  <form method="post" action="/logout" class="loom-usermenu__out"><button type="submit" class="pb-menu__item" role="menuitem" data-sign-out><span class="pb-icon pb-icon--log-out" aria-hidden="true"></span>Sign out</button></form>
+  <p class="loom-usermenu__version" role="presentation" data-version>loom {{version}} · {{commit}}</p>
+</div>{{end}}
 
 {{define "layout.auth"}}<main class="pb-auth loom-authpage" id="main">
 {{template "content" .}}

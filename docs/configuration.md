@@ -75,7 +75,7 @@ Uploads are stored once per content hash under `LOOM_DATA_DIR/files/media/`. Med
 | `LOOM_MAX_UPLOAD` | `200MiB` | Largest single upload. Sizes take `B`, `KB`, `MB`, `GB`, `KiB`, `MiB`, `GiB`, `TiB`. Caddy passes bodies through unlimited, so this is the limit. |
 | `LOOM_MAX_BOARD_BYTES` | `2GiB` | Storage quota per board: the sum of every upload and copy on it, duplicates included, plus the re-hosted images and videos of the link previews it shows. A preview fetched for a full board keeps its text but not the assets that do not fit. |
 | `LOOM_MAX_IMPORT` | `2GiB` | Largest project export `POST /api/import` and `loom-server import` take (see `docs/export-format.md`). An import also unpacks to at most twice this, and each board still fits `LOOM_MAX_BOARD_BYTES`. Spooled under `LOOM_DATA_DIR/files/import/` while it runs. |
-| `LOOM_DELETED_BOARD_RETENTION` | `30d` | How long a deleted board is kept before it is purged for good: its document and history, share links, members, media (and any file no other board uses) and the link previews only it showed. Takes whole days (`30d`) or a Go duration (`720h`). `0` keeps deleted boards forever. Boards of an archived project are not deleted, so they are kept. |
+| `LOOM_DELETED_BOARD_RETENTION` | `30d` | How long a deleted board is kept before it is purged for good: its document and history, share links, members, media (and any file no other board uses) and the link previews only it showed. Takes whole days (`30d`) or a Go duration (`720h`). `0` keeps deleted boards forever. Boards of an archived project are not deleted, so they are kept. A deleted project goes the same way, with all its boards. |
 
 ## Link previews
 

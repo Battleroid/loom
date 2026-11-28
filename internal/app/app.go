@@ -15,6 +15,7 @@ import (
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/admin"
+	"github.com/Battleroid/loom/internal/auth"
 	"github.com/Battleroid/loom/internal/avatars"
 	"github.com/Battleroid/loom/internal/boards"
 	"github.com/Battleroid/loom/internal/clientip"
@@ -98,8 +99,12 @@ func (a *App) build(opts Options) error {
 	if err != nil {
 		return err
 	}
-	site := func(*http.Request) web.Site {
-		return web.Site{Name: "loom", Host: cfg.PublicURL.Host, OIDCEnabled: cfg.OIDC.Enabled(), OIDCName: cfg.OIDC.Name, PasswordLogin: cfg.PasswordLogin}
+	site := func(r *http.Request) web.Site {
+		s := web.Site{Name: "loom", Host: cfg.PublicURL.Host, OIDCEnabled: cfg.OIDC.Enabled(), OIDCName: cfg.OIDC.Name, PasswordLogin: cfg.PasswordLogin}
+		if p := auth.FromContext(r.Context()); p != nil {
+			s.UserAvatar = avatars.URL(r.Context(), a.DB.R, p.UserID)
+		}
+		return s
 	}
 	render, err := web.NewRenderer(assets, site, a.Log)
 	if err != nil {

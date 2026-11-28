@@ -171,6 +171,13 @@ func (k *Kicker) Project(ctx context.Context, boards []string) {
 	each(boards, func(b string) { k.Board(ctx, b) })
 }
 
+// Gone closes every socket on each board with 4004 (board gone): the
+// boards were deleted with their project. A sidecar without "gone" closes
+// them with 4003, which the canvas treats the same.
+func (k *Kicker) Gone(ctx context.Context, boards []string) {
+	each(boards, func(b string) { k.send(ctx, b, syncclient.Kick{All: true, Gone: true}) })
+}
+
 // Link closes the anonymous sockets that came through a view link (4003).
 func (k *Kicker) Link(ctx context.Context, boardID, linkID string) {
 	k.send(ctx, boardID, syncclient.Kick{LinkID: linkID})

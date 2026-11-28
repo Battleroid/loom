@@ -20,7 +20,7 @@
           <td class="pb-num pb-mono">{{template "admin.date" .CreatedAt}}</td>
           <td class="pb-num pb-mono">{{with .ExpiresAt}}{{template "admin.date" .}}{{else}}never{{end}}</td>
           <td>{{if .UsedByName}}<span class="pb-mono">{{.UsedByName}}</span>{{else}}—{{end}}</td>
-          <td class="pb-cell-actions">{{if .Pending}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="invite-menu-{{.ID}}" aria-label="More for the invite {{if .Email}}for {{.Email}}{{else}}made {{.CreatedAt.UTC.Format "2006-01-02 15:04"}}{{end}}" data-invite-menu><span class="pb-icon pb-icon--more" aria-hidden="true"></span></button>
+          <td class="pb-cell-actions">{{if .Pending}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="invite-menu-{{.ID}}" aria-haspopup="menu" aria-label="More for the invite {{if .Email}}for {{.Email}}{{else}}made {{.CreatedAt.UTC.Format "2006-01-02 15:04"}}{{end}}" data-invite-menu><span class="pb-icon pb-icon--more" aria-hidden="true"></span></button>
             <div class="pb-menu" id="invite-menu-{{.ID}}" popover role="menu" data-align="end">
               <button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-invite-revoke><span class="pb-icon pb-icon--trash" aria-hidden="true"></span>Revoke</button>
             </div>{{else}}—{{end}}</td>
@@ -36,7 +36,7 @@
 <dialog class="pb-dialog" id="invite-dialog">
 <form method="dialog" data-invite-form>
   <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New invite</h3><p class="pb-dialog__sub">Whoever opens it picks their own username and password{{if .Data.SSOName}}, or continues with {{.Data.SSOName}}{{end}}.</p></div>
-    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+    <button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" data-dialog-close aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
   <div class="pb-dialog__body pb-form" data-invite-step="form">
     {{if .Data.Mail}}<div class="pb-field" role="group" aria-labelledby="inv-kind-l"><span class="pb-field__label" id="inv-kind-l">Deliver</span>
       <div class="pb-seg pb-seg--block" role="radiogroup" aria-labelledby="inv-kind-l" data-invite-kind>
@@ -54,6 +54,6 @@
     <div class="pb-field" data-invite-link hidden><label class="pb-field__label" for="inv-url">Invite link</label><span class="pb-input"><span class="pb-icon pb-icon--link" aria-hidden="true"></span><input id="inv-url" readonly data-invite-url aria-describedby="inv-url-help"><button type="button" class="pb-input__action" data-copy data-copy-target="#inv-url"><span class="pb-icon pb-icon--copy" aria-hidden="true"></span><span>Copy</span></button></span><span class="pb-field__help" id="inv-url-help">Shown once. It works for one account; revoke it here if it goes astray.</span></div>
     <div class="pb-notice" data-status="ok" role="status" data-invite-sent hidden><span class="pb-icon pb-icon--status-ok" aria-hidden="true"></span><p class="pb-notice__title" data-invite-sent-text></p></div>
   </div>
-  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate data-invite-cancel>Cancel</button><button class="pb-btn pb-btn--primary" value="create" data-invite-create>Create invite</button><button class="pb-btn pb-btn--primary" value="done" data-invite-done hidden>Done</button></div>
+  <div class="pb-dialog__foot"><button type="button" class="pb-btn pb-btn--ghost" data-dialog-close data-invite-cancel>Cancel</button><button class="pb-btn pb-btn--primary" value="create" data-invite-create>Create invite</button><button type="button" class="pb-btn pb-btn--primary" data-dialog-close data-invite-done hidden>Done</button></div>
 </form>
 </dialog>{{end}}

@@ -27,15 +27,21 @@
       {{if $m.Enabled}}<span class="pb-item__end"><button type="button" class="pb-btn pb-btn--sm" data-mfa-recovery-new>Make new codes…</button></span>{{end}}
     </div></li>
   </ul>
-  {{with $m.Passkeys}}<div class="pb-tablewrap">
-    <div class="pb-tablescroll">
-      <table class="pb-table" aria-label="Your passkeys" data-mfa-passkeys>
-        <thead><tr><th scope="col">Passkey</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
+  {{with $m.Passkeys}}<div class="pb-tablewrap loom-table">
+    <div class="pb-tablescroll" data-stack>
+      <table class="pb-table pb-table--compact" aria-label="Your passkeys" data-mfa-passkeys>
+        <thead><tr><th scope="col">Passkey</th><th scope="col">Kind</th><th scope="col" class="pb-num">Added</th><th scope="col" class="pb-num">Last used</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
         <tbody>{{range .}}<tr data-mfa-passkey-row data-passkey-id="{{.ID}}" data-passkey-name="{{.Name}}">
-          <td class="pb-table__name">{{.Name}}{{if .Synced}} <span class="pb-badge" data-status="info"><span class="pb-icon"></span>synced</span>{{end}}</td>
-          <td class="pb-mono">{{date .CreatedAt}}</td>
-          <td class="pb-mono">{{with .LastUsedAt}}{{date .}}{{else}}—{{end}}</td>
-          <td class="pb-cell-actions"><span class="loom-row-tools"><button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-mfa-passkey-rename>Rename</button>{{if or (not $m.Required) $m.TOTP (gt (len $m.Passkeys) 1)}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm pb-btn--danger" data-mfa-passkey-remove>Remove…</button>{{end}}</span></td>
+          <td class="pb-table__name">{{.Name}}</td>
+          <td>{{if .Synced}}<span class="pb-badge" data-status="info"><span class="pb-icon"></span>synced</span>{{else}}<span class="pb-badge" data-status="paused"><span class="pb-icon"></span>this device</span>{{end}}</td>
+          <td class="pb-num pb-mono"><time datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{date .CreatedAt}}</time></td>
+          <td class="pb-num pb-mono">{{with .LastUsedAt}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{date .}}</time>{{else}}—{{end}}</td>
+          <td class="pb-cell-actions"><button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="pk-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Name}}" data-mfa-passkey-more><span class="pb-icon pb-icon--more"></span></button>
+            <div class="pb-menu" role="menu" id="pk-{{.ID}}" popover data-align="end">
+              <button type="button" class="pb-menu__item" role="menuitem" data-mfa-passkey-rename><span class="pb-icon pb-icon--edit" aria-hidden="true"></span>Rename</button>
+              {{if or (not $m.Required) $m.TOTP (gt (len $m.Passkeys) 1)}}<hr class="pb-menu__sep">
+              <button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-mfa-passkey-remove><span class="pb-icon pb-icon--trash" aria-hidden="true"></span>Remove…</button>{{end}}
+            </div></td>
         </tr>{{end}}</tbody>
       </table>
     </div>

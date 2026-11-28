@@ -1,68 +1,139 @@
-{{define "content"}}<header class="loom-pagehead">
-  <h1 class="loom-pagehead__title">Projects</h1>
-  <form class="loom-create" method="post" action="/api/projects" data-form="new-project" data-api>
-    <div class="pb-field"><label class="pb-field__label" for="new-project-name">New project</label><span class="pb-input"><input id="new-project-name" name="name" required maxlength="80" autocomplete="off" placeholder="Name"></span></div>
-    <button type="submit" class="pb-btn pb-btn--primary"><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>Create project</button>
-  </form>
-  {{template "home.import.button"}}
-  <a class="pb-btn pb-btn--ghost pb-btn--sm loom-pagehead__aside" data-archived-toggle href="{{if .Data.ShowArchived}}/{{else}}/?archived=1#archived{{end}}"><span class="pb-icon pb-icon--inbox" aria-hidden="true"></span>{{if .Data.ShowArchived}}Hide archived{{else}}Show archived{{end}}</a>
-</header>
-{{range .Data.Projects}}<section class="loom-project" data-project-id="{{.ID}}" data-project-name="{{.Name}}" data-project-role="{{.Role}}" id="p-{{.ID}}" aria-labelledby="p-{{.ID}}-title">
-  <div class="loom-project__head">
-    <h2 class="loom-project__title" id="p-{{.ID}}-title">{{.Name}}</h2>
-    <span class="loom-meta">{{len .Boards}} {{plural (len .Boards) "board" "boards"}}{{if ne .OwnerID $.Data.Me}} · shared by {{.OwnerName}}{{end}}{{if and .Role (not .Owned)}} · you {{if eq .Role "editor"}}can edit{{else}}can view{{end}}{{end}}</span>
-    {{if .Owned}}<span class="loom-project__tools">
-      <button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-project-members><span class="pb-icon pb-icon--user" aria-hidden="true"></span>Members</button>
-      <button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-project-rename><span class="pb-icon pb-icon--edit" aria-hidden="true"></span>Rename</button>
-      {{template "home.export.button"}}
-      <button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-project-archive><span class="pb-icon pb-icon--inbox" aria-hidden="true"></span>Archive</button>
-    </span>{{end}}
+{{/*
+The projects page (internal/boards home, js/home.js). Tables follow
+docs/ui-patterns.md: one kind of thing per column, text left, numbers and
+dates right, and a row-actions menu in the last column. "New project" and
+"New board" open dialogs; "Show archived" is a switch that reloads with
+?archived=1.
+*/}}
+{{define "content"}}<header class="pb-pagehead">
+  <h1 class="pb-pagehead__title">Projects</h1>
+  <p class="pb-pagehead__desc">A project holds boards. Share a project to give people every board in it.</p>
+  <div class="pb-pagehead__actions">
+    <form class="loom-archived" method="get" action="/" data-archived-form>
+      <label class="pb-choice loom-archived__switch"><span>Show archived</span><input type="checkbox" role="switch" class="pb-switch" name="archived" value="1" data-archived-toggle{{if .Data.ShowArchived}} checked{{end}}></label>
+      <noscript><button type="submit" class="pb-btn pb-btn--sm">Apply</button></noscript>
+    </form>
+    {{template "home.import.button"}}
+    <button type="button" class="pb-btn pb-btn--primary" data-pb-open="#new-project-dialog" data-project-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New project</button>
   </div>
-  {{if .Boards}}<ul class="loom-boards">{{range .Boards}}
-    <li class="loom-boards__item" data-board-item data-board-id="{{.ID}}" data-board-name="{{.Name}}"><a class="pb-card pb-card--outline loom-board" href="/b/{{.ID}}" data-board-link data-board-id="{{.ID}}"><span class="loom-board__name">{{.Name}}</span><span class="loom-meta">{{date .UpdatedAt}}{{if eq .Role "viewer"}} · view only{{end}}</span></a>{{if .Owned}}<span class="loom-board__tools">
-      <button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" data-board-rename aria-label="Rename {{.Name}}"><span class="pb-icon pb-icon--edit"></span></button>
-      <button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" data-board-delete aria-label="Delete {{.Name}}"><span class="pb-icon pb-icon--trash"></span></button>
-    </span>{{end}}</li>{{end}}
-  </ul>{{else}}<p class="loom-quiet">No boards yet.</p>{{end}}
-  {{if .CanAddBoards}}<form class="loom-create loom-create--inline" method="post" action="/api/projects/{{.ID}}/boards" data-form="new-board" data-api>
-    <div class="pb-field"><label class="pb-field__label" for="new-board-{{.ID}}">New board</label><span class="pb-input"><input id="new-board-{{.ID}}" name="name" required maxlength="80" autocomplete="off" placeholder="Name"></span></div>
-    <button type="submit" class="pb-btn"><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>Add board</button>
-  </form>{{end}}
+</header>
+{{range .Data.Projects}}{{$p := .}}<section class="loom-project" data-project-id="{{.ID}}" data-project-name="{{.Name}}" data-project-role="{{.Role}}" id="p-{{.ID}}" aria-labelledby="p-{{.ID}}-title">
+  <div class="loom-project__head">
+    <div class="loom-project__heading">
+      <h2 class="loom-project__title" id="p-{{.ID}}-title">{{.Name}}</h2>
+      <p class="loom-meta loom-project__meta">{{len .Boards}} {{plural (len .Boards) "board" "boards"}}{{if ne .OwnerID $.Data.Me}} · shared by {{.OwnerName}}{{end}}{{if and .Role (not .Owned)}} · you {{if eq .Role "editor"}}can edit{{else}}can view{{end}}{{end}}</p>
+    </div>
+    <div class="loom-project__actions">
+      {{if .CanAddBoards}}<button type="button" class="pb-btn pb-btn--sm" data-pb-open="#new-board-{{.ID}}" data-board-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New board</button>{{end}}
+      {{if .Owned}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="pm-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Name}}" data-project-more><span class="pb-icon pb-icon--more"></span></button>
+      <div class="pb-menu" role="menu" id="pm-{{.ID}}" popover data-align="end">
+        <button type="button" class="pb-menu__item" role="menuitem" data-project-members><span class="pb-icon pb-icon--user" aria-hidden="true"></span>Members</button>
+        <button type="button" class="pb-menu__item" role="menuitem" data-project-rename><span class="pb-icon pb-icon--edit" aria-hidden="true"></span>Rename</button>
+        <button type="button" class="pb-menu__item" role="menuitem" data-project-export><span class="pb-icon pb-icon--download" aria-hidden="true"></span>Export</button>
+        <button type="button" class="pb-menu__item" role="menuitem" data-project-archive><span class="pb-icon pb-icon--inbox" aria-hidden="true"></span>Archive</button>
+        <hr class="pb-menu__sep">
+        <button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-project-delete><span class="pb-icon pb-icon--trash" aria-hidden="true"></span>Delete…</button>
+      </div>{{end}}
+    </div>
+  </div>
+  {{if .Boards}}<div class="pb-tablewrap loom-table">
+    <div class="pb-tablescroll" data-stack>
+      <table class="pb-table pb-table--compact" aria-labelledby="p-{{.ID}}-title">
+        <thead><tr><th scope="col">Board</th><th scope="col">Access</th><th scope="col" class="pb-num">Updated</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
+        <tbody>{{range .Boards}}<tr data-board-item data-board-id="{{.ID}}" data-board-name="{{.Name}}">
+          <td class="pb-table__name"><a class="loom-board__name" href="/b/{{.ID}}" data-board-link data-board-id="{{.ID}}">{{.Name}}</a></td>
+          <td>{{template "home.role" .Role}}</td>
+          <td class="pb-num pb-mono"><time datetime="{{.UpdatedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{date .UpdatedAt}}</time></td>
+          <td class="pb-cell-actions">{{if .Owned}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="bm-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Name}}" data-board-more><span class="pb-icon pb-icon--more"></span></button>
+            <div class="pb-menu" role="menu" id="bm-{{.ID}}" popover data-align="end">
+              <a class="pb-menu__item" role="menuitem" href="/b/{{.ID}}"><span class="pb-icon pb-icon--link-internal" aria-hidden="true"></span>Open</a>
+              <button type="button" class="pb-menu__item" role="menuitem" data-board-rename><span class="pb-icon pb-icon--edit" aria-hidden="true"></span>Rename</button>
+              <hr class="pb-menu__sep">
+              <button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-board-delete><span class="pb-icon pb-icon--trash" aria-hidden="true"></span>Delete…</button>
+            </div>{{else}}—{{end}}</td>
+        </tr>{{end}}</tbody>
+      </table>
+    </div>
+  </div>{{else}}<p class="loom-quiet">No boards yet.</p>{{end}}
+  {{if .CanAddBoards}}<dialog class="pb-dialog pb-dialog--sm" id="new-board-{{.ID}}">
+  <form method="post" action="/api/projects/{{.ID}}/boards" data-form="new-board" data-api>
+    <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New board</h3><p class="pb-dialog__sub">In {{.Name}}. Everyone with access to the project gets it.</p></div>
+      <button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" data-dialog-close aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+    <div class="pb-dialog__body pb-form">
+      <div class="pb-field"><label class="pb-field__label" for="new-board-{{.ID}}-name">Name</label><span class="pb-input"><input id="new-board-{{.ID}}-name" name="name" required maxlength="80" autocomplete="off" autofocus></span></div>
+    </div>
+    <div class="pb-dialog__foot"><button type="button" class="pb-btn pb-btn--ghost" data-dialog-close>Cancel</button><button type="submit" class="pb-btn pb-btn--primary">Create</button></div>
+  </form>
+  </dialog>{{end}}
 </section>
 {{else}}<div class="pb-empty loom-emptystate">
   <span class="pb-empty__icon"><span class="pb-icon pb-icon--grid" aria-hidden="true"></span></span>
   <h3 class="pb-empty__title">No projects yet</h3>
-  <p class="pb-empty__body">A project holds boards. Name one above to start.</p>
+  <p class="pb-empty__body">A project holds boards. Make one with New project.</p>
 </div>{{end}}
 
 {{if .Data.ShowArchived}}<section class="loom-listing" id="archived" data-archived aria-labelledby="archived-h">
   <h2 class="loom-listing__title" id="archived-h">Archived</h2>
-  {{if .Data.Archived}}<ul class="loom-listing__list">{{range .Data.Archived}}
-    <li class="loom-listing__item" data-archived-project-id="{{.ID}}" data-project-name="{{.Name}}">
-      <span class="loom-listing__name">{{.Name}}</span>
-      <span class="loom-meta">{{.BoardCount}} {{plural .BoardCount "board" "boards"}}{{if ne .OwnerID $.Data.Me}} · {{.OwnerName}}’s{{end}}{{if not .ArchivedAt.IsZero}} · archived {{date .ArchivedAt}}{{end}}</span>
-      <button type="button" class="pb-btn pb-btn--sm" data-project-restore><span class="pb-icon pb-icon--refresh" aria-hidden="true"></span>Restore</button>
-    </li>{{end}}
-  </ul>{{else}}<p class="loom-quiet">Nothing archived{{if not .Data.Admin}} of yours{{end}}.</p>{{end}}
+  <div class="pb-tablewrap loom-table">
+    <div class="pb-tablescroll" data-stack>
+      <table class="pb-table pb-table--compact" aria-labelledby="archived-h">
+        <thead><tr><th scope="col">Project</th><th scope="col">Owner</th><th scope="col" class="pb-num">Boards</th><th scope="col" class="pb-num">Archived</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
+        <tbody>{{range .Data.Archived}}<tr data-archived-project-id="{{.ID}}" data-project-name="{{.Name}}">
+          <td class="pb-table__name">{{.Name}}</td>
+          <td>{{if eq .OwnerID $.Data.Me}}you{{else}}{{.OwnerName}}{{end}}</td>
+          <td class="pb-num">{{.BoardCount}}</td>
+          <td class="pb-num pb-mono">{{if .ArchivedAt.IsZero}}—{{else}}<time datetime="{{.ArchivedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{date .ArchivedAt}}</time>{{end}}</td>
+          <td class="pb-cell-actions"><button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" popovertarget="am-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Name}}" data-archived-more><span class="pb-icon pb-icon--more"></span></button>
+            <div class="pb-menu" role="menu" id="am-{{.ID}}" popover data-align="end">
+              <button type="button" class="pb-menu__item" role="menuitem" data-project-restore><span class="pb-icon pb-icon--refresh" aria-hidden="true"></span>Restore</button>
+              <hr class="pb-menu__sep">
+              <button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-project-delete><span class="pb-icon pb-icon--trash" aria-hidden="true"></span>Delete…</button>
+            </div></td>
+        </tr>{{else}}<tr><td class="pb-table__empty" colspan="5">Nothing archived{{if not .Data.Admin}} of yours{{end}}.</td></tr>{{end}}</tbody>
+      </table>
+    </div>
+  </div>
 </section>{{end}}
 
 {{if .Data.Admin}}<section class="loom-listing" data-admin-projects aria-labelledby="all-projects-h">
   <h2 class="loom-listing__title" id="all-projects-h">All projects</h2>
   <p class="loom-quiet">Everyone else’s projects. As a site admin you own every board in them.</p>
-  {{if .Data.AllProjects}}<ul class="loom-listing__list">{{range .Data.AllProjects}}
-    <li class="loom-listing__item" data-admin-project-id="{{.ID}}">
-      <span class="loom-listing__name">{{.Name}}</span>
-      <span class="loom-meta">{{.OwnerName}} · {{.BoardCount}} {{plural .BoardCount "board" "boards"}}</span>
-      {{if .Boards}}<span class="loom-listing__boards">{{range .Boards}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/b/{{.ID}}" data-board-id="{{.ID}}">{{.Name}}</a>{{end}}</span>{{end}}
-    </li>{{end}}
-  </ul>{{else}}<p class="loom-quiet">No one else has a project yet.</p>{{end}}
+  <div class="pb-tablewrap loom-table">
+    <div class="pb-tablescroll" data-stack>
+      <table class="pb-table pb-table--compact" aria-labelledby="all-projects-h">
+        <thead><tr><th scope="col">Board</th><th scope="col">Project</th><th scope="col">Owner</th><th scope="col" class="pb-num">Updated</th></tr></thead>
+        {{range .Data.AllProjects}}{{$l := .}}<tbody data-admin-project-id="{{.ID}}">{{range .Boards}}<tr>
+          <td class="pb-table__name"><a href="/b/{{.ID}}" data-board-id="{{.ID}}">{{.Name}}</a></td>
+          <td>{{$l.Name}}</td>
+          <td>{{$l.OwnerName}}</td>
+          <td class="pb-num pb-mono"><time datetime="{{.UpdatedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{date .UpdatedAt}}</time></td>
+        </tr>{{else}}<tr>
+          <td class="pb-table__name">—</td>
+          <td>{{$l.Name}}</td>
+          <td>{{$l.OwnerName}}</td>
+          <td class="pb-num pb-mono">—</td>
+        </tr>{{end}}</tbody>{{else}}<tbody><tr><td class="pb-table__empty" colspan="4">No one else has a project yet.</td></tr></tbody>{{end}}
+      </table>
+    </div>
+  </div>
 </section>{{end}}
+
+<dialog class="pb-dialog pb-dialog--sm" id="new-project-dialog">
+<form method="post" action="/api/projects" data-form="new-project" data-api>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title">New project</h3><p class="pb-dialog__sub">A project holds boards. You can rename it later.</p></div>
+    <button type="button" class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" data-dialog-close aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body pb-form">
+    <div class="pb-field"><label class="pb-field__label" for="new-project-name">Name</label><span class="pb-input"><input id="new-project-name" name="name" required maxlength="80" autocomplete="off" autofocus></span></div>
+  </div>
+  <div class="pb-dialog__foot"><button type="button" class="pb-btn pb-btn--ghost" data-dialog-close>Cancel</button><button type="submit" class="pb-btn pb-btn--primary">Create</button></div>
+</form>
+</dialog>
 
 <dialog class="pb-dialog pb-dialog--sm" id="rename-dialog">
 <form method="dialog" data-rename-form>
   <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" data-rename-title>Rename</h3></div>
     <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
-  <div class="pb-dialog__body">
+  <div class="pb-dialog__body pb-form">
     <div class="pb-field"><label class="pb-field__label" for="rename-name">Name</label><span class="pb-input"><input id="rename-name" name="name" required maxlength="80" autocomplete="off" autofocus data-rename-input></span></div>
   </div>
   <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="save" data-rename-save>Rename</button></div>
@@ -88,3 +159,6 @@
 </form>
 </dialog>
 {{template "home.exportimport" .}}{{end}}
+
+{{/* A board role as one badge: owner, can edit, view only. */}}
+{{define "home.role"}}{{if eq . "owner"}}<span class="pb-badge" data-status="info"><span class="pb-icon"></span>owner</span>{{else if eq . "editor"}}<span class="pb-badge" data-status="ok"><span class="pb-icon"></span>can edit</span>{{else}}<span class="pb-badge" data-status="paused"><span class="pb-icon"></span>view only</span>{{end}}{{end}}

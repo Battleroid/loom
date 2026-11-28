@@ -109,12 +109,16 @@ export function internalHandler(store: DocStore, verifier: TicketVerifier) {
           if (typeof body.all !== "boolean") throw new HttpError(400, "all must be a boolean.");
           k.all = body.all;
         }
+        if (body.gone !== undefined) {
+          if (typeof body.gone !== "boolean") throw new HttpError(400, "gone must be a boolean.");
+          k.gone = body.gone;
+        }
         if (body.newRole !== undefined) {
           if (typeof body.newRole !== "string" || !ROLES.has(body.newRole)) throw new HttpError(400, "Invalid newRole.");
           k.newRole = body.newRole;
         }
         const n = store.kick(id, k);
-        log.info("kick", { board: id, userId: k.userId, linkId: k.linkId, all: k.all, newRole: k.newRole, sockets: n });
+        log.info("kick", { board: id, userId: k.userId, linkId: k.linkId, all: k.all, gone: k.gone, newRole: k.newRole, sockets: n });
         send(res, 204);
         return;
       }

@@ -1,6 +1,7 @@
-// The projects page: rename and delete boards, rename and archive projects,
-// and project members (the same people section as the board share dialog).
-// app.js has already run pbInit on the page.
+// The projects page: rename and delete boards; rename, archive, restore and
+// delete projects; project members (the same people section as the board
+// share dialog); and the "Show archived" switch. app.js has already run
+// pbInit on the page and wires the New project and New board dialogs.
 import { pbConfirm } from '/static/vendor/patchbay/patchbay.mjs';
 import { api, done, enterClicks, fail, membersSection, roleWord } from './lib.js';
 
@@ -35,9 +36,11 @@ renameDlg?.addEventListener('close', async () => {
     if (r.kind === 'board') {
       r.el.dataset.boardName = res.name;
       r.el.querySelector('.loom-board__name').textContent = res.name;
+      r.el.querySelector('[data-board-more]')?.setAttribute('aria-label', `More for ${res.name}`);
     } else {
       r.el.dataset.projectName = res.name;
       r.el.querySelector('.loom-project__title').textContent = res.name;
+      r.el.querySelector('[data-project-more]')?.setAttribute('aria-label', `More for ${res.name}`);
     }
     done('Renamed', res.name);
   } catch (e) {
@@ -91,6 +94,31 @@ async function archiveProject(p) {
   }
 }
 
+// Deleting a project, live or archived, takes every board in it with it.
+// The name must be typed; the server checks it too.
+async function deleteProject(el) {
+  const id = el.dataset.projectId || el.dataset.archivedProjectId;
+  const name = el.dataset.projectName;
+  const ok = await pbConfirm({
+    title: `Delete “${name}”?`,
+    body: 'Every board in it will be deleted, with its media and its share links, for everyone. Anyone with one of its boards open is shut out. This can’t be undone from here.',
+    confirm: 'Delete project', danger: true, typeToConfirm: name,
+  });
+  if (!ok) return;
+  try {
+    await api('DELETE', `/api/projects/${encodeURIComponent(id)}`, { name });
+    el.remove();
+    done('Project deleted', name);
+  } catch (e) {
+    fail('Not deleted', e);
+  }
+}
+
+// "Show archived" reloads the page with or without ?archived=1.
+document.querySelector('[data-archived-toggle]')?.addEventListener('change', (e) => {
+  location.assign(e.target.checked ? '/?archived=1#archived' : '/');
+});
+
 const people = membersDlg && membersSection(membersDlg, () => `/api/projects/${encodeURIComponent(project.id)}/members`, {
   what: 'this project and its boards',
   canRemove: (m) => !m.owner,
@@ -118,6 +146,8 @@ document.addEventListener('click', (e) => {
     restoreProject(t.closest('[data-archived-project-id]'));
   } else if (t.matches('[data-project-archive]')) {
     archiveProject(sectionOf(t));
+  } else if (t.matches('[data-project-delete]')) {
+    deleteProject(t.closest('[data-archived-project-id]') || t.closest('[data-project-id]'));
   } else if (t.matches('[data-project-members]')) {
     project = sectionOf(t);
     membersDlg.querySelector('[data-members-title]').textContent = `Members of “${project.name}”`;

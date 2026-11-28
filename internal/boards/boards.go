@@ -78,6 +78,7 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("PATCH /api/projects/{p}", s.renameProject, web.SignedIn())
 	r.HandleFunc("POST /api/projects/{p}/archive", s.archiveProject, web.SignedIn())
 	r.HandleFunc("POST /api/projects/{p}/restore", s.restoreProject, web.SignedIn())
+	r.HandleFunc("DELETE /api/projects/{p}", s.deleteProject, web.SignedIn())
 	r.HandleFunc("PATCH /api/boards/{id}", s.renameBoard, web.SignedIn())
 	r.HandleFunc("DELETE /api/boards/{id}", s.deleteBoard, web.SignedIn())
 	r.HandleFunc("GET /b/{id}", s.boardPage, web.Board())
@@ -500,6 +501,53 @@ func (s *Service) deleteBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.d.Kick.Board(r.Context(), b.ID)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// deleteProject handles DELETE /api/projects/{p} {"name"}: the project's
+// owners delete a live project, and its owner or a site admin an archived
+// one (the same people who may restore it; anyone else gets 404 for an
+// archived project, which they can't see). The body must name the project,
+// as the confirm dialog asks. Every board in it goes with it, its sockets
+// close with 4004, and its share links stop working.
+func (s *Service) deleteProject(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := auth.FromContext(ctx)
+	id := r.PathValue("p")
+	owner, archived, err := s.store.ProjectState(ctx, id)
+	if err != nil {
+		s.storeFail(w, r, err)
+		return
+	}
+	if archived {
+		if !p.IsAdmin() && p.UserID != owner {
+			s.d.Errors.NotFound(w, r)
+			return
+		}
+	} else if _, ok := s.projectOwner(w, r); !ok {
+		return
+	}
+	name, err := nameFrom(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var current string
+	if err := s.d.DB.R.QueryRowContext(ctx, `SELECT name FROM projects WHERE id = ?`, id).Scan(&current); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if name != current {
+		s.d.Errors.Error(w, r, http.StatusUnprocessableEntity, "Type the project's name to delete it.")
+		return
+	}
+	boards, err := s.store.DeleteProject(ctx, id, accounts.Actor(r))
+	if err != nil {
+		s.storeFail(w, r, err)
+		return
+	}
+	s.d.Kick.Gone(ctx, boards)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
 }

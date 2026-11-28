@@ -1,4 +1,4 @@
-import { test, expect, ADMIN, BOB, login, newBoard, twoContexts, connected } from "../helpers.mjs";
+import { test, expect, ADMIN, BOB, login, newBoard, twoContexts, connected, menuItem } from "../helpers.mjs";
 
 async function shoot(page, name, fullPage = true) {
   for (const scheme of ["light", "dark"]) {
@@ -38,10 +38,10 @@ test("all projects, archive and restore", async ({ browser }) => {
   await expect(bob.locator("[data-admin-projects]")).toHaveCount(0);
 
   const section = bob.locator("[data-project-id]").filter({ hasText: board.projectName });
-  await section.locator("[data-project-archive]").click();
+  await menuItem(section, "[data-project-more]", "[data-project-archive]");
   await bob.getByRole("button", { name: "Archive project" }).click();
   await expect(section).toHaveCount(0);
-  await bob.locator("a[data-archived-toggle]").click();
+  await bob.getByRole("switch", { name: "Show archived" }).click();
   await bob.waitForURL(/archived=1/);
   const archived = bob.locator("[data-archived-project-id]").filter({ hasText: board.projectName });
   await expect(archived).toBeVisible();
@@ -49,7 +49,7 @@ test("all projects, archive and restore", async ({ browser }) => {
   await bob.goto(`/b/${board.id}`);
   await expect(bob.locator("#canvas-root")).toHaveCount(0); // archived boards don't open
   await bob.goto("/?archived=1");
-  await archived.locator("[data-project-restore]").click();
+  await menuItem(archived, "[data-archived-more]", "[data-project-restore]");
   await expect(bob.locator("[data-project-id]").filter({ hasText: board.projectName })).toBeVisible();
   await expect(bob.locator("[data-archived-project-id]").filter({ hasText: board.projectName })).toHaveCount(0);
   await bob.goto(`/b/${board.id}`);

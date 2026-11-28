@@ -153,6 +153,7 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("GET /auth/oidc/start", s.oidcStart, web.Public())
 	r.HandleFunc("GET /auth/oidc/callback", s.oidcCallback, web.Public(), web.Redact())
 	s.registerMFA(r)
+	s.registerSSOLink(r)
 }
 
 // Run does the background work until ctx ends: it writes batched

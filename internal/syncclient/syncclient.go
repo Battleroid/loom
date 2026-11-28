@@ -48,6 +48,7 @@ type Kick struct {
 	LinkID  string `json:"linkId,omitempty"`
 	All     bool   `json:"all,omitempty"`
 	NewRole string `json:"newRole,omitempty"`
+	Gone    bool   `json:"gone,omitempty"` // with All: the board was deleted (4004, not 4003)
 }
 
 // Refs are the media and unfurl ids a document references.

@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect, ADMIN, BOB, login, newBoard, twoContexts, connected, expectEditorText } from "../helpers.mjs";
+import { test, expect, ADMIN, BOB, login, newBoard, twoContexts, connected, expectEditorText, menuItem } from "../helpers.mjs";
 import { writeFixtures } from "./media-fixtures.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -87,7 +87,7 @@ test("a project exported from the projects page imports for another user with it
   // Export through the UI: the dialog, then a real download.
   await pageA.goto("/");
   const section = pageA.locator("[data-project-id]").filter({ hasText: board.projectName });
-  await section.locator("[data-project-export]").click();
+  await menuItem(section, "[data-project-more]", "[data-project-export]");
   const dlg = pageA.locator("#export-dialog");
   await expect(dlg).toBeVisible();
   await dlg.locator("[data-export-perms]").check();

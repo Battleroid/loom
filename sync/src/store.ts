@@ -342,6 +342,8 @@ export interface KickRequest {
   linkId?: string;
   all?: boolean;
   newRole?: string;
+  /** The board was deleted: close with 4004 instead of 4003. */
+  gone?: boolean;
 }
 
 export class DocStore {
@@ -691,8 +693,8 @@ export class DocStore {
   kick(id: string, k: KickRequest): number {
     const b = this.boards.get(id);
     if (!b) return 0;
-    const code = k.newRole ? 4012 : 4003;
-    const reason = k.newRole ? "role changed" : "access revoked";
+    const code = k.gone ? 4004 : k.newRole ? 4012 : 4003;
+    const reason = k.gone ? "board gone" : k.newRole ? "role changed" : "access revoked";
     let n = 0;
     for (const c of [...b.conns]) {
       const t = c.ticket;

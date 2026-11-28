@@ -80,6 +80,7 @@ async function shoot(page, name, target) {
 
 async function signOut(page) {
   await page.goto("/settings");
+  await page.locator("button[data-user-menu]").click();
   await page.locator("form[action='/logout'] button[type=submit]").first().click();
   await page.waitForURL(/\/login/);
 }
@@ -226,6 +227,7 @@ test("TOTP, recovery codes and passkeys as a second factor; an admin resets them
 
     // Rename it, then turn the app off with the passkey as the proof.
     await page.goto("/settings#settings-2fa");
+    await page.locator("[data-mfa-passkey-row] [data-mfa-passkey-more]").click();
     await page.locator("[data-mfa-passkey-row] [data-mfa-passkey-rename]").click();
     const rename = page.locator("dialog#mfa-rename");
     await rename.locator("input[name=name]").fill("Test laptop");
