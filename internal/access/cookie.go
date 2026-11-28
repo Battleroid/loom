@@ -125,6 +125,31 @@ func (c *ViewCookie) Add(w http.ResponseWriter, r *http.Request, v ViewLink) err
 	if len(kept) > maxGrants {
 		kept = kept[:maxGrants]
 	}
+	return c.store(w, kept)
+}
+
+// Remove writes the cookie without the grant for boardID (someone who now
+// has a role of their own there). It writes nothing when the request holds
+// no such grant, and clears the cookie when none is left.
+func (c *ViewCookie) Remove(w http.ResponseWriter, r *http.Request, boardID string) error {
+	gs := c.open(r)
+	kept := make([]cookieGrant, 0, len(gs))
+	for _, g := range gs {
+		if g.B != boardID {
+			kept = append(kept, g)
+		}
+	}
+	switch {
+	case len(kept) == len(gs):
+		return nil
+	case len(kept) == 0:
+		c.Clear(w)
+		return nil
+	}
+	return c.store(w, kept)
+}
+
+func (c *ViewCookie) store(w http.ResponseWriter, kept []cookieGrant) error {
 	pt, err := json.Marshal(cookieBody{V: 1, G: kept})
 	if err != nil {
 		return err

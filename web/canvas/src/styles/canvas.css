@@ -556,24 +556,44 @@
 .lc-handle[data-handle="ne"], .lc-handle[data-handle="sw"] { cursor: nesw-resize; }
 .lc-handle[data-handle="n"], .lc-handle[data-handle="s"] { cursor: ns-resize; }
 .lc-handle[data-handle="e"], .lc-handle[data-handle="w"] { cursor: ew-resize; }
+/* The rotate knob: a filled disc with a turn arrow on a stem, so it cannot pass for a hollow connector dot. */
 .lc-handle--rot {
-  left: calc(50% - 6px);
-  top: calc(-1 * var(--lc-pad) - 30px);
+  --lc-rot-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%23fff' stroke-width='5'%3E%3Cpath d='M19 12a7 7 0 1 1-2.05-4.95'/%3E%3Cpath d='M19 4v4h-4'/%3E%3C/g%3E%3Cg stroke='%23111' stroke-width='2'%3E%3Cpath d='M19 12a7 7 0 1 1-2.05-4.95'/%3E%3Cpath d='M19 4v4h-4'/%3E%3C/g%3E%3C/svg%3E") 12 12;
+  display: grid;
+  place-items: center;
+  left: calc(50% - 10px);
+  top: calc(-1 * var(--lc-pad) - 40px);
+  width: 20px;
+  height: 20px;
+  border: var(--stroke-2) solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 var(--stroke-1) var(--accent), var(--pb-shadow-sm);
+  cursor: var(--lc-rot-cursor), grab;
+}
+.lc-handle--rot::before { inset: -7px; border-radius: 50%; }
+.lc-handle--rot .pb-icon {
   width: 12px;
   height: 12px;
-  border-radius: 50%;
-  cursor: grab;
+  color: var(--on-accent);
+  pointer-events: none;
 }
+.lc-handle--rot:hover { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 28%, transparent), var(--pb-shadow-sm); }
 .lc-handle__stem {
   position: absolute;
-  left: 50%;
-  top: calc(-1 * var(--lc-pad) - 18px);
-  width: var(--stroke-1);
-  height: 18px;
+  left: calc(50% - 1px);
+  top: calc(-1 * var(--lc-pad) - 22px);
+  width: var(--stroke-2);
+  height: 22px;
   background: var(--accent);
   pointer-events: none;
 }
-.lc-viewport.is-rotate { cursor: grabbing; }
+.lc-viewport.is-rotate { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%23fff' stroke-width='5'%3E%3Cpath d='M19 12a7 7 0 1 1-2.05-4.95'/%3E%3Cpath d='M19 4v4h-4'/%3E%3C/g%3E%3Cg stroke='%23111' stroke-width='2'%3E%3Cpath d='M19 12a7 7 0 1 1-2.05-4.95'/%3E%3Cpath d='M19 4v4h-4'/%3E%3C/g%3E%3C/svg%3E") 12 12, grabbing; }
+
+/* Node menu: rotate group. */
+.lc-rotate { display: flex; align-items: center; gap: 2px; }
+.lc-rotate__ccw { transform: scaleX(-1); }
+.lc-rotate__angle { min-width: 4.5ch; justify-content: center; font-variant-numeric: tabular-nums; }
 .lc-frame.is-active .lc-handle:not(:hover) { opacity: 0.6; }
 
 .lc-marquee {

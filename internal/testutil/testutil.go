@@ -20,6 +20,7 @@ import (
 	"github.com/Battleroid/loom/internal/app"
 	"github.com/Battleroid/loom/internal/auth"
 	"github.com/Battleroid/loom/internal/config"
+	"github.com/Battleroid/loom/internal/mail"
 )
 
 // SyncSecret is the LOOM_SYNC_SECRET every test server uses.
@@ -39,12 +40,16 @@ type Option func(*setup)
 type setup struct {
 	env        map[string]string
 	oidcClient *http.Client
+	mail       mail.Sender
 	logw       io.Writer
 	host       string
 }
 
 // Env sets a LOOM_* variable (without the prefix), e.g. Env("OIDC_NAME", "Gitea").
 func Env(k, v string) Option { return func(s *setup) { s.env["LOOM_"+k] = v } }
+
+// Mail replaces the mail sender (a *mail.Fake records what would be sent).
+func Mail(m mail.Sender) Option { return func(s *setup) { s.mail = m } }
 
 // OIDCClient sets the HTTP client the server uses to reach the OIDC provider.
 func OIDCClient(c *http.Client) Option { return func(s *setup) { s.oidcClient = c } }
@@ -91,7 +96,7 @@ func NewServer(t testing.TB, opts ...Option) *Server {
 		logw = s.logw
 	}
 	log := slog.New(slog.NewTextHandler(logw, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	a, err := app.New(context.Background(), cfg, log, app.Options{OIDCClient: s.oidcClient})
+	a, err := app.New(context.Background(), cfg, log, app.Options{OIDCClient: s.oidcClient, Mail: s.mail})
 	if err != nil {
 		t.Fatalf("app: %v", err)
 	}
