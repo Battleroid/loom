@@ -305,7 +305,7 @@ func (s *Store) BoardUnfurls(ctx context.Context, board string) ([]string, error
 }
 
 // deleteUnreferenced deletes unfurl id (and, by cascade, its assets) when no
-// board shows it any more, and returns the asset ids whose files to remove.
+// board shows it any more and no library item holds it, and returns the asset ids whose files to remove.
 func (s *Store) deleteUnreferenced(ctx context.Context, id string) (assets []string, deleted bool, err error) {
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM unfurl_assets WHERE unfurl_id = ?`, id)
@@ -326,7 +326,8 @@ func (s *Store) deleteUnreferenced(ctx context.Context, id string) (assets []str
 		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM unfurls WHERE id = ?
 			AND NOT EXISTS (SELECT 1 FROM doc_refs WHERE kind = 'unfurl' AND ref_id = ?)
-			AND NOT EXISTS (SELECT 1 FROM unfurl_boards WHERE unfurl_id = ?)`, id, id, id)
+			AND NOT EXISTS (SELECT 1 FROM unfurl_boards WHERE unfurl_id = ?)
+			AND NOT EXISTS (SELECT 1 FROM library_items WHERE unfurl_id = ?)`, id, id, id, id)
 		if err != nil {
 			return err
 		}

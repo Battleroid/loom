@@ -30,6 +30,7 @@ centred card) or the board page, which draws its own chrome. Pages define
 {{define "layout.app"}}<a class="pb-skip" href="#main">Skip to content</a>
 <header class="loom-bar">
   <a class="loom-wordmark" href="/">loom</a>
+  {{if .P}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-bar__nav" href="/library"{{if eq .Path "/library"}} aria-current="page"{{end}} data-nav-library><span class="pb-icon pb-icon--folder" aria-hidden="true"></span>Library</a>{{end}}
   <span class="loom-bar__spacer"></span>
   {{if .P}}{{template "user.menu" .}}{{else}}{{template "theme.switch" "app"}}{{end}}
 </header>
@@ -44,6 +45,7 @@ centred card) or the board page, which draws its own chrome. Pages define
 {{define "user.menu"}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm loom-usermenu" popovertarget="user-menu" aria-haspopup="menu" data-user-menu>{{template "user.avatar" (dict "Name" .P.Username "Avatar" .Site.UserAvatar "Size" 24)}}<span class="loom-bar__user">{{.P.Username}}</span><span class="pb-icon pb-icon--chevron-down" aria-hidden="true"></span></button>
 <div class="pb-menu loom-usermenu__menu" role="menu" id="user-menu" popover data-align="end" aria-label="Account">
   <p class="pb-menu__label" role="presentation">Signed in as @{{.P.Username}}</p>
+  <a class="pb-menu__item" role="menuitem" href="/library" data-nav-library-menu><span class="pb-icon pb-icon--folder" aria-hidden="true"></span>Library</a>
   <a class="pb-menu__item" role="menuitem" href="/settings" data-nav-settings><span class="pb-icon pb-icon--settings" aria-hidden="true"></span>Settings</a>
   {{if .P.IsAdmin}}<a class="pb-menu__item" role="menuitem" href="/admin" data-nav-admin><span class="pb-icon pb-icon--shield" aria-hidden="true"></span>Admin</a>{{end}}
   <hr class="pb-menu__sep">

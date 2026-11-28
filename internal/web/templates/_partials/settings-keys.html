@@ -1,0 +1,65 @@
+{{/* Settings, API keys (internal/keys, js/settings-keys.js, css/settings-keys.css;
+     docs/api.md). Self-contained and data-free: include it with
+     {{template "settings.keys"}} in the settings page's main column, with a
+     nav entry <a href="#settings-keys">. The script lists GET /api/me/keys,
+     creates with POST and revokes with DELETE. Kit ApiTokens: a table of keys,
+     a create dialog, the new token shown once in an ok Notice with a CopyField.
+     It also holds the userscript's install link (/userscript/loom.user.js). */}}
+{{define "settings.keys"}}<link rel="stylesheet" href="{{asset "css/settings-keys.css"}}">
+<section id="settings-keys" aria-labelledby="settings-keys-h" data-keys>
+  <h2 id="settings-keys-h">API keys</h2>
+  <p>A key lets a script add to your library without your password. It can do only what its scopes allow: it can't open boards, change settings or stand in for a sign-in. Changing your password revokes all your keys.</p>
+
+  <div class="pb-card loom-keys__userscript" data-keys-userscript-card>
+    <div class="pb-card__head"><h3 class="pb-card__title"><span class="pb-icon pb-icon--download" aria-hidden="true"></span>Save posts from X and Instagram</h3></div>
+    <p>The loom userscript puts a small "→ loom" button on posts. One click copies the post into your library.</p>
+    <ol class="loom-keys__steps">
+      <li>Install a userscript manager such as <a class="pb-link" href="https://violentmonkey.github.io/" rel="noopener noreferrer">Violentmonkey</a> (Tampermonkey works too).</li>
+      <li>Open the install link. Your manager offers to install the script for this server.</li>
+      <li>Make a key below with <code>library:write</code>, then paste it into the script's menu, under "Set loom API key".</li>
+    </ol>
+    <div class="pb-toolbar">
+      <a class="pb-btn pb-btn--primary" href="/userscript/loom.user.js" data-keys-userscript><span class="pb-icon pb-icon--download" aria-hidden="true"></span>Install userscript</a>
+      <button type="button" class="pb-btn" data-keys-new data-keys-preset="userscript"><span class="pb-icon pb-icon--key" aria-hidden="true"></span>Make a key for it</button>
+    </div>
+  </div>
+
+  <div class="pb-toolbar loom-keys__bar">
+    <h3 class="loom-keys__title">Your keys</h3>
+    <span class="pb-toolbar__spacer"></span>
+    <button type="button" class="pb-btn pb-btn--primary pb-btn--sm" data-keys-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New key</button>
+  </div>
+
+  <div class="pb-notice loom-keys__once" data-status="ok" role="status" hidden data-keys-once>
+    <span class="pb-icon pb-icon--status-ok" aria-hidden="true"></span>
+    <p class="pb-notice__title">Copy your new key now</p>
+    <div class="pb-notice__body loom-keys__once-body">
+      <span>You won't be able to see it again.</span>
+      <span class="pb-input"><span class="pb-icon pb-icon--key" aria-hidden="true"></span><input readonly class="pb-mono" data-keys-token aria-label="New API key" spellcheck="false" autocomplete="off"><button type="button" class="pb-input__action" data-copy><span class="pb-icon pb-icon--copy" aria-hidden="true"></span><span>Copy</span></button></span>
+    </div>
+  </div>
+
+  <div class="pb-tablewrap" data-keys-table hidden><div class="pb-tablescroll" data-stack><table class="pb-table">
+    <thead><tr><th>Name</th><th>Scopes</th><th>Last used</th><th>Expires</th><th class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
+    <tbody data-keys-body></tbody>
+  </table></div></div>
+  <div class="pb-card" data-keys-empty hidden><div class="pb-empty pb-empty--compact"><span class="pb-empty__icon"><span class="pb-icon pb-icon--key" aria-hidden="true"></span></span><h3 class="pb-empty__title">No keys</h3><p class="pb-empty__body">Make one to let the userscript or your own script add to your library.</p></div></div>
+  <p class="pb-field__help" data-keys-status role="status"></p>
+
+  <dialog class="pb-dialog" id="keys-dialog" data-keys-dialog aria-labelledby="keys-dialog-t">
+    <form method="dialog" class="pb-form" data-keys-form>
+      <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" id="keys-dialog-t">New API key</h3><p class="pb-dialog__sub">The key is shown once, right after you make it.</p></div>
+        <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+      <div class="pb-dialog__body loom-keys__form">
+        <div class="pb-field"><label class="pb-field__label" for="keys-name">Name</label><span class="pb-input"><input id="keys-name" name="name" required maxlength="64" placeholder="what will use it" autocomplete="off" autofocus aria-describedby="keys-name-help"></span><span class="pb-field__help" id="keys-name-help">So you can tell keys apart later.</span></div>
+        <fieldset class="pb-fieldset loom-keys__access"><legend>Access</legend><ul class="pb-access" data-keys-access>
+          <li data-res="library"><span class="pb-access__name">library</span><span class="pb-access__desc">Write adds posts and links to your library; this is all the userscript needs. Read lists what's in it.</span><div class="pb-seg pb-seg--sm" role="radiogroup" aria-label="library access"><label><input type="radio" name="library" value="write" checked>write</label><label><input type="radio" name="library" value="read">read</label><label><input type="radio" name="library" value="both">read and write</label></div></li>
+        </ul></fieldset>
+        <div class="pb-field"><label class="pb-field__label" for="keys-exp">Expires</label><span class="pb-select"><select id="keys-exp" name="expiresIn"><option value="2592000">in 30 days</option><option value="7776000" selected>in 90 days</option><option value="31536000">in 1 year</option><option value="0">never</option></select></span></div>
+        <div class="pb-notice" data-status="down" role="alert" data-keys-err hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title" data-keys-err-text></p></div>
+      </div>
+      <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="create" data-keys-create>Make key</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="{{asset "js/settings-keys.js"}}"></script>
+</section>{{end}}

@@ -66,6 +66,18 @@ export interface NodeAction {
   run(): void;
 }
 
+/** Node-menu entries for every type (the library's "Save to library"), after each type's own actions. */
+const shared: ((rec: NodeRec, store: BoardStore) => NodeAction | null)[] = [];
+export function registerNodeAction(fn: (rec: NodeRec, store: BoardStore) => NodeAction | null) {
+  shared.push(fn);
+}
+
+/** The node menu's per-node actions: the type's own, then the shared ones. */
+export function nodeActions(rec: NodeRec, store: BoardStore): NodeAction[] {
+  const own = getNodeDef(rec.type).actions?.(rec, store) ?? [];
+  return [...own, ...shared.map((fn) => fn(rec, store)).filter((a): a is NodeAction => !!a)];
+}
+
 /** Whether resizing `rec` keeps its aspect ratio by default (before Shift toggles it). */
 export function keepsAspect(rec: NodeRec): boolean {
   const k = getNodeDef(rec.type).keepAspect;

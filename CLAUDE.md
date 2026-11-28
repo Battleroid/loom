@@ -38,8 +38,15 @@ make vendor-patchbay KIT=../patchbay-ui-kit REF=<commit>
 - **Every route declares its access level.** Errors under `/api/` are JSON.
 - **SQLite:** tables are STRICT, and timestamps are INTEGER unix milliseconds. Writes go through `db.Tx`. Never hold a transaction across client I/O.
 - **Migrations** are numbered by milestone range (see contracts).
-- **Use kit components for UI.** The Patchbay component guide (`docs/dev/patchbay/COMPONENT-GUIDE.md`, and each `docs/dev/patchbay/components/<Name>/README.md`) is the reference for UI work: use the most fitting kit component rather than building custom UI.
-- **Keep the kit current.** At the start of a plan or session that touches UI, compare the pin in `static/vendor/VENDOR.md` with `git -C ../patchbay-ui-kit fetch && git -C ../patchbay-ui-kit log -1 origin/main`, and if it is behind, re-vendor with `make vendor-patchbay` (files, docs and hashes together) and check the kit's `CHANGELOG.md` for breaking renames.
+- **Use kit components for UI.** All UI comes from the Patchbay kit (https://github.com/Battleroid/patchbay-ui-kit). Before building or changing any UI:
+  - Read the component guide (`docs/dev/patchbay/COMPONENT-GUIDE.md`) to pick the component that fits the task.
+  - Read that component's `docs/dev/patchbay/components/<Name>/README.md`, and follow its markup, hooks and events exactly.
+  - Don't hand-roll something the kit already has (tables, dialogs, menus, avatars, uploads, media lists, tokens, and so on). If nothing fits, say so in the PR and keep any custom part small and built from kit tokens.
+- **Keep the kit current.** At the start of a plan or session that touches UI, compare the pin in `static/vendor/VENDOR.md` with the kit's `main`:
+  - Run `git -C ../patchbay-ui-kit fetch && git -C ../patchbay-ui-kit log -1 origin/main`. If there's no local clone, clone the repo above next to this one first.
+  - If the pin is behind, re-vendor with `make vendor-patchbay KIT=../patchbay-ui-kit REF=<commit>`. That updates the files, the docs and the hashes together, and needs `.vendor-scrub`.
+  - Check the kit's `CHANGELOG.md` for breaking renames.
+  - The newest components are often the ones the task needs.
 - **Kit:** `pbInit` only ever runs on DOM that templates own, never inside `#canvas-root`. Use the current kit names: `pb:` events, `data-pb-open`, `div.pb-field > label.pb-field__label`, `data-vars`.
 - **No network or published Docker ports in tests.** The real-network embed checks run only behind `LOOM_E2E_NET=1`.
 - **Mute** audio in automated browser tabs.

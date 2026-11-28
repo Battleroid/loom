@@ -23,6 +23,8 @@ import (
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/exportimport"
 	"github.com/Battleroid/loom/internal/invites"
+	"github.com/Battleroid/loom/internal/keys"
+	"github.com/Battleroid/loom/internal/library"
 	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/media"
 	"github.com/Battleroid/loom/internal/prefs"
@@ -51,6 +53,7 @@ type App struct {
 	Share    *share.Service
 	Admin    *admin.Service
 	Invites  *invites.Service
+	Keys     *keys.Service
 	Access   *access.Resolver
 	SyncAPI  *syncapi.API
 	Sync     *syncclient.Client
@@ -146,6 +149,9 @@ func (a *App) build(opts Options) error {
 	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Flusher: a.Sync})
 	a.Unfurl.Register(rt)
 	prefs.New(prefs.Deps{DB: a.DB, Log: a.Log, Errors: errs}).Register(rt)
+	a.Keys = keys.New(keys.Deps{DB: a.DB, Log: a.Log, Errors: errs})
+	a.Keys.Register(rt)
+	library.New(library.Deps{DB: a.DB, Log: a.Log, Errors: errs, Render: render, Access: a.Access, Media: a.Media, Unfurl: a.Unfurl, MaxBytes: cfg.MaxLibraryBytes}).Register(rt)
 	a.Purge = purge.New(purge.Deps{DB: a.DB, Log: a.Log, Media: a.Media, Unfurls: a.Unfurl, Retention: cfg.DeletedBoardRetention})
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())
@@ -159,7 +165,7 @@ func (a *App) build(opts Options) error {
 		web.Logging(a.Log),
 		web.Recover(a.Log, errs),
 		web.SecurityHeaders(cfg.Secure()),
-		web.Authenticate(a.Accounts, cop, errs, a.Log),
+		web.Authenticate(a.Accounts, a.Keys, cop, errs, a.Log),
 	)
 	internal := a.SyncAPI.Handler()
 	a.internal = web.Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -227,6 +233,9 @@ func (a *App) Run(ctx context.Context) {
 	go a.Unfurl.Run(ctx)
 	go a.Share.Run(ctx)
 	go a.Purge.Run(ctx)
+	keysDone := make(chan struct{}) // its last flush must land before the database closes
+	go func() { a.Keys.Run(ctx); close(keysDone) }()
+	defer func() { <-keysDone }()
 	if q, ok := a.Mail.(*mail.Queue); ok {
 		// Run returns once the queue has made its last try at what is left, so
 		// shutdown waits for it, as it does for the session flush.
