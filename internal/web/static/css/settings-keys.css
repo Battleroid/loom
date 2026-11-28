@@ -1,0 +1,13 @@
+/* Settings, API keys (templates/_partials/settings-keys.html). Kit ApiTokens,
+   Card, Notice and Dialog do the work; this only spaces them. */
+.loom-keys__userscript { display: grid; gap: var(--space-3); margin-block: var(--space-4); }
+.loom-keys__userscript .pb-card__title { display: flex; align-items: center; gap: var(--space-2); }
+.loom-keys__userscript p { margin: 0; }
+.loom-keys__steps { margin: 0; padding-inline-start: var(--space-6); display: grid; gap: var(--space-1); }
+.loom-keys__bar { margin-block: var(--space-4) var(--space-3); }
+.loom-keys__title { margin: 0; }
+.loom-keys__once { margin-block-end: var(--space-3); }
+.loom-keys__once-body { display: grid; gap: var(--space-2); }
+.loom-keys__hint { font-size: 12px; color: var(--ink-muted); }
+.loom-keys__form { display: grid; gap: var(--space-4); }
+.loom-keys__access { padding: var(--space-3) var(--space-4) var(--space-4); }

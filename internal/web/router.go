@@ -56,6 +56,9 @@ type Route struct {
 	// (LOOM_REQUIRE_MFA) may still use: the settings page and the
 	// enrolment APIs. PasswordChange routes are open to it too.
 	MFASetup bool
+	// Scope is the API key scope that also opens the route (web.Scope):
+	// a session, or a bearer key holding it. Empty: no key may call it.
+	Scope auth.Scope
 }
 
 // RouteOpt configures a route.
@@ -66,6 +69,13 @@ func Public() RouteOpt { return func(r *Route) { r.Access = AccessPublic } }
 
 // SignedIn requires a browser session.
 func SignedIn() RouteOpt { return func(r *Route) { r.Access = AccessUser } }
+
+// Scope lets a personal API key that holds s call the route, as well as a
+// session: Authorization: Bearer loom_… (internal/keys). It implies
+// SignedIn and may be given with it, in either order; with Public, Admin
+// or Board it panics at registration. Every route without a Scope refuses
+// keys with 403, so a key never reaches a session or admin route.
+func Scope(s auth.Scope) RouteOpt { return func(r *Route) { r.Scope = s } }
 
 // Admin requires a site admin's session.
 func Admin() RouteOpt { return func(r *Route) { r.Access = AccessAdmin } }
@@ -124,8 +134,19 @@ func (rt *Router) Handle(pattern string, h http.Handler, opts ...RouteOpt) {
 	for _, o := range opts {
 		o(&route)
 	}
+	if route.Scope != "" {
+		if !route.Scope.Valid() {
+			panic(fmt.Sprintf("web: route %q has unknown scope %q", pattern, route.Scope))
+		}
+		if route.Access == accessUnset {
+			route.Access = AccessUser
+		}
+		if route.Access != AccessUser {
+			panic(fmt.Sprintf("web: route %q: Scope goes with SignedIn only, not %v", pattern, route.Access))
+		}
+	}
 	if route.Access == accessUnset {
-		panic(fmt.Sprintf("web: route %q must declare access (Public, SignedIn, Admin or Board)", pattern))
+		panic(fmt.Sprintf("web: route %q must declare access (Public, SignedIn, Scope, Admin or Board)", pattern))
 	}
 	rt.routes = append(rt.routes, route)
 	rt.mux.Handle(pattern, rt.wrap(route, h))
@@ -160,6 +181,23 @@ func (rt *Router) wrap(route Route, h http.Handler) http.Handler {
 			return
 		}
 		p := auth.FromContext(r.Context())
+		// One gate for API keys, before any access level: a key reaches
+		// only a Scope route, and only with that scope. It never falls
+		// through to the Public, Board, SignedIn or Admin handling below.
+		if p.ViaKey() {
+			if route.Scope == "" {
+				r = r.WithContext(auth.WithPrincipal(r.Context(), nil))
+				rt.errors.Error(w, r, http.StatusForbidden, "API keys can't use this route.")
+				return
+			}
+			if !p.Can(route.Scope) {
+				r = r.WithContext(auth.WithPrincipal(r.Context(), nil))
+				rt.errors.Error(w, r, http.StatusForbidden, "This key needs the "+string(route.Scope)+" scope.")
+				return
+			}
+			h.ServeHTTP(w, r)
+			return
+		}
 		if p != nil && p.MustChangePassword && !route.PasswordChange {
 			rt.passwordFirst(w, r)
 			return
@@ -190,9 +228,9 @@ func (rt *Router) wrap(route Route, h http.Handler) http.Handler {
 }
 
 // IsAPI reports whether r should get JSON errors: everything under /api/,
-// and requests that ask for JSON only.
+// API key (bearer) requests anywhere, and requests that ask for JSON only.
 func IsAPI(r *http.Request) bool {
-	if strings.HasPrefix(r.URL.Path, "/api/") {
+	if _, bearer := bearerToken(r); bearer || strings.HasPrefix(r.URL.Path, "/api/") {
 		return true
 	}
 	accept := r.Header.Get("Accept")

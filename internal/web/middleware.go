@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Battleroid/loom/internal/auth"
@@ -155,12 +157,36 @@ func SecurityHeaders(secure bool) func(http.Handler) http.Handler {
 	}
 }
 
-// Authenticate refuses cross-origin unsafe requests (CSRF:
-// http.CrossOriginProtection on every POST, PUT and DELETE), then resolves
-// the session principal.
-func Authenticate(a auth.Authenticator, cop *http.CrossOriginProtection, errs *ErrorPages, log *slog.Logger) func(http.Handler) http.Handler {
+// Authenticate resolves who a request acts as.
+//
+// A request with an Authorization: Bearer header is an API key request
+// (docs/api.md). It is checked by bearer (nil: every bearer is refused)
+// and nothing else: it must carry no cookies at all (400 otherwise: a
+// cookie and a key together are ambiguous, and a script that sends the
+// browser's cookies is not the cookie-less client a key is for), a bad
+// key is 401 with WWW-Authenticate and never falls back to anything, and a
+// limit is 429 with Retry-After. Because it carries no cookies it is not
+// ambient, so it skips the cross-origin check. The router then lets the
+// key reach only web.Scope routes.
+//
+// Every other request (other Authorization schemes are ignored, as a
+// proxy in front may use Basic) has cross-origin unsafe requests refused
+// (CSRF: http.CrossOriginProtection on every POST, PUT and DELETE), then
+// resolves the session principal.
+func Authenticate(a auth.Authenticator, bearer auth.BearerVerifier, cop *http.CrossOriginProtection, errs *ErrorPages, log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if token, ok := bearerToken(r); ok {
+				p := authenticateBearer(w, r, token, bearer, errs, log)
+				if p == nil {
+					return
+				}
+				if li := logInfoFrom(r.Context()); li != nil {
+					li.user = p.UserID
+				}
+				next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
+				return
+			}
 			if err := cop.Check(r); err != nil {
 				errs.Error(w, r, http.StatusForbidden, "Cross-origin request refused.")
 				return
@@ -179,6 +205,63 @@ func Authenticate(a auth.Authenticator, cop *http.CrossOriginProtection, errs *E
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// bearerToken returns the token of a Bearer Authorization header. ok is
+// true whenever any Authorization header uses the Bearer scheme, even a
+// malformed one (an empty token, or several headers), so that it is
+// refused rather than taken for a cookie request.
+func bearerToken(r *http.Request) (token string, ok bool) {
+	hs := r.Header.Values("Authorization")
+	for _, h := range hs {
+		scheme, rest, _ := strings.Cut(strings.TrimSpace(h), " ")
+		if strings.EqualFold(scheme, "Bearer") {
+			ok = true
+			token = strings.TrimSpace(rest)
+		}
+	}
+	if ok && len(hs) != 1 {
+		return "", true
+	}
+	return token, ok
+}
+
+// authenticateBearer answers a bearer request that fails and returns nil,
+// or returns the key's principal.
+func authenticateBearer(w http.ResponseWriter, r *http.Request, token string, bearer auth.BearerVerifier, errs *ErrorPages, log *slog.Logger) *auth.Principal {
+	w.Header().Set("Cache-Control", "no-store")
+	if len(r.Header.Values("Cookie")) > 0 {
+		errs.Error(w, r, http.StatusBadRequest, "Send an API key or cookies, not both.")
+		return nil
+	}
+	unauthorized := func() {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="loom"`)
+		errs.Error(w, r, http.StatusUnauthorized, "Invalid API key.")
+	}
+	if token == "" || bearer == nil {
+		unauthorized()
+		return nil
+	}
+	p, err := bearer.VerifyBearer(r, token)
+	var rl *auth.RateLimitError
+	switch {
+	case errors.As(err, &rl):
+		w.Header().Set("Retry-After", strconv.Itoa(int(rl.Wait/time.Second)+1))
+		msg := "Too many requests with this key. Slow down and try again."
+		if rl.BadTokens {
+			msg = "Too many invalid API keys from this address. Try again later."
+		}
+		errs.Error(w, r, http.StatusTooManyRequests, msg)
+		return nil
+	case err != nil && !errors.Is(err, auth.ErrInvalidCredentials):
+		log.ErrorContext(r.Context(), "verify bearer", "err", err)
+		unauthorized()
+		return nil
+	case err != nil, p == nil || !p.ViaKey():
+		unauthorized()
+		return nil
+	}
+	return p
 }
 
 // Chain applies middleware so the first listed runs outermost.

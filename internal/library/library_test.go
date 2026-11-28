@@ -599,3 +599,74 @@ func TestPlaceOnFullBoardAndFileAccess(t *testing.T) {
 		}
 	}
 }
+
+// A key with library:write may save URLs, and nothing else: not the node
+// form, not delete, not place, not an item's file. library:read lists.
+func TestKeys(t *testing.T) {
+	e := newEnv(t)
+	b := e.board(t, e.annID)
+	mint := func(scopes ...string) string {
+		code, text := e.do(t, e.ann, "POST", "/api/me/keys", map[string]any{"name": "k " + strings.Join(scopes, ","), "scopes": scopes})
+		var m struct{ Token string }
+		if code != 201 || json.Unmarshal([]byte(text), &m) != nil || m.Token == "" {
+			t.Fatalf("mint: %d %s", code, text)
+		}
+		return m.Token
+	}
+	write, read := mint("library:write"), mint("library:read")
+	bare := e.srv.Client()
+	bare.Jar = nil
+	call := func(token, method, path string, body any) (int, string) {
+		t.Helper()
+		var rd *bytes.Reader
+		if body != nil {
+			raw, _ := json.Marshal(body)
+			rd = bytes.NewReader(raw)
+		} else {
+			rd = bytes.NewReader(nil)
+		}
+		req := e.srv.Request(t, method, path, rd)
+		req.Header.Set("Authorization", "Bearer "+token)
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		res, text := testutil.Do(t, bare, req)
+		return res.StatusCode, text
+	}
+
+	code, text := call(write, "POST", "/api/library/items", map[string]string{"url": xPost})
+	var it item
+	if code != 201 || json.Unmarshal([]byte(text), &it) != nil || it.Kind != "link" {
+		t.Fatalf("key save: %d %s", code, text)
+	}
+	if code, _ := call(write, "POST", "/api/library/items", map[string]string{"url": xPost}); code != 200 {
+		t.Fatalf("key duplicate: %d", code)
+	}
+	if got := e.list(t, e.ann, ""); len(got) != 1 || got[0].ID != it.ID {
+		t.Fatalf("the key's item is not the owner's: %+v", got)
+	}
+	if code, text := call(write, "POST", "/api/library/items", map[string]any{"node": map[string]any{"type": "note", "text": "x"}, "fromBoard": b}); code != 403 {
+		t.Fatalf("key node form: %d %s", code, text)
+	}
+	if code, _ := call(write, "DELETE", "/api/library/items/"+it.ID, nil); code != 403 {
+		t.Fatalf("key delete: %d", code)
+	}
+	if code, _ := call(write, "POST", "/api/library/items/"+it.ID+"/place", map[string]string{"board": b}); code != 403 {
+		t.Fatalf("key place: %d", code)
+	}
+	if code, _ := call(write, "GET", "/api/library/items", nil); code != 403 {
+		t.Fatalf("write key lists: %d", code)
+	}
+	if code, _ := call(read, "POST", "/api/library/items", map[string]string{"url": igPost}); code != 403 {
+		t.Fatalf("read key saves: %d", code)
+	}
+	if code, text := call(read, "GET", "/api/library/items?limit=1", nil); code != 200 || !strings.Contains(text, it.ID) {
+		t.Fatalf("read key list: %d %s", code, text)
+	}
+	if code, _ := call(write, "GET", "/library", nil); code != 403 {
+		t.Fatalf("key page: %d", code)
+	}
+	if got := e.list(t, e.ann, ""); len(got) != 1 {
+		t.Fatalf("after the key's tries %+v", got)
+	}
+}

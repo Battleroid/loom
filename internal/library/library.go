@@ -67,8 +67,8 @@ func New(d Deps) *Service {
 
 // Register adds the routes.
 func (s *Service) Register(r *web.Router) {
-	r.HandleFunc("POST /api/library/items", s.create, web.SignedIn(), scopeWrite())
-	r.HandleFunc("GET /api/library/items", s.list, web.SignedIn(), scopeRead())
+	r.HandleFunc("POST /api/library/items", s.create, web.SignedIn(), web.Scope(auth.ScopeLibraryWrite))
+	r.HandleFunc("GET /api/library/items", s.list, web.SignedIn(), web.Scope(auth.ScopeLibraryRead))
 	r.HandleFunc("DELETE /api/library/items/{id}", s.remove, web.SignedIn())
 	r.HandleFunc("POST /api/library/items/{id}/place", s.place, web.SignedIn())
 	// Board(): these load in <img>, so every refusal, signed in or not, is
@@ -114,7 +114,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case len(in.Node) > 0 && string(in.Node) != "null":
-		if viaKey(p) {
+		if p.ViaKey() {
 			s.d.Errors.Error(w, r, http.StatusForbidden, "API keys can only save links.")
 			return
 		}
@@ -533,7 +533,7 @@ func (s *Service) boardFull(w http.ResponseWriter, r *http.Request) {
 func (s *Service) file(thumb bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var lm *libMedia
-		if p := auth.FromContext(r.Context()); p != nil && !viaKey(p) {
+		if p := auth.FromContext(r.Context()); p != nil && !p.ViaKey() {
 			var err error
 			if lm, err = s.store.media(r.Context(), p.UserID, r.PathValue("id")); err != nil {
 				s.serverError(w, r, err)
