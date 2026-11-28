@@ -6,7 +6,7 @@
   <p class="pb-pagehead__desc">Everyone with an account here. To let someone make their own, <a class="pb-link" href="/admin/invites">invite them</a>.</p>
   <div class="pb-pagehead__actions"><button type="button" class="pb-btn pb-btn--primary" data-pb-open="#new-user-dialog" data-user-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New user</button></div>
 </header>
-<div class="pb-tablewrap loom-users">
+<div class="pb-tablewrap loom-table loom-users">
   <div class="pb-tablescroll" data-stack>
     <table class="pb-table pb-table--compact" data-users-table aria-labelledby="users-h">
       <thead><tr><th scope="col">User</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">2FA</th><th scope="col">SSO</th><th scope="col" class="pb-num">Last sign-in</th><th scope="col">Status</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
@@ -25,7 +25,7 @@
               {{if .MFA.Enabled}}<button type="button" class="pb-menu__item" role="menuitem" data-user-mfa-reset><span class="pb-icon pb-icon--key" aria-hidden="true"></span>Reset 2FA…</button>{{end}}
               <hr class="pb-menu__sep">
               {{if eq .Status "active"}}<button type="button" class="pb-menu__item pb-menu__item--danger" role="menuitem" data-user-status="disabled"><span class="pb-icon pb-icon--lock" aria-hidden="true"></span>Disable</button>{{else}}<button type="button" class="pb-menu__item" role="menuitem" data-user-status="active"><span class="pb-icon pb-icon--unlock" aria-hidden="true"></span>Enable</button>{{end}}
-            </div>{{else}}<span class="pb-sr">Your own account: change it in settings</span>{{end}}</td>
+            </div>{{else}}—{{end}}</td>
         </tr>{{end}}
       </tbody>
     </table>

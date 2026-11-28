@@ -130,7 +130,9 @@ type User struct {
 	CreatedAt   time.Time  `json:"createdAt"`
 	LastLoginAt *time.Time `json:"lastLoginAt"`
 	Identities  []Identity `json:"identities"`
-	MFA         MFA        `json:"mfa"`
+	// TODO(avatars, PR #7): fill with avatars.URLs and render "user.avatar"
+	// in templates/admin/users.html; until then the table shows initials.
+	MFA MFA `json:"mfa"`
 }
 
 // MFA is a user's second factors as the admin page shows them.

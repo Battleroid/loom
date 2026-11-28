@@ -5,7 +5,7 @@
   <h1 class="pb-pagehead__title" id="audit-h">Audit log</h1>
   <p class="pb-pagehead__desc">Sign-ins, account and permission changes, invites, shares, exports and deletions, newest first. Times are UTC.</p>
 </header>
-<div class="pb-tablewrap">
+<div class="pb-tablewrap loom-table">
   <form class="pb-toolbar loom-audit__filters" method="get" action="/admin/audit" data-audit-filter>
     <div class="pb-field"><label class="pb-field__label" for="af-actor">Who</label><span class="pb-input"><input id="af-actor" name="actor" value="{{$f.Actor}}" placeholder="username, or - for system" maxlength="64" autocomplete="off" spellcheck="false"></span></div>
     <div class="pb-field"><label class="pb-field__label" for="af-action">Action</label><span class="pb-select"><select id="af-action" name="action">

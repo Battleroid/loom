@@ -6,7 +6,7 @@
   <p class="pb-pagehead__desc">An invite lets one person make their own account{{if .Data.SSOName}}, with a password or with {{.Data.SSOName}}{{end}}. Each one works once.{{if not .Data.Mail}} Email isn't set up on this server, so invites are links you hand over yourself.{{end}}</p>
   <div class="pb-pagehead__actions"><button type="button" class="pb-btn pb-btn--primary" data-pb-open="#invite-dialog" data-invite-new><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>New invite</button></div>
 </header>
-<div class="pb-tablewrap">
+<div class="pb-tablewrap loom-table">
   <div class="pb-tablescroll" data-stack>
     <table class="pb-table pb-table--compact" data-invites-table aria-labelledby="invites-h">
       <thead><tr><th scope="col">Invite</th><th scope="col">Delivery</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Made by</th><th scope="col" class="pb-num">Created</th><th scope="col" class="pb-num">Expires</th><th scope="col">Account</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
