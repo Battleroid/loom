@@ -19,7 +19,7 @@ DOCKER_RUN := docker run --rm -u $(shell id -u):$(shell id -g) \
 	-v $(CACHE):/cache -v $(CURDIR):/src -w /src
 NODE_RUN := $(DOCKER_RUN) -e CI=1 $(NODE_IMAGE)
 
-.PHONY: help dev-image go test test-go test-sync test-canvas fmt tidy canvas build image clean vendor-patchbay demo-up demo-down demo-logs e2e-isolated
+.PHONY: help check-no-html dev-image go test test-go test-sync test-canvas fmt tidy canvas build image clean vendor-patchbay demo-up demo-down demo-logs e2e-isolated
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "%-16s %s\n", $$1, $$2}'
@@ -33,7 +33,10 @@ dev-image: | $(CACHE) ## build the Go toolchain image if missing
 go: dev-image ## run a go command, e.g. make go ARGS="mod tidy"
 	$(DOCKER_RUN) $(DEV_IMAGE) go $(ARGS)
 
-test: test-go test-sync test-canvas ## all tests
+test: check-no-html test-go test-sync test-canvas ## all tests
+
+check-no-html: | $(CACHE) ## user text is never rendered as HTML (scripts/check-no-html.mjs)
+	$(NODE_RUN) node scripts/check-no-html.mjs
 
 test-go: dev-image ## go vet + go test -race; narrow with PKG=./internal/auth/...
 	$(DOCKER_RUN) $(DEV_IMAGE) sh -c 'go vet $(PKG) && go test -race -count=1 $(PKG)'

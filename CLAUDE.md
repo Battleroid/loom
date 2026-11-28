@@ -34,6 +34,7 @@ make vendor-patchbay KIT=../patchbay-ui-kit REF=<commit>
 ## Rules
 
 - **No inline styles, scripts or handlers in markup.** That means no `style=` and no `on*=`. Canvas code positions elements through CSSOM only.
+- **User text is never HTML.** Notes and other rich text use markdown that builds DOM nodes; everything else sets text. No `innerHTML`, `DOMParser`, `template.HTML` or `text/template` for markup. `scripts/check-no-html.mjs` (run by `make test`) and the canvas check-styles enforce it.
 - **Every route declares its access level.** Errors under `/api/` are JSON.
 - **SQLite:** tables are STRICT, and timestamps are INTEGER unix milliseconds. Writes go through `db.Tx`. Never hold a transaction across client I/O.
 - **Migrations** are numbered by milestone range (see contracts).
