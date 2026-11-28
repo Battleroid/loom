@@ -1,0 +1,3 @@
+// Fixture for scripts/check-no-html.mjs (not compiled): every line below must be caught.
+v := template.HTML(userText)
+import "text/template"
