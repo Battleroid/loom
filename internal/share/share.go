@@ -20,6 +20,7 @@ import (
 	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/ids"
+	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/ratelimit"
 	"github.com/Battleroid/loom/internal/web"
 )
@@ -46,6 +47,7 @@ type Deps struct {
 	Access *access.Resolver // with UseViewCookie done
 	Sync   Sidecar          // nil: no kicks
 	Origin string           // LOOM_PUBLIC_URL origin, for link URLs
+	Mail   mail.Sender      // nil: mail.Disabled (no email options)
 }
 
 // Service is the sharing feature.
@@ -55,6 +57,7 @@ type Service struct {
 	kick    *Kicker
 	lookup  *ratelimit.Limiter // /s/ misses per client address
 	members *ratelimit.Limiter // member lookups per user (MemberLookups an hour)
+	mails   *ratelimit.Limiter // share emails per user (MailPerHour an hour)
 	now     func() time.Time
 }
 
@@ -66,6 +69,7 @@ func New(d Deps) *Service {
 		kick:    NewKicker(d.Sync, d.Access, st, d.Log),
 		lookup:  ratelimit.New(30, time.Minute, 30),
 		members: ratelimit.New(MemberLookups, time.Hour, MemberLookups),
+		mails:   ratelimit.New(MailPerHour, time.Hour, MailPerHour),
 	}
 }
 
@@ -88,6 +92,7 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("GET /api/boards/{id}/links", s.links, web.SignedIn())
 	r.HandleFunc("POST /api/boards/{id}/links", s.createLink, web.SignedIn())
 	r.HandleFunc("DELETE /api/boards/{id}/links/{link}", s.revokeLink, web.SignedIn())
+	r.HandleFunc("POST /api/boards/{id}/links/{link}/email", s.emailLink, web.SignedIn())
 
 	r.HandleFunc("GET /api/projects/{p}/members", s.projectMembers, web.SignedIn())
 	r.HandleFunc("POST /api/projects/{p}/members", s.addProjectMember, web.SignedIn())
@@ -335,13 +340,17 @@ func (s *Service) joinPage(w http.ResponseWriter, r *http.Request, l *Link, toke
 
 // --- board members ----------------------------------------------------------
 
-func (s *Service) sendBoardMembers(w http.ResponseWriter, r *http.Request, b *access.Board, status int) {
+func (s *Service) sendBoardMembers(w http.ResponseWriter, r *http.Request, b *access.Board, status int, notifyErr string) {
 	ms, err := s.store.BoardMembers(r.Context(), b)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	web.JSON(w, status, map[string]any{"members": ms})
+	out := map[string]any{"members": ms, "mail": s.MailEnabled()}
+	if notifyErr != "" {
+		out["notifyError"] = notifyErr
+	}
+	web.JSON(w, status, out)
 }
 
 // boardMembers handles GET /api/boards/{id}/members.
@@ -350,12 +359,15 @@ func (s *Service) boardMembers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.sendBoardMembers(w, r, b, http.StatusOK)
+	s.sendBoardMembers(w, r, b, http.StatusOK, "")
 }
 
 type memberIn struct {
 	User string `json:"user"` // POST: username or email
 	Role string `json:"role"`
+	// Notify (POST on a board only) emails the person they were added, when
+	// mail is on and they have an address.
+	Notify bool `json:"notify"`
 }
 
 func readMember(r *http.Request, needUser bool) (memberIn, access.Role, error) {
@@ -411,7 +423,7 @@ func listed(ms []Member, uid string) bool {
 
 // changeBoardMember applies one change for userID on b and kicks if their
 // effective role moved.
-func (s *Service) changeBoardMember(w http.ResponseWriter, r *http.Request, b *access.Board, userID string, status int, change func() error) {
+func (s *Service) changeBoardMember(w http.ResponseWriter, r *http.Request, b *access.Board, userID string, status int, change func() error, after ...func() string) {
 	if userID == b.OwnerID {
 		s.fail(w, r, ErrIsOwner)
 		return
@@ -423,7 +435,11 @@ func (s *Service) changeBoardMember(w http.ResponseWriter, r *http.Request, b *a
 		return
 	}
 	s.kick.Changed(ctx, before)
-	s.sendBoardMembers(w, r, b, status)
+	notifyErr := ""
+	for _, f := range after {
+		notifyErr = f()
+	}
+	s.sendBoardMembers(w, r, b, status, notifyErr)
 }
 
 // addBoardMember handles POST /api/boards/{id}/members {"user","role"}.
@@ -447,6 +463,11 @@ func (s *Service) addBoardMember(w http.ResponseWriter, r *http.Request) {
 	}
 	s.changeBoardMember(w, r, b, u.ID, http.StatusCreated, func() error {
 		return s.store.SetBoardMember(r.Context(), b.ID, u.ID, role, accounts.Actor(r))
+	}, func() string {
+		if !in.Notify {
+			return ""
+		}
+		return s.notifyMember(r, b, u.ID, role)
 	})
 }
 
@@ -529,7 +550,7 @@ func (s *Service) links(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	web.JSON(w, http.StatusOK, map[string]any{"links": ls})
+	web.JSON(w, http.StatusOK, map[string]any{"links": ls, "mail": s.MailEnabled()})
 }
 
 // createLink handles POST /api/boards/{id}/links

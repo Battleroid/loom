@@ -340,7 +340,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   ```
 
   `owner` is true for the project owner. Their role can't be changed or removed here (`409`). Project lists have `boardRole: ""`.
-- **Adding.** `POST …/members {"user":"<username or email>","role"}` returns `201` with the list. It answers `404` when there is no active user by that name or email, and `422` for a bad role. An email must be a whole address; it matches case-insensitively and nothing else (no prefixes). A miss stays a `404`: the `201`'s list shows a hit, so a uniform answer would hide nothing. Instead lookups are limited to 30 an hour per user (`429` with `Retry-After`); an add counts, hit or miss, and so does a `PUT` for someone not yet in the list. Site admins are exempt.
+- **Adding.** `POST …/members {"user":"<username or email>","role"}` returns `201` with the list. It answers `404` when there is no active user by that name or email, and `422` for a bad role. A board add (not a project add) may carry `"notify": true`: while mail is on, the new member gets a message with the board's link, if they have an address, and the answer is the same either way (it never says whether they have one). Only a failure that is not about the address adds `"notifyError":"…"` to the `201` (the add itself stands). A notice counts as one share email against the hourly limit and is audited as `member.notify` (`{user, role}`). An email must be a whole address; it matches case-insensitively and nothing else (no prefixes). A miss stays a `404`: the `201`'s list shows a hit, so a uniform answer would hide nothing. Instead lookups are limited to 30 an hour per user (`429` with `Retry-After`); an add counts, hit or miss, and so does a `PUT` for someone not yet in the list. Site admins are exempt.
 - **Changing.** `PUT …/members/{userId} {"role"}` returns `200` with the list. For someone not yet in the list it costs one lookup (see Adding).
 - **Removing.** `DELETE …/members/{userId}` returns `200` with the list, or `404` when the user has no row.
 
@@ -353,6 +353,8 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   ```
 
 - **Creating.** `POST /api/boards/{id}/links {"kind","label"?,"expiresIn"?: seconds, 0 or absent for never}` returns `201 {"link":Link,"url":"https://…/s/<token>"}`.
+- **Emailing** (owners; `docs/email.md`). `POST /api/boards/{id}/links/{linkId}/email {"token","to":[address],"note"?}` sends the link to each address in a message of its own and returns `200 {"sent":n}`. `token` is the part of the URL after `/s/`, in the body so request logs never see it: the server stores only a fingerprint, so only the page that just made the link has it. The server finds the link by that token, requires it to be live and to be `{linkId}` on this board (`404` otherwise), and builds the URL itself, never from caller text. `422` for no address, a bad address (a bare `local@domain` only), more than 10 addresses or a note over 500 characters; `409` while mail is off; `503` when the send queue is full; `429` (with `Retry-After`) past 20 share emails an hour per user, counted per recipient and shared with member notices (recipients that could not be queued are not counted). It is audited as `link.email` (`{link, kind, to}`).
+- `GET /api/boards/{id}/links` and the board members routes (`GET|POST|PUT|DELETE /api/boards/{id}/members…`; not the project ones) also carry `"mail": true|false`: whether the share dialog shows its email options.
 - **Revoking.** `DELETE /api/boards/{id}/links/{linkId}` returns `204`.
 
 **Boards and projects:**
@@ -553,6 +555,7 @@ Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialo
 | `LOOM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET(_FILE)`, `_NAME`, `_ALLOWED_GROUPS`, `_ADMIN_GROUPS`, `_AUTO_PROVISION`, `_LINK_BY_EMAIL` | loom | | Gitea first-party (`docs/gitea-sso.md`) |
 | `LOOM_PASSWORD_LOGIN` | loom | `true` | Set to `false` to allow SSO only |
 | `LOOM_REQUIRE_MFA` | loom | `off` | `off`, `admins` or `all`: password sessions of covered users without a second factor must set one up first (see Two-factor authentication) |
+| `LOOM_SMTP_HOST`, `_PORT`, `_TLS`, `_USERNAME`, `_PASSWORD(_FILE)`, `_FROM` | loom | host empty = mail off | Outgoing mail (`docs/email.md`); `_TLS` is `starttls` (587), `tls` (465) or `none` (25) |
 | `LOOM_MAX_UPLOAD`, `LOOM_MAX_BOARD_BYTES` | loom | `200MiB`, `2GiB` | M4 |
 | `LOOM_MAX_IMPORT` | loom | `2GiB` | M6, largest `POST /api/import` (and `loom-server import`) archive |
 | `LOOM_DELETED_BOARD_RETENTION` | loom | `30d` | Deleted boards are purged after this (`30d`, `720h`; `0` never) |
