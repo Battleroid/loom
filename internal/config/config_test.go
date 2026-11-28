@@ -174,3 +174,45 @@ func TestDeletedBoardRetention(t *testing.T) {
 		}
 	}
 }
+
+func TestSMTP(t *testing.T) {
+	load := func(env map[string]string) (*Config, error) {
+		e := merge(base(), env)
+		return Load(func(k string) string { return e[k] })
+	}
+	if c, err := load(map[string]string{"LOOM_SMTP_PORT": "banana"}); err != nil || c.SMTP.Enabled() {
+		t.Fatalf("a stray port with no host must not matter: %v", err)
+	}
+	c, err := load(map[string]string{"LOOM_SMTP_HOST": "smtp.example.com", "LOOM_SMTP_FROM": "loom <loom@example.com>"})
+	if err != nil || !c.SMTP.Enabled() || c.SMTP.TLS != "starttls" || c.SMTP.Port != 587 || c.SMTP.Username != "" {
+		t.Fatalf("defaults: %+v %v", c.SMTP, err)
+	}
+	for tls, port := range map[string]int{"tls": 465, "none": 25, "STARTTLS": 587} {
+		c, err := load(map[string]string{"LOOM_SMTP_HOST": "h", "LOOM_SMTP_FROM": "a@example.com", "LOOM_SMTP_TLS": tls})
+		if err != nil || c.SMTP.Port != port {
+			t.Errorf("%s: port %d %v", tls, c.SMTP.Port, err)
+		}
+	}
+	if c, _ := load(map[string]string{"LOOM_SMTP_HOST": "h", "LOOM_SMTP_FROM": "a@example.com", "LOOM_SMTP_PORT": "2525", "LOOM_SMTP_USERNAME": "u", "LOOM_SMTP_PASSWORD": "p"}); c.SMTP.Port != 2525 || c.SMTP.Password != "p" {
+		t.Errorf("explicit values: %+v", c.SMTP)
+	}
+	for name, env := range map[string]map[string]string{
+		"no from":       {"LOOM_SMTP_HOST": "h"},
+		"bad from":      {"LOOM_SMTP_HOST": "h", "LOOM_SMTP_FROM": "not an address"},
+		"bad tls":       {"LOOM_SMTP_HOST": "h", "LOOM_SMTP_FROM": "a@example.com", "LOOM_SMTP_TLS": "implicit"},
+		"bad port":      {"LOOM_SMTP_HOST": "h", "LOOM_SMTP_FROM": "a@example.com", "LOOM_SMTP_PORT": "0"},
+		"pass no user":  {"LOOM_SMTP_HOST": "h", "LOOM_SMTP_FROM": "a@example.com", "LOOM_SMTP_PASSWORD": "p"},
+		"port not a no": {"LOOM_SMTP_HOST": "h", "LOOM_SMTP_FROM": "a@example.com", "LOOM_SMTP_PORT": "x"},
+	} {
+		if _, err := load(env); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	// Every LOOM_SMTP_* variable is in the docs, including those read only with a host.
+	doc, _ := os.ReadFile(filepath.Join("..", "..", "docs", "configuration.md"))
+	for _, n := range []string{"HOST", "PORT", "TLS", "USERNAME", "PASSWORD", "FROM"} {
+		if !strings.Contains(string(doc), "`LOOM_SMTP_"+n+"`") {
+			t.Errorf("docs/configuration.md lacks LOOM_SMTP_%s", n)
+		}
+	}
+}

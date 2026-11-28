@@ -1,0 +1,5 @@
+{{define "subject"}}{{.Site}} test email{{end}}
+{{define "text"}}Mail from {{.Site}} works.
+
+This is a test message. Invitations and board shares will reach people the same way.
+{{end}}

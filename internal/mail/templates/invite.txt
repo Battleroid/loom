@@ -1,0 +1,13 @@
+{{define "subject"}}{{.By}} invited you to {{.Site}}{{end}}
+{{define "text"}}{{.By}} invited you to {{.Site}}.
+
+{{.Site}} is a shared vision board: notes, images and links on an open canvas, with other people on it at the same time.
+{{if .Note}}
+{{.Note}}
+{{end}}
+Create your account: {{.URL}}
+{{if .Expires}}
+This invitation works for {{.Expires}}.
+{{end}}
+You got this because {{.By}} invited you to {{.Site}}. If you weren't expecting it, you can ignore it.
+{{end}}
