@@ -270,8 +270,9 @@ export class Board {
         let plain: Uint8Array | null = null;
         let guest: Uint8Array | null = null;
         for (const c of this.conns) {
-          if (c.guest) c.send((guest ??= this.awarenessMessage(changed, true)));
-          else c.send((plain ??= this.awarenessMessage(changed, false)));
+          // "presence": dropped for a backed-up socket, so a presence flood cannot get anyone cut off.
+          if (c.guest) c.send((guest ??= this.awarenessMessage(changed, true)), "presence");
+          else c.send((plain ??= this.awarenessMessage(changed, false)), "presence");
         }
       },
     );

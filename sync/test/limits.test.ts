@@ -79,6 +79,36 @@ test("TestSecP1SendBuffer: a socket that stops reading is cut off, its initial s
   }
 });
 
+test("TestSecP1PresenceFloodSparesVictims: relayed presence to a backed-up socket is dropped, never a reason to cut it off", { timeout: 30_000 }, async () => {
+  const h = await startHarness({ store: { sendBufferMax: 64 * 1024 } });
+  const B = "boardsecvict0001";
+  h.go.addBoard(B);
+  try {
+    const victim = connect(h, B, mint({ b: B, u: "victimvictim0002", r: "viewer" }));
+    victim.auto = false;
+    await victim.opened;
+    await sleep(100);
+    pause(victim); // never sends SyncStep1: no full-state allowance
+    const sc = serverConn(h, B, { u: "victimvictim0002" })!;
+    // A guest floods presence with near-cap states; every accepted one is relayed to the victim.
+    const g = connect(h, B, mint({ b: B, l: "linksecvict00001", r: "viewer" }));
+    g.auto = false;
+    await g.opened;
+    await sleep(50);
+    const pad = "p".repeat(3800);
+    for (let round = 0; round < 10; round++) {
+      for (let i = 1; i <= 100; i++) g.sendRaw(awarenessFrame(99, round * 100 + i, { cursor: { x: i, y: round }, pad }));
+      await sleep(30);
+    }
+    await sleep(300);
+    assert.ok(!sc.closing && h.sync.store.boards.get(B)!.conns.has(sc), "the victim is not cut off");
+    assert.ok(sc.ws.bufferedAmount < 64 * 1024 + 16 * 1024, `victim buffered ${sc.ws.bufferedAmount}`);
+    await g.close();
+  } finally {
+    await h.stop();
+  }
+});
+
 // ---- P1: SyncStep1 and query-awareness floods --------------------------------
 
 test("TestSecP1SyncStep1Flood: a viewer's SyncStep1 is answered once, a flood closes the socket with 1008", { timeout: 30_000 }, async () => {
@@ -247,6 +277,8 @@ test("TestSecP1KickUnderFlood: a kick is answered quickly while a viewer floods 
     const v = connect(h, B, mint({ b: B, l: "linkseckick00001", r: "viewer" }));
     v.auto = false;
     await v.opened;
+    // This client runs in the test process: decoding the answer here would be counted as the server's time.
+    v.ws.removeAllListeners("message");
     for (let i = 0; i < 400; i++) v.sendRaw(syncStep1);
     await sleep(10);
     const k0 = performance.now();
