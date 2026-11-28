@@ -131,6 +131,34 @@
   .loom-audit [data-k="ip"], .loom-audit [data-k="target"] { display: none; }
 }
 
+/* ---- overview: recent activity ------------------------------------ */
+
+/* A compact feed. Who, action and time take what their content needs; the
+   target takes the rest and is cut with an ellipsis, so one long value (a
+   URL, an id) can't stretch the table or push a column apart. */
+.loom-recent { width: 100%; }
+.loom-recent td, .loom-recent th { vertical-align: middle; }
+.loom-recent td:not(.loom-recent__target) { white-space: nowrap; width: 1%; }
+.loom-recent__target {
+  width: auto;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loom-recent__target .pb-mono { font-size: var(--pb-text-13); }
+.loom-recent .pb-link { text-decoration: none; }
+.loom-recent .pb-link:hover, .loom-recent .pb-link:focus-visible { text-decoration: underline; }
+.loom-recent .loom-recent__when .pb-link { color: var(--ink-muted); }
+.loom-recent .loom-recent__when .pb-link:hover { color: var(--ink); }
+.loom-recent .loom-audit__who-cell .pb-mono { color: var(--ink); }
+.loom-recent .loom-audit__who-cell .pb-avatar { width: 22px; height: 22px; }
+
+/* Phones: who, action and time; the target stays in the audit log. */
+@media (max-width: 40rem) {
+  .loom-recent th:nth-child(3), .loom-recent td:nth-child(3) { display: none; }
+}
+
 /* ---- invite page -------------------------------------------------- */
 
 .loom-invite__form { display: grid; gap: var(--space-4); margin: 0; }

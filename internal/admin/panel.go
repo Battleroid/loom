@@ -55,7 +55,7 @@ type Overview struct {
 	MediaBytes, PreviewBytes, DBBytes    int64
 	MailEnabled, SSOEnabled              bool
 	SSOName                              string
-	Recent                               []AuditRow
+	Recent                               []RecentRow
 }
 
 // StorageBytes is everything loom keeps on disk that it counts.
@@ -96,11 +96,11 @@ func (s *Service) overview(ctx context.Context) (*Overview, error) {
 	if err := q.QueryRowContext(ctx, `SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()`).Scan(&o.DBBytes); err != nil {
 		return nil, err
 	}
-	recent, err := s.audit(ctx, AuditFilter{Limit: 8})
+	recent, err := s.recent(ctx)
 	if err != nil {
 		return nil, err
 	}
-	o.Recent = recent.Rows
+	o.Recent = recent
 	return o, nil
 }
 
