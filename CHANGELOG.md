@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/Battleroid/loom/compare/v0.1.0...v0.1.1) (2026-11-28)
+
+
+### Dependencies
+
+* **deps:** bump modernc.org/sqlite from 1.62.0 to 1.63.0 in the go-minor-patch group across 1 directory ([#1](https://github.com/Battleroid/loom/issues/1)) ([55ee09e](https://github.com/Battleroid/loom/commit/55ee09e2a18964ae0cb47c5106ab207d0bd3659a))
+
 ## 0.1.0 (2026-11-28)
 
 
