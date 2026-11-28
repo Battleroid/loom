@@ -27,8 +27,14 @@ func loginKey(u *User, login, addr string) string {
 
 func (s *Service) loginForm(w http.ResponseWriter, r *http.Request, status int, login, next, msg string) {
 	n, _ := s.store.CountUsers(r.Context())
-	s.page(w, r, status, "auth/login", web.Page{Title: "Sign in", Data: map[string]any{
-		"Next": next, "Username": login, "Error": msg,
+	passkeys := s.passkeysAvailable()
+	var scripts []string
+	if passkeys {
+		scripts = []string{"js/webauthn.js"}
+	}
+	s.page(w, r, status, "auth/login", web.Page{Title: "Sign in", Scripts: scripts, Data: map[string]any{
+		"Passkeys": passkeys,
+		"Next":     next, "Username": login, "Error": msg,
 		// Wrong marks both fields invalid, never just one: the page
 		// doesn't say which part was wrong.
 		"Wrong":   msg == msgWrongLogin,
@@ -115,8 +121,28 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 		s.loginForm(w, r, http.StatusForbidden, login, next, "This account is disabled.")
 		return
 	}
+	// With a second factor the password only opens the second step. The
+	// password budget was given back above; the second step has its own.
+	f, err := s.store.Factors(ctx, u.ID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if s.mfaOffered(true) && f.Any() {
+		if err := s.startMFA(ctx, w, r, u.ID, next); err != nil {
+			s.serverError(w, r, err)
+		}
+		return
+	}
 	if err := s.signIn(ctx, w, r, u, "password"); err != nil {
 		s.serverError(w, r, err)
+		return
+	}
+	// LOOM_REQUIRE_MFA: a covered user without a factor sets one up first
+	// (and changes a temporary password before that: web.Router).
+	if s.policyCovers(u.Role) && !f.Any() {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, web.MFASetupPage, http.StatusSeeOther)
 		return
 	}
 	redirect(w, r, next)

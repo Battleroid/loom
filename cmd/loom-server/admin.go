@@ -26,6 +26,8 @@ func admin(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func
 		return createUser(args[1:], stdin, stdout, stderr, getenv)
 	case "reset-password":
 		return resetPassword(args[1:], stdin, stdout, stderr, getenv)
+	case "reset-mfa":
+		return resetMFA(args[1:], stdout, stderr, getenv)
 	default:
 		return usageError{fmt.Sprintf("unknown admin command %q", args[0])}
 	}
@@ -166,6 +168,54 @@ func resetPassword(args []string, stdin io.Reader, stdout, stderr io.Writer, get
 	// Close the account's open boards, then stay for the repeat after the
 	// ticket window: a ticket minted just before the reset could still open
 	// a socket until then.
+	k := a.Share.Kicker()
+	tuneKicker(k)
+	k.User(ctx, u.ID)
+	wctx, cancel := context.WithTimeout(ctx, kickWait)
+	defer cancel()
+	if err := k.Wait(wctx); err != nil {
+		_, _ = fmt.Fprintln(stderr, "loom-server: some socket kicks are still pending; reload the user's open boards if they stay open")
+	}
+	return nil
+}
+
+// resetMFA: admin reset-mfa --username U. The recovery path for someone who
+// lost their second factors: it removes the account's passkeys,
+// authenticator app and recovery codes, ends every session and closes its
+// sockets, like reset-password. Shell access to the server is the proof.
+// The password stays; the next sign-in needs only it (and, under
+// LOOM_REQUIRE_MFA, sets a factor up again).
+func resetMFA(args []string, stdout, stderr io.Writer, getenv func(string) string) error {
+	fs := flag.NewFlagSet("reset-mfa", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	username := fs.String("username", "", "the account's username")
+	if err := fs.Parse(args); err != nil {
+		return usageError{err.Error()}
+	}
+	if *username == "" || fs.NArg() > 0 {
+		return usageError{"reset-mfa needs --username"}
+	}
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	a, err := app.New(ctx, cfg, newLogger(stderr), app.Options{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = a.Close() }()
+	u, err := a.Accounts.Store().UserByUsername(ctx, strings.TrimSpace(*username))
+	if errors.Is(err, accounts.ErrNotFound) {
+		return fmt.Errorf("no user %q", *username)
+	}
+	if err != nil {
+		return err
+	}
+	if err := a.Accounts.Store().ResetMFA(ctx, u.ID, accounts.CLIActor()); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "reset two-factor authentication of %s (%s); its sessions are ended\n", u.Username, u.ID)
 	k := a.Share.Kicker()
 	tuneKicker(k)
 	k.User(ctx, u.ID)

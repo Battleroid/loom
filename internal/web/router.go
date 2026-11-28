@@ -52,6 +52,10 @@ type Route struct {
 	// still use (the change-password page and its API, sign-out, assets).
 	// Every other route sends such a session to the change page first.
 	PasswordChange bool
+	// MFASetup marks a route a session that must set up a second factor
+	// (LOOM_REQUIRE_MFA) may still use: the settings page and the
+	// enrolment APIs. PasswordChange routes are open to it too.
+	MFASetup bool
 }
 
 // RouteOpt configures a route.
@@ -79,6 +83,24 @@ func PasswordChange() RouteOpt { return func(r *Route) { r.PasswordChange = true
 
 // PasswordPage is where a session with a temporary password is sent.
 const PasswordPage = "/password"
+
+// MFASetup lets a session that must set up a second factor use the route
+// (see Route.MFASetup).
+func MFASetup() RouteOpt { return func(r *Route) { r.MFASetup = true } }
+
+// MFASetupPage is where a session that must set up a second factor is sent.
+const MFASetupPage = "/settings#settings-2fa"
+
+// mfaFirst answers a request from a session that must set up a second
+// factor first: pages go to the settings section, the rest is 403.
+func (rt *Router) mfaFirst(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodGet && !IsAPI(r) {
+		http.Redirect(w, r, MFASetupPage, http.StatusSeeOther)
+		return
+	}
+	rt.errors.Error(w, r, http.StatusForbidden, "Set up two-factor authentication first.")
+}
 
 // Router wraps http.ServeMux. Every route must declare its access.
 type Router struct {
@@ -140,6 +162,10 @@ func (rt *Router) wrap(route Route, h http.Handler) http.Handler {
 		p := auth.FromContext(r.Context())
 		if p != nil && p.MustChangePassword && !route.PasswordChange {
 			rt.passwordFirst(w, r)
+			return
+		}
+		if p != nil && p.MustEnrollMFA && !route.PasswordChange && !route.MFASetup {
+			rt.mfaFirst(w, r)
 			return
 		}
 		switch route.Access {

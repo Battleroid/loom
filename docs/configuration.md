@@ -27,6 +27,7 @@ loom reads its configuration from the environment once, at startup. A bad value 
 | Variable | Default | Notes |
 |---|---|---|
 | `LOOM_PASSWORD_LOGIN` | `true` | `false` hides the password form and refuses password sign-in; only SSO works. Needs `LOOM_OIDC_ISSUER`. |
+| `LOOM_REQUIRE_MFA` | `off` | Who must set up a second factor for password sign-in: `off`, `admins` or `all`. A covered user without one is sent to Settings, Two-factor, right after signing in, and nothing else works until they add an authenticator app or a passkey (like a temporary password; see `docs/security.md`). SSO sign-ins are not covered: turn on 2FA at the provider. Ignored while `LOOM_PASSWORD_LOGIN=false`. |
 | `LOOM_OIDC_ISSUER` | empty | The OIDC issuer URL (https). Empty turns SSO off. For Gitea it is the instance's root URL. See `docs/gitea-sso.md`. |
 | `LOOM_OIDC_CLIENT_ID` | empty | Required with the issuer. |
 | `LOOM_OIDC_CLIENT_SECRET` | empty | Required with the issuer. `_FILE` variant. |

@@ -5,17 +5,19 @@
 <div class="pb-tablewrap loom-users">
   <div class="pb-tablescroll" data-stack>
     <table class="pb-table" data-users-table>
-      <thead><tr><th scope="col">User</th><th scope="col">Email</th><th scope="col">Sign-in</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Last sign-in</th><th scope="col" class="pb-cell-actions"><span class="pb-sr-only">Actions</span></th></tr></thead>
+      <thead><tr><th scope="col">User</th><th scope="col">Email</th><th scope="col">Sign-in</th><th scope="col">2FA</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Last sign-in</th><th scope="col" class="pb-cell-actions"><span class="pb-sr-only">Actions</span></th></tr></thead>
       <tbody>{{range .Data.Users}}
         <tr data-user-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-role="{{.Role}}" data-status="{{.Status}}">
           <td><div class="pb-person"><span class="pb-avatar pb-avatar--sm" data-avatar data-name="{{.Name}}"></span><span><span class="pb-person__name pb-table__name">{{.Name}}</span><span class="pb-person__meta pb-mono">@{{.Username}}{{if eq .ID $.Data.Me}} · you{{end}}</span></span></div></td>
           <td>{{if .Email}}<span class="pb-mono">{{.Email}}</span>{{else}}—{{end}}</td>
           <td>{{if .HasPassword}}{{if .MustChange}}<span class="pb-status" data-status="warn" data-temp-password><span class="pb-icon"></span>temporary password</span>{{else}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>password</span>{{end}}{{end}}{{range .Identities}}<span class="pb-status loom-sso" data-status="info" title="{{.Provider}}"><span class="pb-icon"></span>SSO{{with .Username}} · {{.}}{{end}}</span>{{end}}{{if and (not .HasPassword) (not .Identities)}}—{{end}}</td>
+          <td>{{if .MFA.Enabled}}<span class="pb-status" data-status="ok" data-mfa-state="on"><span class="pb-icon"></span>on</span> <span class="loom-meta">{{if .MFA.TOTP}}app{{end}}{{if and .MFA.TOTP .MFA.Passkeys}} · {{end}}{{with .MFA.Passkeys}}{{.}} {{plural . "passkey" "passkeys"}}{{end}}</span>{{else if .HasPassword}}<span class="pb-status" data-status="paused" data-mfa-state="off"><span class="pb-icon"></span>off</span>{{else}}<span class="loom-meta" data-mfa-state="sso" title="SSO sign-in leaves two-factor to the provider">via SSO</span>{{end}}</td>
           <td><span class="pb-badge" data-status="{{if eq .Role "admin"}}maint{{else}}unknown{{end}}"><span class="pb-icon"></span>{{.Role}}</span></td>
           <td><span class="pb-badge" data-status="{{if eq .Status "active"}}ok{{else}}paused{{end}}"><span class="pb-icon"></span>{{.Status}}</span></td>
           <td>{{with .LastLoginAt}}{{date .}}{{else}}never{{end}}</td>
           <td class="pb-cell-actions">{{if ne .ID $.Data.Me}}<span class="loom-row-tools">
             {{if eq .Role "admin"}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-user-role="user">Make user</button>{{else}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-user-role="admin">Make admin</button>{{end}}
+            {{if .MFA.Enabled}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-user-mfa-reset>Reset 2FA</button>{{end}}
             {{if eq .Status "active"}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm pb-btn--danger" data-user-status="disabled">Disable</button>{{else}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-user-status="active">Enable</button>{{end}}
           </span>{{end}}</td>
         </tr>{{end}}
@@ -36,5 +38,20 @@
     <p class="pb-field__help loom-share__err" data-user-err role="alert" hidden></p>
   </div>
   <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="create" data-user-create>Create user</button></div>
+</form>
+</dialog>
+
+{{$m := .Data.MyMFA}}<dialog class="pb-dialog pb-dialog--sm" id="mfa-reset-dialog" aria-labelledby="mfa-reset-title">
+<form method="dialog" data-mfa-reset-form>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" id="mfa-reset-title" data-mfa-reset-title>Reset two-factor authentication?</h3><p class="pb-dialog__sub">Their authenticator app, passkeys and recovery codes stop working, they are signed out everywhere and their open boards close. Their password alone signs them in next time.</p></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body pb-form">
+    {{if $m.Available}}<p>Confirm it's you.</p>
+    <div class="pb-field"><label class="pb-field__label" for="mr-current">Your password</label><span class="pb-input"><input id="mr-current" name="current" type="password" required autocomplete="current-password"></span></div>
+    {{if $m.Enabled}}<div class="pb-field"><label class="pb-field__label" for="mr-code">Your authenticator or recovery code</label><span class="pb-input"><input id="mr-code" class="pb-mono" name="code" maxlength="24" required autocomplete="one-time-code" spellcheck="false"></span></div>{{end}}
+    {{else}}<p class="loom-quiet">This needs a sign-in from the last 10 minutes{{with .Data.OIDCName}} with {{.}}{{end}}.</p>{{end}}
+    <div class="pb-notice" data-status="down" role="alert" data-mfa-reset-err hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title" data-mfa-reset-err-text></p></div>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary pb-btn--danger" value="go" data-mfa-reset-go>Reset 2FA</button></div>
 </form>
 </dialog>{{end}}

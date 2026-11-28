@@ -6,7 +6,9 @@
   {{if .Site.PasswordLogin}}<input type="hidden" name="next" value="{{.Data.Next}}">
   <div class="pb-field"{{if .Data.Wrong}} data-invalid{{end}}><label class="pb-field__label" for="login-username">Username or email</label><span class="pb-input"><input id="login-username" name="username" autocomplete="username" required value="{{.Data.Username}}"{{if .Data.Wrong}} aria-invalid="true"{{end}} autofocus></span></div>
   <div class="pb-field"{{if .Data.Wrong}} data-invalid{{end}}><label class="pb-field__label" for="login-password">Password</label><span class="pb-input"><input id="login-password" name="password" type="password" autocomplete="current-password" required{{if .Data.Wrong}} aria-invalid="true"{{end}}><button type="button" class="pb-input__btn" data-reveal aria-label="Show password"><span class="pb-icon pb-icon--eye"></span></button></span></div>
-  <button type="submit" class="pb-btn pb-btn--primary pb-btn--block">Sign in</button>{{end}}
+  <button type="submit" class="pb-btn pb-btn--primary pb-btn--block">Sign in</button>
+  {{if .Data.Passkeys}}<div class="pb-notice" data-status="down" role="alert" data-webauthn-error hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title"></p></div>
+  <button type="button" class="pb-btn pb-btn--block" data-webauthn="login" data-next="{{.Data.Next}}" data-webauthn-only hidden><span class="pb-icon pb-icon--key" aria-hidden="true"></span>Sign in with a passkey</button>{{end}}{{end}}
   {{if .Site.OIDCEnabled}}{{if .Site.PasswordLogin}}<div class="pb-auth__or">or</div>{{end}}
   <a class="pb-btn pb-btn--block" data-oidc-start href="/auth/oidc/start?next={{.Data.Next}}"><span class="pb-icon pb-icon--shield" aria-hidden="true"></span>Sign in with {{.Site.OIDCName}}</a>{{end}}
 </form>{{end}}

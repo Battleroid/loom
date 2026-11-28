@@ -1,0 +1,95 @@
+{{/* Settings, Two-factor authentication (internal/accounts/mfaapi.go,
+     js/mfa.js). Called with the settings page's Data: .MFA is
+     accounts.MFAStatus, .MustEnrollMFA marks a session LOOM_REQUIRE_MFA
+     holds until a factor is set up. Every change asks "confirm it's you"
+     in dialog#mfa-proof (the password and, once a factor is on, a code or
+     a passkey). State reads from the round lead and the status word, as in
+     snap-share's security page. */}}
+{{define "settings.mfa"}}{{$m := .MFA}}<section id="settings-2fa" aria-labelledby="settings-2fa-h" data-mfa data-mfa-enabled="{{if $m.Enabled}}true{{else}}false{{end}}">
+  <h2 id="settings-2fa-h">Two-factor authentication</h2>
+  <p>After your password, signing in also asks for a code from an authenticator app or a passkey.{{if $m.Required}} This server requires it for your account.{{end}}</p>
+  {{if .MustEnrollMFA}}<div class="pb-notice" data-status="warn" role="alert" data-mfa-required><span class="pb-icon pb-icon--status-warn" aria-hidden="true"></span><p class="pb-notice__title">Set up two-factor authentication to continue.</p><p class="pb-notice__body">This server requires an authenticator app or a passkey for your account before anything else works.</p></div>{{end}}
+  {{if and $m.TOTP (not $m.TOTPReadable)}}<div class="pb-notice" data-status="warn" role="status"><span class="pb-icon pb-icon--status-warn" aria-hidden="true"></span><p class="pb-notice__title">Set up your authenticator app again.</p><p class="pb-notice__body">This server's secret key changed, so codes from the app no longer work here. Until then, use a passkey or a recovery code.</p></div>{{end}}
+  <ul class="pb-list loom-mfa">
+    <li data-mfa-row="totp"><div class="pb-item">
+      <span class="pb-item__lead loom-mfa__lead"{{if $m.TOTP}} data-status="ok"{{end}}><span class="pb-icon pb-icon--shield" aria-hidden="true"></span></span>
+      <span><span class="pb-item__title">Authenticator app</span><span class="pb-item__desc">{{if $m.TOTP}}<span class="pb-status" data-status="ok" data-mfa-state="totp-on"><span class="pb-icon"></span>on</span>{{with $m.TOTPAddedAt}} <span class="loom-meta">added {{date .}}</span>{{end}}{{else}}<span class="pb-status" data-status="paused" data-mfa-state="totp-off"><span class="pb-icon"></span>off</span> <span class="loom-meta">not set up</span>{{end}}</span></span>
+      <span class="pb-item__end">{{if $m.TOTP}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-mfa-totp-setup>Replace…</button>{{if or (not $m.Required) $m.Passkeys}}<button type="button" class="pb-btn pb-btn--sm" data-mfa-totp-remove>Turn off…</button>{{end}}{{else}}<button type="button" class="pb-btn pb-btn--primary pb-btn--sm" data-mfa-totp-setup>Set up</button>{{end}}</span>
+    </div></li>
+    {{if $m.PasskeysOK}}<li data-mfa-row="passkeys"><div class="pb-item">
+      <span class="pb-item__lead loom-mfa__lead"{{if $m.Passkeys}} data-status="ok"{{end}}><span class="pb-icon pb-icon--key" aria-hidden="true"></span></span>
+      <span><span class="pb-item__title">Passkeys</span><span class="pb-item__desc">{{with $m.Passkeys}}<span class="pb-status" data-status="ok" data-mfa-state="passkeys-on"><span class="pb-icon"></span>{{len .}} set up</span>{{else}}<span class="pb-status" data-status="paused" data-mfa-state="passkeys-off"><span class="pb-icon"></span>off</span> <span class="loom-meta">none added</span>{{end}}</span></span>
+      <span class="pb-item__end"><button type="button" class="pb-btn pb-btn--sm" data-mfa-passkey-add data-webauthn-only hidden><span class="pb-icon pb-icon--plus" aria-hidden="true"></span>Add a passkey</button></span>
+    </div></li>{{end}}
+    <li data-mfa-row="recovery"><div class="pb-item">
+      <span class="pb-item__lead loom-mfa__lead"{{if $m.Enabled}}{{if le $m.RecoveryLeft 2}} data-status="warn"{{else}} data-status="ok"{{end}}{{end}}><span class="pb-icon pb-icon--list" aria-hidden="true"></span></span>
+      <span><span class="pb-item__title">Recovery codes</span><span class="pb-item__desc">{{if $m.Enabled}}<span class="pb-status" data-status="{{if le $m.RecoveryLeft 2}}warn{{else}}ok{{end}}" data-mfa-recovery-left="{{$m.RecoveryLeft}}"><span class="pb-icon"></span>{{$m.RecoveryLeft}} left</span> <span class="loom-meta">each one signs you in once</span>{{else}}<span class="pb-status" data-status="paused"><span class="pb-icon"></span>off</span> <span class="loom-meta">made when two-factor is turned on</span>{{end}}</span></span>
+      {{if $m.Enabled}}<span class="pb-item__end"><button type="button" class="pb-btn pb-btn--sm" data-mfa-recovery-new>Make new codes…</button></span>{{end}}
+    </div></li>
+  </ul>
+  {{with $m.Passkeys}}<div class="pb-tablewrap">
+    <div class="pb-tablescroll">
+      <table class="pb-table" aria-label="Your passkeys" data-mfa-passkeys>
+        <thead><tr><th scope="col">Passkey</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col" class="pb-cell-actions"><span class="pb-sr">Actions</span></th></tr></thead>
+        <tbody>{{range .}}<tr data-mfa-passkey-row data-passkey-id="{{.ID}}" data-passkey-name="{{.Name}}">
+          <td class="pb-table__name">{{.Name}}{{if .Synced}} <span class="pb-badge" data-status="info"><span class="pb-icon"></span>synced</span>{{end}}</td>
+          <td class="pb-mono">{{date .CreatedAt}}</td>
+          <td class="pb-mono">{{with .LastUsedAt}}{{date .}}{{else}}—{{end}}</td>
+          <td class="pb-cell-actions"><span class="loom-row-tools"><button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-mfa-passkey-rename>Rename</button>{{if or (not $m.Required) $m.TOTP (gt (len $m.Passkeys) 1)}}<button type="button" class="pb-btn pb-btn--ghost pb-btn--sm pb-btn--danger" data-mfa-passkey-remove>Remove…</button>{{end}}</span></td>
+        </tr>{{end}}</tbody>
+      </table>
+    </div>
+  </div>{{end}}
+</section>
+
+<dialog class="pb-dialog pb-dialog--sm" id="mfa-proof" aria-labelledby="mfa-proof-title">
+<form method="dialog" data-mfa-proof>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" id="mfa-proof-title" data-mfa-proof-title>Confirm it's you</h3><p class="pb-dialog__sub" data-mfa-proof-sub></p></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body pb-form">
+    <input type="text" name="username" value="{{.User.Username}}" autocomplete="username" hidden>
+    <div class="pb-field"><label class="pb-field__label" for="mfa-current">Current password</label><span class="pb-input"><input id="mfa-current" name="current" type="password" required autocomplete="current-password"></span></div>
+    {{if $m.Enabled}}{{if or $m.TOTPReadable $m.RecoveryLeft}}<div class="pb-field"><label class="pb-field__label" for="mfa-proof-code">{{if $m.TOTPReadable}}Authenticator or recovery code{{else}}Recovery code{{end}}</label><span class="pb-input"><input id="mfa-proof-code" class="pb-mono" name="code" maxlength="24" autocomplete="one-time-code" spellcheck="false"></span>{{if $m.Passkeys}}<p class="pb-field__help">Or confirm with a passkey instead.</p>{{end}}</div>{{end}}
+    {{if $m.Passkeys}}<button type="button" class="pb-btn pb-btn--block" value="passkey" data-mfa-proof-passkey data-webauthn-only hidden><span class="pb-icon pb-icon--key" aria-hidden="true"></span>Use a passkey</button>{{end}}{{end}}
+    <div class="pb-notice" data-status="down" role="alert" data-mfa-err hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title" data-mfa-err-text></p></div>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="go" data-mfa-proof-go>Continue</button></div>
+</form>
+</dialog>
+
+<dialog class="pb-dialog" id="mfa-totp" aria-labelledby="mfa-totp-title">
+<form method="dialog" data-mfa-totp-form>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" id="mfa-totp-title">Set up an authenticator app</h3><p class="pb-dialog__sub">Scan the code with the app, or enter the setup key by hand. Then enter the 6-digit code the app shows.</p></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body pb-form">
+    <figure class="pb-qr loom-mfa__qr" data-size="lg" data-mfa-qr><div class="pb-qr__code"></div><figcaption class="pb-qr__caption" data-mfa-account></figcaption></figure>
+    <div class="pb-field"><label class="pb-field__label" for="mfa-secret">Setup key</label><span class="pb-input"><span class="pb-icon pb-icon--key" aria-hidden="true"></span><input id="mfa-secret" class="pb-mono" readonly spellcheck="false" translate="no" data-mfa-secret><button type="button" class="pb-input__btn" data-copy-target="#mfa-secret" aria-label="Copy the setup key"><span class="pb-icon pb-icon--copy"></span></button></span></div>
+    <div class="pb-field"><label class="pb-field__label" for="mfa-totp-code">Code from the app</label><span class="pb-input"><input id="mfa-totp-code" class="pb-mono loom-mfa-code" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required spellcheck="false"></span></div>
+    <div class="pb-notice" data-status="down" role="alert" data-mfa-err hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title" data-mfa-err-text></p></div>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="go" data-mfa-totp-confirm>Turn on</button></div>
+</form>
+</dialog>
+
+<dialog class="pb-dialog" id="mfa-codes" aria-labelledby="mfa-codes-title">
+<form method="dialog">
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" id="mfa-codes-title">Save your recovery codes</h3><p class="pb-dialog__sub">Each one signs you in once if you lose your authenticator app and passkeys. They won't be shown again.</p></div></div>
+  <div class="pb-dialog__body pb-form">
+    <ul class="pb-recovery" id="mfa-recovery-codes" data-mfa-codes></ul>
+    <div class="pb-btngroup"><button type="button" class="pb-btn pb-btn--sm" data-copy-target="#mfa-recovery-codes"><span class="pb-icon pb-icon--copy" aria-hidden="true"></span><span>Copy</span></button><button type="button" class="pb-btn pb-btn--sm" data-mfa-codes-download><span class="pb-icon pb-icon--download" aria-hidden="true"></span>Download .txt</button></div>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--primary" value="done" data-mfa-codes-done>I saved them</button></div>
+</form>
+</dialog>
+
+<dialog class="pb-dialog pb-dialog--sm" id="mfa-rename" aria-labelledby="mfa-rename-title">
+<form method="dialog" data-mfa-rename-form>
+  <div class="pb-dialog__head"><div><h3 class="pb-dialog__title" id="mfa-rename-title">Rename passkey</h3></div>
+    <button class="pb-btn pb-btn--ghost pb-btn--icon pb-btn--sm" value="cancel" formnovalidate aria-label="Close"><span class="pb-icon pb-icon--close"></span></button></div>
+  <div class="pb-dialog__body pb-form">
+    <div class="pb-field"><label class="pb-field__label" for="mfa-rename-name">Name</label><span class="pb-input"><input id="mfa-rename-name" name="name" maxlength="64" required autocomplete="off"></span></div>
+    <div class="pb-notice" data-status="down" role="alert" data-mfa-err hidden><span class="pb-icon pb-icon--status-down" aria-hidden="true"></span><p class="pb-notice__title" data-mfa-err-text></p></div>
+  </div>
+  <div class="pb-dialog__foot"><button class="pb-btn pb-btn--ghost" value="cancel" formnovalidate>Cancel</button><button class="pb-btn pb-btn--primary" value="go" data-mfa-rename-go>Rename</button></div>
+</form>
+</dialog>{{end}}
