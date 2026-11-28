@@ -45,8 +45,9 @@ test("a pasted link becomes a card, and Media only hides its text for everyone",
   await expect.poll(() => imagesLoaded(cardA)).toBe(true);
   // The fixture's 600x400 stand-in, not the live 2048 px photo: proof the stack served fixtures.
   expect(await cardA.locator("[data-link-media] img").first().evaluate((i) => [i.naturalWidth, i.naturalHeight])).toEqual([600, 400]);
-  // The play button is there; the player itself is not mounted until pressed.
-  await expect(cardA.locator("[data-link-play]")).toHaveCount(1);
+  // A photo post carries no play button, only the quiet live tag; the player is not mounted until it is pressed.
+  await expect(cardA.locator("[data-link-play]")).toHaveCount(0);
+  await expect(cardA.locator("[data-link-live]")).toHaveCount(1);
   await expect(cardA.locator("iframe")).toHaveCount(0);
   const open = cardA.locator("a[data-link-open]");
   await expect(open).toHaveAttribute("href", X_POST);

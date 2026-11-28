@@ -151,14 +151,14 @@ test("defaults: board, then personal, then post; old nodes follow the board", as
   const def = boardSettings.get().find((s) => s.id === "link-show")!;
   assert.deepEqual(
     def.options.map((o) => o.id),
-    ["post", "media", ""],
+    ["post", "media", "personal"],
   );
   def.set(store, "media");
   assert.equal(store.getMeta("linkShow"), "media");
   assert.equal(def.get(store), "media");
-  def.set(store, "");
+  def.set(store, "personal");
   assert.equal(store.getMeta("linkShow"), undefined);
-  assert.equal(def.get(store), "");
+  assert.equal(def.get(store), "personal");
   resetLinkDefaults();
 
   // A node without show renders with the board default, and the menu shows that choice.

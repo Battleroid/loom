@@ -36,25 +36,28 @@ async function chooseShow(page, card, show) {
 }
 
 async function boardDefault(page, option) {
-  await page.locator("[data-board-menu-button]").click();
-  await page.locator(`[data-board-setting="link-show"][data-board-setting-option="${option}"]`).click();
-  await page.locator("[data-board-menu-button]").click();
-  await expect(page.locator(`[data-board-setting-option="${option}"]`)).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
+  const button = page.locator("[data-board-menu-button]");
+  const item = page.locator(`[data-board-setting="link-show"][data-board-setting-option="${option}"]`);
+  await button.click({ timeout: 5000 });
+  await item.click({ timeout: 5000 });
+  await expect(page.locator("[data-board-menu]")).toHaveCount(0, { timeout: 5000 });
+  await button.click({ timeout: 5000 });
+  await expect(item).toHaveAttribute("aria-checked", "true", { timeout: 5000 });
+  await button.click({ timeout: 5000 });
+  await expect(page.locator("[data-board-menu]")).toHaveCount(0, { timeout: 5000 });
 }
 
 // Moves every link node into a row so each can be photographed on its own.
 async function spread(page) {
   await page.evaluate(() => {
     const { store } = window.__loomCanvas;
-    let x = 40;
+    // Three to a row, in the order they were pasted.
+    const links = [...store.nodes.values()].filter((m) => m.get("type") === "link").sort((a, b) => a.get("z") - b.get("z"));
     store.transact(() => {
-      for (const [id, m] of store.nodes) {
-        if (m.get("type") !== "link") continue;
-        m.set("x", x);
-        m.set("y", 40);
-        x += m.get("w") + 60;
-      }
+      links.forEach((m, i) => {
+        m.set("x", 40 + (i % 3) * 420);
+        m.set("y", 40 + Math.floor(i / 3) * 540);
+      });
     });
     window.__loomCanvas.ui.view.set({ x: 0, y: 0, zoom: 1 });
   });
@@ -140,7 +143,7 @@ test("the board default applies to a new link, and the personal default when the
     await expect(first.locator("[data-link-carousel]")).toHaveAttribute("data-count", "6", { timeout: 15_000 });
 
     // The board's default wins over the personal one.
-    await boardDefault(page, "post");
+    await test.step("board default post", () => boardDefault(page, "post"));
     await paste(page, X_GRID);
     const second = page.locator("[data-node-type=link]").nth(1);
     await expect(second.locator(".lc-link")).toHaveAttribute("data-show", "post");
@@ -149,11 +152,11 @@ test("the board default applies to a new link, and the personal default when the
     await expect(first.locator(".lc-link")).toHaveAttribute("data-show", "media");
 
     // "Each person's default" hands it back to the personal one.
-    await boardDefault(page, "");
+    await test.step("clear the board default", () => boardDefault(page, "personal"));
     await setPrefs(page, { linkShow: "post" });
     await page.reload();
     await expect(connected(page)).toHaveText("connected");
-    await paste(page, X_PHOTO);
+    await test.step("paste with the personal default", () => paste(page, X_PHOTO));
     await expect(page.locator("[data-node-type=link]").nth(2).locator(".lc-link")).toHaveAttribute("data-show", "post", { timeout: 15_000 });
   } finally {
     await setPrefs(page, { linkShow: "" });
@@ -161,7 +164,7 @@ test("the board default applies to a new link, and the personal default when the
 });
 
 test("screenshots: a photo post, a multi-photo grid, a carousel and a video, light and dark", async ({ page }) => {
-  await page.setViewportSize({ width: 1700, height: 900 });
+  await page.setViewportSize({ width: 1340, height: 1120 });
   await login(page);
   await newBoard(page);
   await expect(connected(page)).toHaveText("connected");
@@ -170,9 +173,9 @@ test("screenshots: a photo post, a multi-photo grid, a carousel and a video, lig
     await expect(page.locator("[data-node-type=link] .lc-link[data-state=ready]")).toHaveCount(await page.locator("[data-node-type=link]").count(), { timeout: 15_000 });
   }
   const cards = page.locator("[data-node-type=link]");
+  await spread(page);
   await chooseShow(page, cards.nth(3), "media");
   await page.evaluate(() => window.__loomCanvas.ui.select([]));
-  await spread(page);
   await expect(cards.nth(4).locator("[data-link-play]")).toHaveCount(1); // YouTube: a real video
   await expect(cards.nth(0).locator("[data-link-play]")).toHaveCount(0); // X photo: clean
   for (const scheme of ["light", "dark"]) {

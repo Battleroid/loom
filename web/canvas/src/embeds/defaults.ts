@@ -61,7 +61,7 @@ function PrefsLoader({ store, readOnly, session }: ChromeContext) {
 }
 registerOverlay(PrefsLoader);
 
-const NO_DEFAULT = "";
+const NO_DEFAULT = "personal";
 registerBoardSetting({
   id: "link-show",
   label: "New link cards",
