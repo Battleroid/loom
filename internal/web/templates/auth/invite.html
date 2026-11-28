@@ -13,6 +13,6 @@
     <button type="submit" class="pb-btn pb-btn--primary pb-btn--block" data-invite-create>Create account and sign in</button>
   </form>{{end}}
   {{with $d.OIDCName}}{{if $d.PasswordLogin}}<div class="pb-auth__or">or</div>{{end}}
-  <form method="post" action="/invite/{{$d.Token}}/sso" data-form="invite-sso"><button type="submit" class="pb-btn pb-btn--block" data-invite-sso><span class="pb-icon pb-icon--shield" aria-hidden="true"></span>Continue with {{.}}</button></form>{{end}}
+  <a class="pb-btn pb-btn--block" href="/invite/{{$d.Token}}/sso" data-invite-sso><span class="pb-icon pb-icon--shield" aria-hidden="true"></span>Continue with {{.}}</a>{{end}}
   {{if and (not $d.PasswordLogin) (not $d.OIDCName)}}<p class="loom-quiet">This server has no way to sign in yet. Ask the admin who invited you.</p>{{end}}
 </div>{{end}}

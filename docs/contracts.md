@@ -205,7 +205,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `POST /api/admin/users/{id}/mfa/reset` `{"current","code"?}` | admin | MFA |
 | `GET /admin`, `GET /admin/invites`, `GET /admin/audit`, `GET /admin/sso` (the admin panel, `docs/admin.md`) | admin | M7 |
 | `GET/POST /api/admin/invites`, `DELETE /api/admin/invites/{id}`, `GET /api/admin/audit`, `POST /api/admin/mail/test`, `POST /api/admin/sso/test` (see Admin) | admin | M7 |
-| `GET /invite/{token}` → the invite page; `POST /invite/{token}` (form `username`, `displayName`, `email`, `password`) → account, session, `303` to the invite's `next` or `/`; `POST /invite/{token}/sso` → `302` to the OIDC provider with the invite in the state | public (rate-limited, 20 a minute per address) | M7 |
+| `GET /invite/{token}` → the invite page; `POST /invite/{token}` (form `username`, `displayName`, `email`, `password`) → account, session, `303` to the invite's `next` or `/`; `GET /invite/{token}/sso` (a link, not a form: a POST redirected off-site would break `form-action 'self'`) → `302` to the OIDC provider with the invite in the state | public (rate-limited, 20 a minute per address) | M7 |
 | `POST /api/boards/{id}/media` → `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"\|""}` | editor | M4 |
 | `GET /m/{id}`, `GET /m/{id}/thumb` | board viewer or above | M4 |
 | `POST /api/media/{id}/copy?to={boardId}` | editor on both boards | M4 |
@@ -398,7 +398,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   - An email invite's account gets the invite's address, verified. A link invite's address is only a pre-fill, never verified.
   - The session is a `password` one, recorded as method `invite`.
   - With `LOOM_PASSWORD_LOGIN=false`, the password form is refused (`403`) and only SSO is offered.
-- **SSO.** `POST /invite/{token}/sso` carries the token in the signed OIDC state cookie (`oidcState.Invite`). At the callback, after the allowed-groups gate:
+- **SSO.** `GET /invite/{token}/sso` carries the token in the signed OIDC state cookie (`oidcState.Invite`). At the callback, after the allowed-groups gate:
   - A known identity signs in and leaves the invite unused.
   - Otherwise the invite is claimed and an account is provisioned and linked, whatever `LOOM_OIDC_AUTO_PROVISION` says. Its role is the invite's unless `LOOM_OIDC_ADMIN_GROUPS` is set.
   - A claim that fails at the callback (revoked or used meanwhile) answers `410`.
@@ -486,9 +486,9 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `dialog#mfa-proof` (`input[name=current]`, `input[name=code]`, `[data-mfa-proof-passkey]`, `[data-mfa-proof-go]`), `dialog#mfa-totp` (`[data-mfa-qr]`, `[data-mfa-secret]`, `input[name=code]`, `[data-mfa-totp-confirm]`), `dialog#mfa-codes` (`[data-mfa-codes] li`, `[data-mfa-codes-done]`) | Go | Confirm it's you, TOTP setup, recovery codes shown once |
 | `[data-user-row] [data-mfa-state=on\|off\|sso]`, `[data-user-mfa-reset]`, `dialog#mfa-reset-dialog` (`input[name=current]`, `input[name=code]`, `[data-mfa-reset-go]`) | Go | `/admin/users`: 2FA column and reset (the reset item is in the row menu) |
 | `[data-admin-nav] [data-admin-section=overview\|users\|invites\|audit\|sso]` (`aria-current="page"` on the open one) | Go | The admin panel's section nav |
-| `[data-user-row] [data-user-menu]` (opens the row's popover menu holding `[data-user-role]`, `[data-user-mfa-reset]`, `[data-user-status]`); `#new-user-dialog` with `[data-user-admin-choice]` (`label.pb-choice`), `[data-user-admin]`, `[data-user-admin-label]` | Go | `/admin/users`: row actions and the New user dialog |
+| `[data-user-row] [data-user-actions]` (opens the row's popover menu holding `[data-user-role]`, `[data-user-mfa-reset]`, `[data-user-status]`); `#new-user-dialog` with `[data-user-admin-choice]` (`label.pb-choice`), `[data-user-admin]`, `[data-user-admin-label]` | Go | `/admin/users`: row actions and the New user dialog |
 | `[data-invite-new]`, `dialog#invite-dialog` (`[data-invite-kind]` only with SMTP, `input[name=email]`, `select[name=role]`, `select[name=expiresIn]`, `[data-invite-create]`, `[data-invite-url]`, `[data-invite-done]`); `[data-invite-row][data-invite-id][data-invite-state][data-invite-kind]` with `[data-invite-menu]`, `[data-invite-revoke]` | Go | `/admin/invites` |
-| `form[data-form=invite]` (`input[name=username]`, `input[name=displayName]`, `input[name=email]`, `input[name=password]`, `button[data-invite-create]`), `form[data-form=invite-sso] [data-invite-sso]` | Go | `/invite/{token}`: make the account |
+| `form[data-form=invite]` (`input[name=username]`, `input[name=displayName]`, `input[name=email]`, `input[name=password]`, `button[data-invite-create]`), `a[data-invite-sso]` | Go | `/invite/{token}`: make the account |
 | `form[data-audit-filter]` (`input[name=actor]`, `select[name=action]`, `input[name=from]`, `input[name=to]`), `[data-audit-row][data-audit-id][data-action][data-actor]`, `[data-audit-newer]`, `[data-audit-older]` | Go | `/admin/audit` |
 | `[data-admin-counts] [data-count]`, `[data-admin-mail=on\|off]`, `[data-mail-test]`, `[data-sso-status=on\|off]`, `[data-sso-callback]`, `[data-sso-test]`, `[data-sso-result]` | Go | `/admin` overview and `/admin/sso` |
 | `a[data-archived-toggle]`, `[data-archived-project-id] [data-project-restore]`, `[data-admin-projects] [data-admin-project-id]` | Go | Home page: show archived projects, restore one (owner or admin), and the admins' "All projects" section |

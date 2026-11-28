@@ -244,7 +244,7 @@ test("TOTP, recovery codes and passkeys as a second factor; an admin resets them
     const row = admin.locator(`[data-user-row][data-username="${user.username}"]`);
     await expect(row.locator("[data-mfa-state=on]")).toBeVisible();
     await shoot(admin, "mfa-admin-users");
-    await row.locator("[data-user-menu]").click();
+    await row.locator("[data-user-actions]").click();
     await row.locator("[data-user-mfa-reset]").click();
     const dlg = admin.locator("dialog#mfa-reset-dialog");
     await expect(dlg).toBeVisible();

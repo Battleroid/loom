@@ -75,7 +75,7 @@ func (s *Service) Register(r *web.Router) {
 
 	r.HandleFunc("GET /invite/{token}", s.page, web.Public(), web.Redact())
 	r.HandleFunc("POST /invite/{token}", s.redeem, web.Public(), web.Redact())
-	r.HandleFunc("POST /invite/{token}/sso", s.sso, web.Public(), web.Redact())
+	r.HandleFunc("GET /invite/{token}/sso", s.sso, web.Public(), web.Redact())
 }
 
 // URL is an invite's link.
@@ -414,7 +414,7 @@ func (s *Service) redeem(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, web.SafeNext(next), http.StatusSeeOther) // #nosec G710 -- web.SafeNext keeps it a relative path
 }
 
-// sso handles POST /invite/{token}/sso: "Continue with <SSO>" starts the
+// sso handles GET /invite/{token}/sso: "Continue with <SSO>" starts the
 // OIDC flow with the invite in its state (accounts.StartInviteSSO).
 func (s *Service) sso(w http.ResponseWriter, r *http.Request) {
 	if !s.d.Accounts.OIDCEnabled() {
@@ -425,5 +425,6 @@ func (s *Service) sso(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	w.Header().Set("Referrer-Policy", "no-referrer") // the URL carries the token
 	s.d.Accounts.StartInviteSSO(w, r, token)
 }

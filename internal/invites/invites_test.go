@@ -2,6 +2,7 @@ package invites_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -125,20 +126,6 @@ func (e *env) count(q string, args ...any) int {
 		e.t.Fatal(err)
 	}
 	return n
-}
-
-var whoRE = regexp.MustCompile(`<span class="loom-bar__user">([^<]*)</span>`)
-
-func (e *env) whoami(c *http.Client) string {
-	e.t.Helper()
-	res, body := e.get(c, "/")
-	if res.StatusCode != http.StatusOK {
-		return ""
-	}
-	if m := whoRE.FindStringSubmatch(body); m != nil {
-		return m[1]
-	}
-	return ""
 }
 
 func form(username, password string) url.Values {
@@ -430,7 +417,7 @@ func ssoEnv(t *testing.T, opts ...testutil.Option) (*env, *oidctest.Provider) {
 // provider and returns the callback's answer.
 func (e *env) sso(c *http.Client, invitePath string) *http.Response {
 	e.t.Helper()
-	res, _ := e.post(c, invitePath+"/sso", url.Values{})
+	res, _ := e.get(c, invitePath+"/sso")
 	if res.StatusCode != http.StatusFound {
 		e.t.Fatalf("sso start: %d", res.StatusCode)
 	}
@@ -456,7 +443,9 @@ func TestInviteSSO(t *testing.T) {
 	ip := path(t, c.URL)
 	guest := e.s.Client()
 	_, body := e.get(guest, ip)
-	if !strings.Contains(body, "Continue with Gitea") || !strings.Contains(body, `data-form="invite"`) {
+	// A plain link (GET): a form POST redirected to the provider would hit
+	// the CSP's form-action 'self' in Chromium.
+	if !strings.Contains(body, "Continue with Gitea") || !strings.Contains(body, `data-form="invite"`) || !strings.Contains(body, `href="`+ip+`/sso"`) {
 		t.Fatal("invite page lacks the SSO button or the form")
 	}
 
@@ -486,7 +475,7 @@ func TestInviteSSO(t *testing.T) {
 
 	// The same invite again, by someone else: refused, and nobody is made.
 	other := e.s.Client()
-	if res, _ := e.post(other, ip+"/sso", url.Values{}); res.StatusCode != http.StatusGone {
+	if res, _ := e.get(other, ip+"/sso"); res.StatusCode != http.StatusGone {
 		t.Errorf("used invite sso start: %d", res.StatusCode)
 	}
 
@@ -503,7 +492,7 @@ func TestInviteSSO(t *testing.T) {
 	// Revoked between the start and the callback: refused at the callback.
 	c3 := e.invite(map[string]any{"kind": "link"})
 	late := e.s.Client()
-	res, _ = e.post(late, path(t, c3.URL)+"/sso", url.Values{})
+	res, _ = e.get(late, path(t, c3.URL)+"/sso")
 	if st := e.api(e.admin, "DELETE", "/api/admin/invites/"+c3.Invite.ID, nil, nil); st != http.StatusNoContent {
 		t.Fatal(st)
 	}
@@ -530,4 +519,25 @@ func TestInviteSSOAllowedGroups(t *testing.T) {
 	if e.count(`SELECT count(*) FROM invites WHERE used_at IS NULL`) != 1 {
 		t.Error("the refused sign-in used the invite")
 	}
+}
+
+// whoami is the username whose session the client's cookie holds (read from
+// the sessions table: only the cookie's SHA-256 is stored), or "".
+func (e *env) whoami(c *http.Client) string {
+	e.t.Helper()
+	if res, _ := e.get(c, "/"); res.StatusCode != http.StatusOK {
+		return "" // not signed in, or not let in
+	}
+	u, _ := url.Parse(e.s.URL)
+	for _, ck := range c.Jar.Cookies(u) {
+		if ck.Name != e.s.App.Accounts.SessionCookie() {
+			continue
+		}
+		h := sha256.Sum256([]byte(ck.Value))
+		var name string
+		if err := e.s.App.DB.R.QueryRow(`SELECT u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`, h[:]).Scan(&name); err == nil {
+			return name
+		}
+	}
+	return ""
 }

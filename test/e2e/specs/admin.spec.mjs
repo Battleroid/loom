@@ -57,7 +57,9 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   await form.locator("button[data-invite-create]").click();
   await invitee.waitForURL((u) => u.pathname === "/");
   await expect(invitee.locator("form[data-form=new-project]")).toBeVisible();
-  await expect(invitee.locator(".loom-bar__user, [data-user-menu-name]").first()).toContainText(name);
+  // Signed in as the new account: settings shows its display name.
+  await invitee.goto("/settings");
+  await expect(invitee.locator("[data-settings-profile] input[name=displayName]")).toHaveValue("Invited Person");
 
   // The link works once.
   const again = await invitee.request.get(new URL(inviteURL).pathname);
