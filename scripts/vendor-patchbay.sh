@@ -33,8 +33,8 @@ for f in "${FILES[@]}"; do cp -r "$TMP/$f" "$DEST/"; done
 #    The pattern (an ERE, e.g. name|handle|domain) lives in .vendor-scrub, which is
 #    gitignored so the names themselves never reach the repo. Without it, step 2 is skipped.
 scrub=""
-[ -f .vendor-scrub ] && scrub=$(tr -d "
-" < .vendor-scrub)
+[ -f .vendor-scrub ] && scrub=$(tr -d '
+' < .vendor-scrub)
 if [ -z "$scrub" ]; then
   echo "vendor-patchbay: no .vendor-scrub pattern; skipping the personal-name check" >&2
 elif grep -rIilE --exclude=LICENSE "$scrub" "$DEST" >/dev/null; then
