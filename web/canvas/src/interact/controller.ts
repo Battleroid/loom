@@ -6,6 +6,7 @@
 //   shift/ctrl/cmd + press a node       toggle it in the selection
 //   drag on empty board                 marquee select (shift/ctrl adds to the selection)
 //   handle drag ([data-handle])         resize (shift: aspect lock toggle, alt: from centre) or rotate (shift: 15°)
+//   mod+] / mod+[                       rotate the selection 15° either way (./rotate.ts; the node menu has it too)
 //   click a selected note, double-click a note, Enter   edit it
 //   double-click empty board            new note there, editor focused (editors only)
 //   right-click                         context menu (editors)
@@ -49,6 +50,7 @@ import {
   type Canvas,
 } from "../store/actions.ts";
 import type { NodeRec } from "../store/board.ts";
+import { ROTATE_STEP, rotateSelection } from "./rotate.ts";
 import type { PresencePublisher } from "../presence/presence.ts";
 
 const DRAG_SLOP = 4; // screen px before a press becomes a drag
@@ -849,6 +851,9 @@ export class Interaction {
     if (e.key === "Enter" && !mod && ui.edgeSel.get() && !hasSel) return run(() => ui.editingEdge.set(ui.edgeSel.get()));
     if (mod && k === "d" && hasSel) return run(() => void duplicateSelection(this.c));
     if (mod && e.shiftKey && k === "l" && hasSel) return run(() => toggleLock(this.c));
+    // Mod+] / Mod+[ turn the selection 15°. By physical key, so it works on every layout.
+    if (mod && !e.altKey && (e.code === "BracketRight" || e.code === "BracketLeft") && hasSel)
+      return run(() => void rotateSelection(this.c, e.code === "BracketRight" ? ROTATE_STEP : -ROTATE_STEP));
     if (!mod && e.key === "]" && hasSel) return run(() => bringSelectionToFront(this.c));
     if (!mod && e.key === "[" && hasSel) return run(() => sendSelectionToBack(this.c));
     if (e.key.startsWith("Arrow") && hasSel && !mod) {
