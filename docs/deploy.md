@@ -179,6 +179,8 @@ Whichever you pick, the proxy must:
 
 ## Upgrading
 
+To see which build is running, run `docker compose exec loom loom-server version`, which prints for example `loom-server 0.1.2 (abc1234)`. The version and short commit are also in the startup log line (`loom listening … version=… commit=…`), on the admin overview, and at the foot of the user menu.
+
 ```sh
 cd loom/deploy
 docker compose pull
