@@ -257,10 +257,12 @@ func userRole(p *auth.Principal, projectOwner string) Role {
 // BoardMemberRoleSQL is the role a board_members row (aliased bm, with
 // LEFT JOIN share_links l ON l.id = bm.via_link_id) grants now, its one
 // argument the current unix ms: the row's role, or once the edit link that
-// made it has expired, its prior_role (or none). Access resolution and the
+// made it has expired or been revoked, its prior_role (or none). A revoke
+// rewrites the rows it finds, but one written by a redemption that raced it
+// must not count either. Access resolution and the
 // home page's board list both use it, so neither waits for the share
 // sweeper to rewrite the row.
-const BoardMemberRoleSQL = `CASE WHEN l.expires_at IS NOT NULL AND l.expires_at <= ? THEN coalesce(bm.prior_role, '') ELSE bm.role END`
+const BoardMemberRoleSQL = `CASE WHEN l.revoked_at IS NOT NULL OR (l.expires_at IS NOT NULL AND l.expires_at <= ?) THEN coalesce(bm.prior_role, '') ELSE bm.role END`
 
 // memberRole is the higher of the user's board_members and project_members
 // roles. A board row an edit link made stops counting once that link has

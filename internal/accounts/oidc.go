@@ -241,6 +241,9 @@ func (e *ssoError) Error() string { return e.msg }
 
 func ssoFail(status int, msg string) error { return &ssoError{status, msg} }
 
+// errSetupPending refuses to provision while /setup is still open.
+var errSetupPending = ssoFail(http.StatusForbidden, "loom isn't set up yet. Its first admin is created with the setup link in the server log (or loom-server admin create-user); sign in here once that is done.")
+
 // oidcStart handles GET /auth/oidc/start (the "Sign in with …" link): it
 // redirects to the provider with PKCE (S256), state and nonce, and keeps
 // them in a signed, short-lived cookie.
@@ -317,13 +320,14 @@ func (s *Service) completeSSO(w http.ResponseWriter, r *http.Request, st *oidcSt
 	if len(cfg.AllowedGroups) > 0 && !intersects(prof.Groups, cfg.AllowedGroups) {
 		if ident != nil {
 			// The provider no longer lets this person in: end what they
-			// still hold here (sessions, and admin rights when mapped).
+			// still hold here (sessions, admin rights when mapped, and the
+			// boards they have open).
 			err := s.d.DB.Tx(ctx, func(tx *sql.Tx) error {
 				if err := updateIdentityTx(ctx, tx, ident.ID, prof, s.store.now()); err != nil {
 					return err
 				}
 				if mapped {
-					if err := s.applySSORoleTx(ctx, tx, ident.UserID, role, ssoActor); err != nil {
+					if _, err := s.applySSORoleTx(ctx, tx, ident.UserID, role, ssoActor); err != nil {
 						return err
 					}
 				}
@@ -332,6 +336,7 @@ func (s *Service) completeSSO(w http.ResponseWriter, r *http.Request, st *oidcSt
 			if err != nil {
 				return err
 			}
+			s.kickUser(ctx, ident.UserID)
 		}
 		return ssoFail(http.StatusForbidden, "Your "+name+" account is not in a group that may use loom.")
 	}
@@ -343,19 +348,22 @@ func (s *Service) completeSSO(w http.ResponseWriter, r *http.Request, st *oidcSt
 		if !u.Active() {
 			return ssoFail(http.StatusForbidden, "This account is disabled.")
 		}
+		changed := false
 		err = s.d.DB.Tx(ctx, func(tx *sql.Tx) error {
 			if err := updateIdentityTx(ctx, tx, ident.ID, prof, s.store.now()); err != nil {
 				return err
 			}
 			if mapped {
-				return s.applySSORoleTx(ctx, tx, u.ID, role, ssoActor)
+				var err error
+				changed, err = s.applySSORoleTx(ctx, tx, u.ID, role, ssoActor)
+				return err
 			}
 			return nil
 		})
 		if err != nil {
 			return err
 		}
-		return s.ssoSignIn(w, r, u.ID, st.Next)
+		return s.ssoSignInKick(w, r, u.ID, st.Next, changed)
 	}
 
 	if cfg.LinkByEmail && prof.EmailVerified && prof.Email != "" {
@@ -373,6 +381,7 @@ func (s *Service) completeSSO(w http.ResponseWriter, r *http.Request, st *oidcSt
 			if u.HasPassword() {
 				return ssoFail(http.StatusConflict, "An account here already uses this email address and has a password. Sign in with the password.")
 			}
+			changed := false
 			err := s.d.DB.Tx(ctx, func(tx *sql.Tx) error {
 				if err := linkIdentityTx(ctx, tx, u.ID, prof, s.store.now()); err != nil {
 					return err
@@ -384,7 +393,9 @@ func (s *Service) completeSSO(w http.ResponseWriter, r *http.Request, st *oidcSt
 					return err
 				}
 				if mapped {
-					return s.applySSORoleTx(ctx, tx, u.ID, role, ssoActor)
+					var err error
+					changed, err = s.applySSORoleTx(ctx, tx, u.ID, role, ssoActor)
+					return err
 				}
 				return nil
 			})
@@ -394,7 +405,7 @@ func (s *Service) completeSSO(w http.ResponseWriter, r *http.Request, st *oidcSt
 			if err != nil {
 				return err
 			}
-			return s.ssoSignIn(w, r, u.ID, st.Next)
+			return s.ssoSignInKick(w, r, u.ID, st.Next, changed)
 		}
 	}
 
@@ -403,6 +414,18 @@ func (s *Service) completeSSO(w http.ResponseWriter, r *http.Request, st *oidcSt
 	}
 	var uid string
 	err = s.d.DB.Tx(ctx, func(tx *sql.Tx) error {
+		// While /setup is pending, the first account (and so the first
+		// admin) is the operator's to make: SSO never takes it. Checked
+		// here, inside the write, so it can't race a setup submission.
+		if s.d.Cfg.PasswordLogin {
+			var exists bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return errSetupPending
+			}
+		}
 		now := s.store.now()
 		nu := NewUser{Role: auth.RoleUser}
 		if mapped {
@@ -441,34 +464,48 @@ func (s *Service) completeSSO(w http.ResponseWriter, r *http.Request, st *oidcSt
 // applySSORoleTx sets uid's role from the SSO mapping. It never demotes the
 // last active admin: it keeps the role and logs a warning. A demotion ends
 // all of the user's sessions (the sign-in in progress starts a new one).
-func (s *Service) applySSORoleTx(ctx context.Context, tx *sql.Tx, uid string, role auth.Role, actor AuditEntry) error {
+// changed reports whether the role moved, so the caller kicks after commit.
+func (s *Service) applySSORoleTx(ctx context.Context, tx *sql.Tx, uid string, role auth.Role, actor AuditEntry) (changed bool, err error) {
 	var old string
 	if err := tx.QueryRowContext(ctx, `SELECT role FROM users WHERE id = ?`, uid).Scan(&old); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
+			return false, ErrNotFound
 		}
-		return err
+		return false, err
 	}
 	if old == string(role) {
-		return nil
+		return false, nil
 	}
 	if role != auth.RoleAdmin {
 		last, err := lastActiveAdminTx(ctx, tx, uid)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if last {
 			s.d.Log.Warn("sso role mapping would leave no active admin; keeping the admin role", "user", uid)
-			return nil
+			return false, nil
 		}
 	}
 	if err := setRoleTx(ctx, tx, uid, role, actor, s.store.now()); err != nil {
-		return err
+		return false, err
 	}
 	if old != string(auth.RoleAdmin) {
-		return nil
+		return true, nil
 	}
-	return s.sessions.RevokeAllTx(ctx, tx, uid)
+	return true, s.sessions.RevokeAllTx(ctx, tx, uid)
+}
+
+// ssoSignInKick signs in, then, when the SSO mapping changed the site role,
+// tells every board the user's role as it is now: their open boards
+// reconnect with it (a demoted admin no longer edits as an owner).
+func (s *Service) ssoSignInKick(w http.ResponseWriter, r *http.Request, uid, next string, roleChanged bool) error {
+	if err := s.ssoSignIn(w, r, uid, next); err != nil {
+		return err
+	}
+	if roleChanged {
+		s.kickUserNow(r.Context(), uid)
+	}
+	return nil
 }
 
 func (s *Service) ssoSignIn(w http.ResponseWriter, r *http.Request, uid, next string) error {

@@ -2,19 +2,28 @@ package accounts
 
 import (
 	"errors"
-	"github.com/Battleroid/loom/internal/clientip"
 	"net/http"
 	"strings"
 
 	"github.com/Battleroid/loom/internal/auth"
+	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/web"
 )
 
 const msgWrongLogin = "Wrong username or password."
 
-// loginKey is the per-name failure budget's key: the submitted login,
-// trimmed and lowercased (usernames and addresses match case-insensitively).
-func loginKey(login string) string { return "login:" + strings.ToLower(strings.TrimSpace(login)) }
+// loginKey is the failure budget's key: one account from one client
+// address, so failures from one place never lock the account out for its
+// owner somewhere else. An account's username and email resolve to the same
+// user, so they share the budget. A name no account has is keyed by the
+// name itself (trimmed, lowercased) on the same limiter, so it runs out on
+// exactly the same schedule and the lockout can't tell the two apart.
+func loginKey(u *User, login, addr string) string {
+	if u != nil {
+		return "login:u:" + u.ID + "|" + addr
+	}
+	return "login:n:" + strings.ToLower(strings.TrimSpace(login)) + "|" + addr
+}
 
 func (s *Service) loginForm(w http.ResponseWriter, r *http.Request, status int, login, next, msg string) {
 	n, _ := s.store.CountUsers(r.Context())
@@ -58,19 +67,17 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 		s.loginForm(w, r, http.StatusBadRequest, login, next, msgWrongLogin)
 		return
 	}
-	// Failed attempts per submitted name (not per account, so a locked name
-	// doesn't reveal which address belongs to it). Each attempt takes a
-	// token before hashing; a success gives it back.
-	acctKey := loginKey(login)
-	if ok, wait := s.lim.loginAccount.Allow(acctKey); !ok {
-		s.loginForm(w, r, http.StatusTooManyRequests, login, next, "Too many attempts. Try again in "+humanWait(wait)+".")
-		return
-	}
-
 	u, err := s.store.UserByLogin(ctx, login)
 	if err != nil && !errors.Is(err, ErrNotFound) {
-		s.lim.loginAccount.Refund(acctKey)
 		s.serverError(w, r, err)
+		return
+	}
+	// Failed attempts per (account, client address). Each attempt takes a
+	// token before hashing, so a locked address can't keep guessing, even
+	// with the right password; a success gives the budget back.
+	acctKey := loginKey(u, login, clientip.LimitKey(clientip.From(ctx)))
+	if ok, wait := s.lim.loginAccount.Allow(acctKey); !ok {
+		s.loginForm(w, r, http.StatusTooManyRequests, login, next, "Too many attempts. Try again in "+humanWait(wait)+".")
 		return
 	}
 	ok := false
@@ -115,14 +122,32 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, next)
 }
 
-// logout handles POST /logout: ends this browser's session.
+// logout handles POST /logout: ends this browser's session and closes the
+// boards it has open. Sockets are known to the sidecar by user, not by
+// session, so this browser's alone can't be picked out. With no session
+// left, the user's sockets close for good (4003). With sessions elsewhere,
+// every board is told the user's role (4012): each socket fetches a fresh
+// ticket, which this browser no longer can, while the others reconnect once.
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	if c, err := r.Cookie(s.cookieSession); err == nil {
-		if err := s.sessions.Delete(r.Context(), c.Value); err != nil {
+		if err := s.sessions.Delete(ctx, c.Value); err != nil {
 			s.serverError(w, r, err)
 			return
 		}
 	}
 	s.clearCookie(w, s.cookieSession)
+	if p := auth.FromContext(ctx); p != nil {
+		n, err := s.sessions.Live(ctx, p.UserID)
+		switch {
+		case err != nil:
+			s.d.Log.WarnContext(ctx, "logout: count sessions", "err", err)
+			s.kickUserNow(ctx, p.UserID)
+		case n == 0:
+			s.kickUser(ctx, p.UserID)
+		default:
+			s.kickUserNow(ctx, p.UserID)
+		}
+	}
 	redirect(w, r, "/login")
 }

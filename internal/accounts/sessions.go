@@ -147,3 +147,12 @@ func (m *Sessions) Sweep(ctx context.Context) error {
 		return err
 	})
 }
+
+// Live counts uid's sessions that still work (not expired, not idle).
+func (m *Sessions) Live(ctx context.Context, uid string) (int, error) {
+	now := db.Millis(m.now())
+	var n int
+	err := m.db.R.QueryRowContext(ctx, `SELECT count(*) FROM sessions WHERE user_id = ? AND expires_at > ? AND last_seen_at > ?`,
+		uid, now, now-SessionIdle.Milliseconds()).Scan(&n)
+	return n, err
+}

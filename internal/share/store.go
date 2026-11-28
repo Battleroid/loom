@@ -241,8 +241,21 @@ func (s *Store) RevokeLink(ctx context.Context, boardID, linkID string, actor ac
 // An explicit viewer is raised to editor and keeps viewer as the role to
 // fall back to if the link is revoked. A user who already has editor or
 // owner (explicitly or through another link) is left alone.
+// The link is read again inside the transaction: one revoked (or expired,
+// or whose board went away) since the caller looked it up is ErrNoLink, so
+// a redemption racing a revoke can't leave an editor row behind.
 func (s *Store) RedeemEdit(ctx context.Context, l *Link, userID string, actor accounts.AuditEntry) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		var live bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM share_links l
+			JOIN boards b ON b.id = l.board_id JOIN projects p ON p.id = b.project_id
+			WHERE l.id = ? AND l.board_id = ? AND l.kind = 'edit' AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)
+			AND b.deleted_at IS NULL AND p.archived_at IS NULL)`, l.ID, l.BoardID, db.Millis(s.now())).Scan(&live); err != nil {
+			return err
+		}
+		if !live {
+			return ErrNoLink
+		}
 		// A row from an edit link that has expired (and not been swept yet)
 		// no longer counts: apply it first, so it is not mistaken for an
 		// editor role.
@@ -277,11 +290,16 @@ func (s *Store) RedeemEdit(ctx context.Context, l *Link, userID string, actor ac
 const refCols = `u.id, u.username, coalesce(nullif(u.display_name, ''), u.username)`
 
 // FindUser finds an active user by username or email (case-insensitive).
+// An email must be a whole, exact address: nothing else matches it.
 func (s *Store) FindUser(ctx context.Context, who string) (*UserRef, error) {
 	who = strings.TrimSpace(who)
 	col := "username"
 	if strings.Contains(who, "@") {
 		col = "email"
+		var err error
+		if who, err = accounts.NormalizeEmail(who); err != nil {
+			return nil, ErrNoUser
+		}
 	}
 	var u UserRef
 	q := `SELECT ` + refCols + ` FROM users u WHERE u.` + col + ` = ? AND u.status = 'active'` // #nosec G202 -- col is one of two constants
@@ -320,13 +338,13 @@ func (s *Store) Directory(ctx context.Context, q string, limit int) ([]UserRef, 
 // Site admins are owners of every board and are listed only when they
 // also have a row.
 func (s *Store) BoardMembers(ctx context.Context, b *access.Board) ([]Member, error) {
-	// A row from an expired edit link counts as its prior role (or nothing)
-	// at once, as in access, before the sweep rewrites it.
+	// A row from an expired or revoked edit link counts as its prior role
+	// (or nothing) at once, as in access, before the sweep rewrites it.
 	now := db.Millis(s.now())
 	rows, err := s.db.R.QueryContext(ctx, `SELECT `+refCols+`, 'p', 'owner', 0 FROM users u WHERE u.id = ?
 		UNION ALL SELECT `+refCols+`, 'm', pm.role, 0 FROM project_members pm JOIN users u ON u.id = pm.user_id WHERE pm.project_id = ?
-		UNION ALL SELECT `+refCols+`, 'b', CASE WHEN l.expires_at IS NOT NULL AND l.expires_at <= ? THEN coalesce(bm.prior_role, '') ELSE bm.role END,
-			bm.via_link_id IS NOT NULL AND (l.expires_at IS NULL OR l.expires_at > ?)
+		UNION ALL SELECT `+refCols+`, 'b', `+access.BoardMemberRoleSQL+`,
+			bm.via_link_id IS NOT NULL AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)
 		FROM board_members bm JOIN users u ON u.id = bm.user_id LEFT JOIN share_links l ON l.id = bm.via_link_id WHERE bm.board_id = ?`,
 		b.OwnerID, b.ProjectID, now, now, b.ID)
 	if err != nil {

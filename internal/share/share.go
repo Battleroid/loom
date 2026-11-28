@@ -28,6 +28,12 @@ const (
 	MaxLinkLife  = 365 * 24 * time.Hour
 	maxLabel     = 80
 	directoryMax = 50
+
+	// MemberLookups is how many member lookups (adding someone by username or
+	// email, or setting a role for someone not yet listed) one user may make
+	// per hour: enough to share with a household, too few to map addresses
+	// or user ids to people.
+	MemberLookups = 30
 )
 
 // Deps are the service's dependencies.
@@ -43,11 +49,12 @@ type Deps struct {
 
 // Service is the sharing feature.
 type Service struct {
-	d      Deps
-	store  *Store
-	kick   *Kicker
-	lookup *ratelimit.Limiter
-	now    func() time.Time
+	d       Deps
+	store   *Store
+	kick    *Kicker
+	lookup  *ratelimit.Limiter // /s/ misses per client address
+	members *ratelimit.Limiter // member lookups per user (MemberLookups an hour)
+	now     func() time.Time
 }
 
 // New builds the service.
@@ -55,8 +62,9 @@ func New(d Deps) *Service {
 	st := NewStore(d.DB)
 	return &Service{
 		d: d, store: st, now: time.Now,
-		kick:   NewKicker(d.Sync, d.Access, st, d.Log),
-		lookup: ratelimit.New(30, time.Minute, 30),
+		kick:    NewKicker(d.Sync, d.Access, st, d.Log),
+		lookup:  ratelimit.New(30, time.Minute, 30),
+		members: ratelimit.New(MemberLookups, time.Hour, MemberLookups),
 	}
 }
 
@@ -227,6 +235,10 @@ func (s *Service) redeemLink(w http.ResponseWriter, r *http.Request, confirmed b
 				return
 			}
 			if err := s.store.RedeemEdit(ctx, l, p.UserID, accounts.Actor(r)); err != nil {
+				if errors.Is(err, ErrNoLink) { // revoked or expired since the lookup
+					s.deadLink(w, r)
+					return
+				}
 				s.serverError(w, r, err)
 				return
 			}
@@ -292,6 +304,37 @@ func readMember(r *http.Request, needUser bool) (memberIn, access.Role, error) {
 	return in, role, nil
 }
 
+// memberLookup takes one of the caller's member lookups, or answers 429.
+// Finding someone by name or address, or giving a role to someone who has
+// none here, tells the caller who that is (the answer lists them), so it is
+// limited per user: enough to share with a household, too few to map
+// addresses or the user ids guests see to people.
+func (s *Service) memberLookup(w http.ResponseWriter, r *http.Request) bool {
+	ok, wait := s.members.Allow("members:" + auth.FromContext(r.Context()).UserID)
+	if !ok {
+		w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
+		s.d.Errors.Error(w, r, http.StatusTooManyRequests, "Too many people looked up. Try again in "+waitWords(wait)+".")
+	}
+	return ok
+}
+
+func waitWords(d time.Duration) string {
+	if d < time.Minute {
+		return "a minute"
+	}
+	return fmt.Sprintf("%d minutes", int(d.Minutes())+1)
+}
+
+// listed reports whether uid is among ms.
+func listed(ms []Member, uid string) bool {
+	for _, m := range ms {
+		if m.ID == uid {
+			return true
+		}
+	}
+	return false
+}
+
 // changeBoardMember applies one change for userID on b and kicks if their
 // effective role moved.
 func (s *Service) changeBoardMember(w http.ResponseWriter, r *http.Request, b *access.Board, userID string, status int, change func() error) {
@@ -318,6 +361,9 @@ func (s *Service) addBoardMember(w http.ResponseWriter, r *http.Request) {
 	in, role, err := readMember(r, true)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if !s.memberLookup(w, r) {
 		return
 	}
 	u, err := s.store.FindUser(r.Context(), in.User)
@@ -352,6 +398,12 @@ func (s *Service) setBoardMember(w http.ResponseWriter, r *http.Request) {
 	_, role, err := readMember(r, false)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if ms, err := s.store.BoardMembers(r.Context(), b); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if !listed(ms, uid) && !s.memberLookup(w, r) {
 		return
 	}
 	s.changeBoardMember(w, r, b, uid, http.StatusOK, func() error {
@@ -532,6 +584,9 @@ func (s *Service) addProjectMember(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if !s.memberLookup(w, r) {
+		return
+	}
 	u, err := s.store.FindUser(r.Context(), in.User)
 	if err != nil {
 		s.fail(w, r, err)
@@ -555,6 +610,12 @@ func (s *Service) setProjectMember(w http.ResponseWriter, r *http.Request) {
 	_, role, err := readMember(r, false)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if ms, err := s.store.ProjectMembers(r.Context(), p); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if !listed(ms, uid) && !s.memberLookup(w, r) {
 		return
 	}
 	s.changeProjectMember(w, r, p, uid, http.StatusOK, func() error {
@@ -582,8 +643,10 @@ func (s *Service) removeProjectMember(w http.ResponseWriter, r *http.Request) {
 
 // --- directory ----------------------------------------------------------------
 
-// directory handles GET /api/users?q=: active users for the member picker
-// (id, username, display name; never emails).
+// directory handles GET /api/users?q=: active users for the member picker:
+// username and display name, never emails. Only site admins also get ids:
+// guests see authors by id on boards, and anyone can own a project, so an
+// id here would map those ids to people.
 func (s *Service) directory(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	if len(q) > 64 {
@@ -594,7 +657,19 @@ func (s *Service) directory(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	web.JSON(w, http.StatusOK, map[string]any{"users": us})
+	if auth.FromContext(r.Context()).IsAdmin() {
+		web.JSON(w, http.StatusOK, map[string]any{"users": us})
+		return
+	}
+	type entry struct {
+		Username string `json:"username"`
+		Name     string `json:"name"`
+	}
+	out := make([]entry, len(us))
+	for i, u := range us {
+		out[i] = entry{u.Username, u.Name}
+	}
+	web.JSON(w, http.StatusOK, map[string]any{"users": out})
 }
 
 // ExpirySweep is how often expired edit links are applied. Access already

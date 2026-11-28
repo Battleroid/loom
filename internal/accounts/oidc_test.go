@@ -80,6 +80,7 @@ func identities(t *testing.T, s *testutil.Server, username string) []accounts.Id
 
 func TestSSOProvisionAndReturn(t *testing.T) {
 	s, p := ssoServer(t)
+	setupDone(t, s)
 	p.SetUser(oidctest.User{Subject: "42", PreferredUsername: "gina", Email: "gina@example.com", EmailVerified: true, Groups: []string{"staff"}})
 	b := newBrowser(t, s)
 
@@ -114,7 +115,7 @@ func TestSSOProvisionAndReturn(t *testing.T) {
 	if b2.whoami() != "gina" {
 		t.Error("second sign-in did not reach the same account")
 	}
-	if n, _ := s.App.Accounts.Store().CountUsers(context.Background()); n != 1 {
+	if n, _ := s.App.Accounts.Store().CountUsers(context.Background()); n != 2 {
 		t.Errorf("%d users", n)
 	}
 	if ids := identities(t, s, "gina"); ids[0].Username != "gina-renamed" || len(ids[0].Groups) != 0 {
@@ -127,6 +128,7 @@ func TestSSOGiteaIssuerWithSlash(t *testing.T) {
 	p.IssuerSlash = true
 	s := testutil.NewServer(t, testutil.OIDCClient(p.Client()), testutil.Env("OIDC_ISSUER", p.URL+"/"),
 		testutil.Env("OIDC_CLIENT_ID", p.ClientID), testutil.Env("OIDC_CLIENT_SECRET", p.ClientSecret))
+	setupDone(t, s)
 	b := newBrowser(t, s)
 	if res, _ := b.ssoFlow("/auth/oidc/start"); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("callback: %d", res.StatusCode)
@@ -206,13 +208,14 @@ func TestSSONeverMergesLocalAccounts(t *testing.T) {
 
 func TestSSOAllowedGroups(t *testing.T) {
 	s, p := ssoServer(t, testutil.Env("OIDC_ALLOWED_GROUPS", "family,friends:core"))
+	setupDone(t, s)
 	p.SetUser(oidctest.User{Subject: "1", PreferredUsername: "out", Groups: []string{"friends"}})
 	b := newBrowser(t, s)
 	res, body := b.ssoFlow("/auth/oidc/start")
 	if res.StatusCode != http.StatusForbidden || !strings.Contains(body, "not in a group") {
 		t.Fatalf("outsider: %d", res.StatusCode)
 	}
-	if n, _ := s.App.Accounts.Store().CountUsers(context.Background()); n != 0 {
+	if n, _ := s.App.Accounts.Store().CountUsers(context.Background()); n != 1 {
 		t.Error("outsider provisioned")
 	}
 	p.SetUser(oidctest.User{Subject: "2", PreferredUsername: "in", Groups: []string{"friends:core"}})
@@ -259,6 +262,7 @@ func TestSSOAdminMapping(t *testing.T) {
 	})
 	t.Run("groups in the ID token; last admin kept", func(t *testing.T) {
 		s, p := ssoServer(t, testutil.Env("OIDC_ADMIN_GROUPS", "ops"))
+		setupDone(t, s)
 		p.GroupsInIDToken = true
 		p.SetUser(oidctest.User{Subject: "77", PreferredUsername: "boss", Groups: []string{"ops"}})
 		newBrowser(t, s).ssoFlow("/auth/oidc/start")
@@ -274,6 +278,7 @@ func TestSSOAdminMapping(t *testing.T) {
 	})
 	t.Run("no mapping leaves roles alone", func(t *testing.T) {
 		s, p := ssoServer(t)
+		setupDone(t, s)
 		p.SetUser(oidctest.User{Subject: "8", PreferredUsername: "kept"})
 		newBrowser(t, s).ssoFlow("/auth/oidc/start")
 		u, _ := s.App.Accounts.Store().UserByUsername(context.Background(), "kept")
@@ -388,4 +393,12 @@ func TestSSODisabled(t *testing.T) {
 			t.Errorf("%s without SSO: %d", path, res.StatusCode)
 		}
 	}
+}
+
+// setupDone closes first-run setup with a plain account, as an operator
+// would before anyone signs in with SSO (which never takes the first account
+// while setup is pending).
+func setupDone(t *testing.T, s *testutil.Server) {
+	t.Helper()
+	s.CreateUser(t, "first", auth.RoleUser)
 }
