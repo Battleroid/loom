@@ -19,6 +19,7 @@
         <div class="pb-fieldset__foot"><span class="pb-foot__status" data-status-line></span><button type="submit" class="pb-btn pb-btn--primary">Save</button></div>
       </form>
     </section>
+    {{template "settings.avatar"}}
     {{if .Data.PasswordLogin}}<section id="settings-password" aria-labelledby="settings-password-h">
       <h2 id="settings-password-h">Password</h2>
       {{if .Data.User.HasPassword}}<p>Changing it signs you out on every other device.</p>

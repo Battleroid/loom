@@ -125,6 +125,14 @@
   box-shadow: 0 0 0 2px var(--lc-pr-color), 0 0 0 4px var(--surface);
   transition: transform 120ms ease, opacity 200ms ease;
 }
+.lc-pr-avatar__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  user-select: none;
+}
 .lc-pr-avatar__letters {
   display: block;
   line-height: 1;

@@ -1,0 +1,32 @@
+{{/* Settings, profile picture (internal/avatars, js/avatar-settings.js). Takes
+     no data: the script reads GET /api/me/avatar. Call it right after the
+     profile section of the settings page: {{template "settings.avatar"}} (it
+     brings its own stylesheet and script). */}}
+{{define "settings.avatar"}}<section id="settings-avatar" class="loom-avset" aria-labelledby="settings-avatar-h" data-avatar-settings>
+  <link rel="stylesheet" href="{{asset "css/avatar.css"}}">
+  <script type="module" src="{{asset "js/avatar-settings.js"}}"></script>
+  <h2 id="settings-avatar-h" class="loom-avset__title">Profile picture</h2>
+  <p>Other people see it beside your name on boards you share, in member lists and in the activity strip. It is cropped to a square from the middle.</p>
+  <div class="loom-avset__row">
+    <span class="pb-avatar pb-avatar--xl loom-avset__now" data-avatar data-name="" data-avatar-now></span>
+    <div class="loom-avset__body">
+      <label class="pb-drop loom-avset__drop" data-avatar-drop>
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-avatar-input aria-label="Choose a picture">
+        <span class="pb-icon pb-icon--upload pb-drop__icon" aria-hidden="true"></span>
+        <span class="pb-drop__title">Drop a picture here</span>
+        <span class="pb-drop__hint">PNG, JPEG, WebP or GIF up to 5 MB. Or <u>browse</u>.</span>
+      </label>
+      <div class="loom-avset__pending" data-avatar-pending hidden>
+        <span class="loom-avset__crop" aria-hidden="true"><img alt="" data-avatar-preview></span>
+        <span class="loom-avset__file" data-avatar-file></span>
+        <button type="button" class="pb-btn pb-btn--primary pb-btn--sm" data-avatar-save>Use this picture</button>
+        <button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-avatar-cancel>Cancel</button>
+      </div>
+      <p class="pb-field__error" data-avatar-error hidden role="alert"></p>
+      <div class="loom-avset__actions">
+        <button type="button" class="pb-btn pb-btn--sm" data-avatar-remove hidden>Remove picture</button>
+        <span class="pb-foot__status" data-avatar-status role="status"></span>
+      </div>
+    </div>
+  </div>
+</section>{{end}}

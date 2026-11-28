@@ -210,6 +210,8 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /api/unfurl/{id}[?board=]` → `UnfurlJSON` | viewer on a board that shows it (`board` narrows the check to that board) | M5 |
 | `GET /u/{assetId}` | viewer (session or view link) on a board that shows its unfurl; every refusal is `404` | M5 |
 | `GET /api/projects/{p}/export[?include=permissions][&check=1]`, `POST /api/import[?addMembers=1]` (see Export and import) | project owner or site admin / session | M6 |
+| `GET /api/me/avatar` → `{"name","avatar":{"url","url256","hash"}|null}`, `POST /api/me/avatar` (the image as the body), `DELETE /api/me/avatar` (see Avatars) | session | avatars |
+| `GET /avatars/{userId}/{size}?v={hash}`, size `64` or `256` (see Avatars) | session | avatars |
 | `GET /healthz` | public | M0 |
 
 Details the Go side settled in M0:
@@ -515,6 +517,15 @@ The archive format is specified in `docs/export-format.md`; this is the HTTP sid
 
 Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialog` (`[data-export-perms]` checkbox, `[data-export-download]`); `[data-import-open]` opens `dialog#import-dialog` (`input[data-import-input]`, `[data-import-members]`, `[data-import-progress-value]`, `[data-import-result]`, whose success notice is `[data-import-done][data-project-id]` with one `a[data-import-board][data-board-id]` per board).
 
+## Avatars
+
+A user may upload one picture (migration 0750, table `user_avatars`; `internal/avatars`).
+
+- **Upload.** `POST /api/me/avatar` takes the image itself as the body: PNG, JPEG, WebP or GIF up to 5 MB (`413` above, `415` for anything else, `422` for an image that will not decode or passes the caps, `429` with `Retry-After` past 5 quick uploads, then 10 a minute; only real images spend that budget). The type comes from the bytes, never from `Content-Type` or a name. The decode uses the media thumbnailer's caps (`media.DecodeCapped`: 40 megapixels and about 160 MB of decoded pixels, and the JPEG scan guard), applies the EXIF orientation, takes the first frame of a GIF, crops the central square and stores it at 256 px and 64 px, as PNG when it has transparency and JPEG when it does not. The original is never kept. The answer is `{"avatar":{"url":"/avatars/{id}/64?v={hash}","url256":"/avatars/{id}/256?v={hash}","hash"}}`; `hash` is 16 hex characters of the sha256 of the 256 px image. `DELETE` answers `204` (also when there was none). Both write one audit row each time something changed: `user.avatar_set` and `user.avatar_remove`, target `user:{id}`.
+- **Serve.** `GET /avatars/{userId}/{size}` needs a session (a guest never gets avatar URLs). `404` for an unknown user, no avatar or another size. The raw-content headers apply (`nosniff`, sandbox CSP, same-origin resource policy). A request with `v` equal to the current hash is `Cache-Control: private, max-age=31536000, immutable`; any other `v`, or none, is `private, no-cache` and answers `304` to a matching `If-None-Match`.
+- **Where the URL goes.** The ticket's `a`, `user.avatar` in the ticket answer and `data-user` carry the 64 px URL ("" for none), so awareness does too; the sidecar keeps it for members and clears it for guests (see Guests see collaborators anonymised). Member lists (`GET /api/{boards,projects}/{id}/members`) carry `avatar` the same way, omitted when empty. The URL changes with the picture, but a socket keeps the identity of its ticket: other people see a new picture when its owner next reconnects or reloads. The canvas only puts a URL into an `img` when it matches `/avatars/{16 base32}/{64|256}?v={16 hex}`, and falls back to initials when it fails to load.
+- **Templates.** `{{template "user.avatar" (dict "Name" .Name "Avatar" .Avatar "Size" 28)}}` renders the kit avatar, with the picture when `Avatar` is a URL. `{{template "settings.avatar"}}` is the settings section.
+
 ## Ids and migrations
 
 - **Ids:** user, project, board, link and media ids are 16 lowercase base32 characters from crypto/rand. Doc node and edge ids come from `docschema.newId()`.
@@ -528,7 +539,7 @@ Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialo
   | 0400–0499 | M4: media, doc_refs usage |
   | 0500–0599 | M5: unfurls |
   | 0600–0699 | M6 |
-  | 0700–0799 | M7 |
+  | 0700–0799 | M7 (0750–0759: avatars, user_avatars) |
 
 ## Environment
 

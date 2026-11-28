@@ -1,0 +1,16 @@
+/* Settings, profile picture (templates/_partials/avatar-settings.html). The kit
+   Avatar, DropZone and Button do the rest. */
+.loom-avset { margin-block: var(--space-5); }
+.loom-avset__title { margin-block-end: var(--space-2); }
+.loom-avset__row { display: flex; gap: var(--space-5); align-items: flex-start; flex-wrap: wrap; }
+.loom-avset__now.pb-avatar { width: 96px; height: 96px; font-size: var(--pb-text-20, 20px); flex: none; }
+.loom-avset__body { flex: 1 1 18rem; display: grid; gap: var(--space-3); min-width: 0; }
+.loom-avset__pending { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.loom-avset__pending[hidden] { display: none; }
+.loom-avset__crop { width: 48px; height: 48px; flex: none; border-radius: var(--radius-pill); overflow: hidden; box-shadow: inset 0 0 0 var(--stroke-1) var(--ink); background: var(--surface-sunk); }
+.loom-avset__crop img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.loom-avset__file { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); }
+.loom-avset__actions { display: flex; align-items: center; gap: var(--space-3); }
+.loom-avset__actions [hidden] { display: none; }
+.loom-avset .pb-drop[data-state="over"] { border-color: var(--accent); }
+.loom-avset__drop.pb-drop { padding: var(--space-4) var(--space-5); }
