@@ -92,9 +92,9 @@ test("a viewer's update is dropped and not persisted, its SyncStep1 is answered"
     syncProtocol.writeSyncStep2(e2, vdoc);
     viewer.sendRaw(encoding.toUint8Array(e2));
 
-    // Another SyncStep1 on the same socket: its answer proves the two writes were handled.
-    viewer.sendRaw(encoding.toUint8Array(enc));
-    await waitFor(() => viewer.syncStep2Count === 2, "second step2 reply");
+    // Both writes were handled (a viewer's second SyncStep1 is rate-limited now, so it is no barrier).
+    const viewerConn = () => [...h.sync.store.boards.get(BOARD)!.conns].find((c) => c.ticket.u === "viewer00viewer00") as unknown as { droppedWrites: number };
+    await waitFor(() => viewerConn().droppedWrites === 2, "both writes dropped");
     addNote(editor, "second");
     await waitFor(() => noteTexts(viewer.doc).length === 2, "viewer gets editor update");
     await waitFor(() => h.go.postedCount === 2, "second editor update posted");
