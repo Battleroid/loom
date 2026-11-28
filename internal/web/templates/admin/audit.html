@@ -31,8 +31,8 @@
   {{if $p.Rows}}<nav class="pb-table__foot loom-audit__foot" aria-label="Audit log pages">
     <span class="pb-mono loom-meta" data-audit-range>{{$p.From}}–{{$p.To}} of {{$p.Total}}</span>
     <div class="pb-btngroup loom-audit__pager">
-      {{if $p.Newer}}<a class="pb-btn pb-btn--sm" href="{{$f.Href "after" $p.Newer}}" data-audit-newer><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>Newer</a>{{else}}<span class="pb-btn pb-btn--sm" aria-disabled="true"><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>Newer</span>{{end}}
-      {{if $p.Older}}<a class="pb-btn pb-btn--sm" href="{{$f.Href "before" $p.Older}}" data-audit-older>Older<span class="pb-icon pb-icon--chevron-right" aria-hidden="true"></span></a>{{else}}<span class="pb-btn pb-btn--sm" aria-disabled="true">Older<span class="pb-icon pb-icon--chevron-right" aria-hidden="true"></span></span>{{end}}
+      {{if $p.Newer}}<a class="pb-btn pb-btn--sm" href="{{$f.Href "after" $p.Newer}}" data-audit-newer><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>Newer</a>{{else}}<button type="button" class="pb-btn pb-btn--sm" disabled><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>Newer</button>{{end}}
+      {{if $p.Older}}<a class="pb-btn pb-btn--sm" href="{{$f.Href "before" $p.Older}}" data-audit-older>Older<span class="pb-icon pb-icon--chevron-right" aria-hidden="true"></span></a>{{else}}<button type="button" class="pb-btn pb-btn--sm" disabled>Older<span class="pb-icon pb-icon--chevron-right" aria-hidden="true"></span></button>{{end}}
     </div>
   </nav>{{end}}
 </div>
