@@ -188,7 +188,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `POST /api/projects`, `POST /api/projects/{p}/boards` | session | M0 |
 | `GET /b/{boardId}` → board page | session or view cookie | M0 |
 | `POST /api/boards/{id}/ticket` | session or view cookie | M0 |
-| `GET /s/{token}` → view link: add a `loom_view` grant, then `303` to `/b/{id}`; edit link: sign in, then a "Join … as an editor?" page (`303` straight to the board for someone who already edits it) | public (rate-limited) | M1 |
+| `GET /s/{token}` → view link: add a `loom_view` grant, then `303` to `/b/{id}`; edit link: without a session, a page saying it needs a loom account (Sign in comes back here); signed in, a "Join … as an editor?" page (`303` straight to the board for someone who already edits it) | public (rate-limited) | M1 |
 | `POST /s/{token}` → edit link: join as editor, then `303` to `/b/{id}` (the page's Join button, CSRF-protected like every POST) | public, needs a session (rate-limited) | M1 |
 | `GET/POST /api/boards/{id}/members`, `PUT/DELETE /api/boards/{id}/members/{userId}` | board owner | M1 |
 | `GET/POST /api/boards/{id}/links`, `DELETE /api/boards/{id}/links/{linkId}` | board owner | M1 |
@@ -288,9 +288,12 @@ What each role can do:
 - **Path-scoped.** The same value is set once for each path that serves board content: `/b/`, `/api/boards/`, `/api/unfurl/`, `/m/`, `/u/` and `/s/`. It is `HttpOnly`, `SameSite=Lax`, `Secure` on https, `Max-Age` 30 days, refreshed by every link opened. It never reaches `/`, `/api/projects`, `/admin` or `/settings`. (`__Host-` would force `Path=/`.)
 - **A grant is only a claim.** Every request still checks the row: same board, `kind = 'view'`, not revoked, not expired. A grant outlives its link's expiry in the cookie on purpose, so the server can answer `403` rather than `401`.
 - **Guests.** A caller whose only role comes from a grant is a guest: anonymous, or signed in with no role of their own. A guest's ticket carries `l` (not `u`), `r: "viewer"`, `n: "Guest"` and `c: tickets.GuestColor`. Its `se` is bounded by the link's expiry, so the socket closes at expiry, and the next ticket gets `403`.
-- **What guests see.** The board page shows guests a "View only" badge and no project name or link back to the project.
+- **What guests see.** The board page shows guests a "View only" badge and no project name or link back to the project. An anonymous guest's chrome has `a[data-guest-signin]`, to `/login?next=/b/{id}`.
+- **Members drop the grant.** Someone with a role of their own on the board (after joining through an edit link, or opening either kind of link as a member) has that board's grant removed from `loom_view` (`ViewCookie.Remove`, on every path; the cookie is cleared when no grant is left). Opening a view link as a member adds no grant.
 
-**Edit links** need a session. An anonymous visitor goes to `/login?next=/s/{token}` and comes back.
+**Edit links** need a session, and loom has no sign-up, so the person may have no account at all.
+
+- **Without a session.** `GET /s/{token}` answers `200` with `[data-edit-signin]`: "Edit “board” in project", that the link is for people with a loom account, `a[data-join-signin]` to `/login?next=/s/{token}` (which comes back to the Join page), and `[data-join-noaccount]`, "Don't have an account? Ask <project owner's display name> for an invite." When the request holds a working `loom_view` grant for the board, it also has `a[data-join-view]` ("Continue viewing", `/b/{id}`). Nothing about the view access changes. A `POST` without a session is still `401`.
 
 - **Asking first.** `GET /s/{token}` never joins: it shows `form[data-form=join]`, "Join “board” in project, as an editor?", with `button[data-join]` (a `POST` to the same URL) and `a[data-join-cancel]` (home). So a crafted link or a prefetch can't add someone to a board. View links stay one click, because they grant nothing that outlives the link.
 - **Redeeming.** If the user already has editor or owner on the board, nothing changes (the `GET` goes straight to the board). Otherwise the `POST` upserts their `board_members` row as `editor` with `via_link_id`. An explicit viewer keeps `prior_role = 'viewer'`.
@@ -423,6 +426,8 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-view-only]` | Go | "View only" badge in `#board-chrome` (viewers and guests). It follows the live role: `js/board.js` watches `#canvas-root[data-role]`, which the canvas rewrites from every ticket, and adds or removes the badge (and the `.loom-chrome__role` label) without a reload. The canvas shows no badge of its own. |
 | `button[data-share-open]` | Go | Share button in `#board-chrome`, opening `dialog#share-dialog`. Signed-in callers always get both; the button is `hidden` unless the live role is `owner` (`js/board.js`, as above) |
 | `form[data-form=join]` with `button[data-join]`, `a[data-join-cancel]` | Go | An edit link's "Join … as an editor?" page (`GET /s/{token}`) |
+| `[data-edit-signin]` with `a[data-join-signin]`, `a[data-join-view]` (with a view grant), `[data-join-noaccount]` | Go | An edit link opened without a session (`GET /s/{token}`) |
+| `a[data-guest-signin]` | Go | An anonymous guest's Sign in on the board chrome, to `/login?next=/b/{id}` |
 | `form[data-form=password-change]` with `input[name=current]`, `input[name=new]`, `button[data-password-logout]` | Go | `/password`: a temporary password is replaced before anything else works |
 | `[data-mfa-step]` with `form[data-form=mfa-totp]`, `form[data-form=mfa-recovery]` (inside `details[data-mfa-recovery]`), `button[data-webauthn=mfa]` | Go | `/login/2fa`, the second sign-in step |
 | `button[data-webauthn=login]` | Go | Sign-in page: "Sign in with a passkey" (shown once the browser has WebAuthn) |
