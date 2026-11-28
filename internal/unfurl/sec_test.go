@@ -6,6 +6,9 @@ package unfurl_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,7 +84,16 @@ func map2body(url, board string, refresh bool) string {
 // marked, and deleted with its files after the grace periods; one still
 // referenced, or pinned by a soft-deleted board, is kept.
 func TestSecC3UnfurlGC(t *testing.T) {
-	w := newWorld(t)
+	// A sidecar whose flush works (the sweep flushes the requesting boards).
+	var flushes atomic.Int32
+	side := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/flush") {
+			flushes.Add(1)
+		}
+		rw.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(side.Close)
+	w := newWorldWith(t, testutil.Env("SYNC_INTERNAL_URL", side.URL))
 	db := w.s.App.DB.W
 	svc := w.s.App.Unfurl
 	ctx := context.Background()
@@ -137,8 +149,8 @@ func TestSecC3UnfurlGC(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, err = svc.Sweep(ctx)
-	if err != nil || st.Deleted != 1 {
-		t.Fatalf("late sweep: %+v %v", st, err)
+	if err != nil || st.Deleted != 1 || flushes.Load() == 0 {
+		t.Fatalf("late sweep: %+v %v, %d flushes", st, err, flushes.Load())
 	}
 	var left []string
 	rows, _ := db.Query(`SELECT id FROM unfurls ORDER BY id`)
