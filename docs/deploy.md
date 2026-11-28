@@ -216,7 +216,7 @@ From outside, `curl -fsS https://loom.example.com/healthz` is the right probe fo
 docker compose logs -f loom sync caddy
 ```
 
-loom logs JSON lines to stdout: startup, migrations, sign-ins and refusals, and errors. The Caddy access log drops the socket ticket (`?t=…`) and the Authorization and Cookie headers. Share-link tokens are never logged. Docker keeps logs forever by default; set a limit in `/etc/docker/daemon.json` (`"log-opts": {"max-size": "10m", "max-file": "5"}`).
+loom logs JSON lines to stdout: startup, migrations, sign-ins and refusals, and errors. Caddy's logs, the access log and the error log alike, carry no secrets from the URL: share-link tokens (`/s/<token>` is logged as `/s/REDACTED`) and the values of `t` (socket ticket), `token` (setup), `code` and `state` (SSO) and `next` are replaced with `REDACTED`, in the request URI and in the `Referer` header, and Caddy already drops the Authorization and Cookie headers. The rules are the `redact` snippet at the top of `deploy/caddy/Caddyfile`; keep it if you edit the file, and add your own secret-carrying parameters to it. `scripts/check-caddy-logs.sh` proves it against the real Caddy image. Docker keeps logs forever by default; set a limit in `/etc/docker/daemon.json` (`"log-opts": {"max-size": "10m", "max-file": "5"}`).
 
 ## Troubleshooting
 
