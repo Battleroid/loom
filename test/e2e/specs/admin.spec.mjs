@@ -3,6 +3,17 @@
 // happened. It also takes the panel's screenshots (out/shots/admin-*).
 import { test, expect, login, twoContexts, ADMIN } from "../helpers.mjs";
 
+// The stack's loom sends to Mailpit (deploy/e2e/compose.yml); run.sh sets MAILPIT_URL.
+const MAILPIT = process.env.MAILPIT_URL;
+async function mailTo(request, query) {
+  let found;
+  await expect.poll(async () => {
+    const res = await request.get(`${MAILPIT}/api/v1/search`, { params: { query } });
+    return (found = res.ok() ? (await res.json()).messages[0] : undefined);
+  }, { timeout: 20_000, message: `mail for ${query}` }).toBeTruthy();
+  return (await request.get(`${MAILPIT}/api/v1/message/${found.ID}`)).json();
+}
+
 async function shoot(page, name, { fullPage = true } = {}) {
   for (const scheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: scheme });
@@ -25,8 +36,8 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
 
   await admin.goto("/admin/invites");
   await expect(admin.locator("[data-admin-section=invites][aria-current=page]")).toBeVisible();
-  // No SMTP in the e2e stack: links only.
-  await expect(admin.locator("[data-invite-kind]")).toHaveCount(0);
+  // SMTP is on in the e2e stack (Mailpit): link or email; a link is the default.
+  await expect(admin.locator("[data-invite-kind] input[value=link]")).toBeChecked();
   await admin.locator("[data-invite-new]").click();
   const dlg = admin.locator("#invite-dialog");
   await expect(dlg).toBeVisible();
@@ -129,6 +140,40 @@ test("a link invite makes an account that lands signed in", async ({ browser }) 
   await expect(admin.locator("[data-audit-detail]")).toHaveCount(0);
 });
 
+
+// An email invite goes out through the real SMTP sender (Mailpit here); its
+// link makes an account with that address, verified.
+test("an email invite arrives and its link makes the account", async ({ browser }) => {
+  test.skip(!MAILPIT, "needs the e2e stack's Mailpit (MAILPIT_URL)");
+  const { pageA: admin, pageB: invitee } = await twoContexts(browser);
+  await login(admin, ADMIN);
+  await admin.goto("/admin/invites");
+  await admin.locator("[data-invite-new]").click();
+  const dlg = admin.locator("#invite-dialog");
+  await dlg.locator("[data-invite-kind] label", { hasText: "Send by email" }).click();
+  await expect(dlg.locator("[data-invite-create]")).toHaveText("Send invite");
+  const email = `e2e-mail-${Math.random().toString(36).slice(2, 7)}@example.com`;
+  await dlg.locator("input[name=email]").fill(email);
+  await dlg.locator("[data-invite-create]").click();
+  await expect(dlg.locator("[data-invite-sent]")).toContainText(`Invite sent to ${email}`);
+  await dlg.locator("[data-invite-done]").click();
+  await expect(admin.locator("[data-invite-row][data-invite-kind=email]").filter({ hasText: email })).toHaveAttribute("data-invite-state", "pending");
+
+  const msg = await mailTo(admin.request, `to:${email}`);
+  expect(msg.Subject).toContain("invited you to loom");
+  const link = msg.Text.match(/https:\/\/\S+\/invite\/[A-Za-z0-9_-]{43}/)[0];
+  await invitee.goto(new URL(link).pathname);
+  const form = invitee.locator("form[data-form=invite]");
+  await expect(invitee.locator("#inv-email")).toHaveValue(email);
+  await expect(invitee.locator("#inv-email")).toHaveAttribute("readonly", "");
+  const name = `e2e-m${Math.random().toString(36).slice(2, 7)}`;
+  await form.locator("input[name=username]").fill(name);
+  await form.locator("input[name=password]").fill("an emailed password");
+  await form.locator("button[data-invite-create]").click();
+  await invitee.waitForURL((u) => u.pathname === "/");
+  await admin.goto("/admin/users");
+  await expect(admin.locator(`[data-user-row][data-username="${name}"]`)).toContainText(email);
+});
 test("the New user dialog lays its admin checkbox out beside one-line text", async ({ page }) => {
   await login(page, ADMIN);
   await page.goto("/admin/users");
@@ -184,8 +229,15 @@ test("every admin section renders", async ({ page }) => {
     await shoot(page, `admin-${section}`);
   }
   await page.goto("/admin");
-  await expect(page.locator("[data-admin-mail=off]")).toBeVisible();
-  await expect(page.locator("[data-mail-test]")).toHaveCount(0);
+  // The stack mails to Mailpit: the overview offers a test email, and it arrives.
+  await expect(page.locator("[data-admin-mail=on]")).toBeVisible();
+  if (MAILPIT) {
+    await page.locator("[data-mail-test]").click();
+    await expect(page.locator("[data-mail-test-result]")).toContainText("Sent to");
+    const to = (await page.locator("[data-mail-test-result]").textContent()).match(/Sent to (.+?)\. If/)[1];
+    const msg = await mailTo(page.request, `to:${to}`);
+    expect(msg.Subject.toLowerCase()).toContain("test");
+  }
   await page.goto("/admin/sso");
   await expect(page.locator("[data-sso-status=off]")).toBeVisible();
   await expect(page.locator("[data-sso-callback]")).toHaveValue(/\/auth\/oidc\/callback$/);
