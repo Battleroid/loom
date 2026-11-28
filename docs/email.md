@@ -43,8 +43,8 @@ Mail is sent from the address in `LOOM_SMTP_FROM`. Set up SPF and DKIM for its d
 |---|---|
 | **A shared board** with a link | A board owner uses **Email this link** in the Share dialog. |
 | **A shared board** with a link to the board | A board owner adds a person and leaves **Notify them by email** checked. |
-| **An invitation** to loom | A site admin invites someone by email (the admin screens). |
-| **A test message** | An admin sends a test email to check the settings (the admin screens). |
+| **An invitation** to loom | A site admin invites someone by email (Admin › Invites, New invite, Send by email). |
+| **A test message** | An admin checks the settings (Admin › Overview, Send test email; it goes to their own address). |
 
 Each message is plain text with a simple HTML version, in loom's quiet style. Everything a person typed (names, board names, notes) is escaped in the HTML.
 
