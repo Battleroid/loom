@@ -198,3 +198,56 @@ test("TestSecO7ReservedIds: __proto__, constructor and prototype are not valid i
   assert.equal(Object.getPrototypeOf(out.meta), Object.prototype);
   assert.equal(({} as any).polluted, undefined);
 });
+
+// ---- captions ------------------------------------------------------------------------------------------------------
+
+test("captions round-trip as Y.Text with their layout fields", () => {
+  const p = sample();
+  p.nodes.image001 = { ...p.nodes.image001, caption: "Shot at **dawn**, before the wind", data: { mediaId: "media00000000001", captionStyle: "below", captionH: 64 } };
+  p.nodes.link0001 = { ...p.nodes.link0001, caption: "the second clip", data: { url: "https://www.youtube.com/watch?v=x", unfurlId: "unfurl0000000001", captionStyle: "overlay-solid", captionPos: "top" } };
+  const doc = fromJSON(p);
+  const c = nodes(doc).get("image001")!.get("caption");
+  assert.ok(c instanceof Y.Text);
+  assert.equal(c.toString(), "Shot at **dawn**, before the wind");
+  assert.deepEqual(toJSON(doc), p);
+  const copy = new Y.Doc();
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc));
+  assert.deepEqual(toJSON(copy), p);
+  // Concurrent edits to one caption merge, as note text does.
+  const a = new Y.Doc();
+  const b = new Y.Doc();
+  Y.applyUpdate(a, Y.encodeStateAsUpdate(doc));
+  Y.applyUpdate(b, Y.encodeStateAsUpdate(doc));
+  (nodes(a).get("link0001")!.get("caption") as Y.Text).insert(0, "A: ");
+  (nodes(b).get("link0001")!.get("caption") as Y.Text).insert(15, " (B)");
+  Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+  assert.equal(toJSON(a).nodes.link0001.caption, "A: the second clip (B)");
+});
+
+test("the sanitiser caps captions, drops them on notes and when empty, and cleans the layout fields", () => {
+  const long = "x".repeat(1999) + "😀" + "tail";
+  const n = validNode({ type: "image", x: 0, y: 0, w: 10, h: 10, style: {}, caption: long, data: { mediaId: "m", captionStyle: "sideways", captionPos: "left", captionH: -4 } })!;
+  assert.equal(n.caption!.length, 1999, "a surrogate pair cut in half is dropped whole");
+  assert.deepEqual(n.data, { mediaId: "m" });
+  const ok = validNode({ type: "video", x: 0, y: 0, w: 10, h: 10, style: {}, caption: "é".repeat(2000), data: { mediaId: "m", captionStyle: "overlay", captionPos: "top", captionH: 1e9 } })!;
+  assert.equal(ok.caption!.length, 2000);
+  assert.deepEqual(ok.data, { mediaId: "m", captionStyle: "overlay", captionPos: "top", captionH: 20000 });
+  for (const caption of [5, { t: "x" }, "", null]) {
+    const m = validNode({ type: "image", x: 0, y: 0, w: 10, h: 10, style: {}, caption, data: { mediaId: "m" } })!;
+    assert.equal("caption" in m, false, JSON.stringify(caption));
+  }
+  const note = validNode({ type: "note", x: 0, y: 0, w: 10, h: 10, style: {}, text: "t", caption: "not here" })!;
+  assert.equal("caption" in note, false);
+  const doc = fromJSON({ schema: 1, meta: { schema: 1 }, nodes: { note0001: { ...note, caption: "x" }, image001: { ...n, caption: long } }, edges: {} });
+  assert.equal(nodes(doc).get("note0001")!.get("caption"), undefined);
+  assert.equal((nodes(doc).get("image001")!.get("caption") as Y.Text).length, 1999);
+  // A live Y.Text longer than the cap (an editor over Yjs) is cut in the projection, and an empty one is left out.
+  doc.transact(() => {
+    (nodes(doc).get("image001")!.get("caption") as Y.Text).insert(0, "y".repeat(50));
+    nodes(doc).get("note0001")!.set("caption", new Y.Text());
+  });
+  assert.equal(toJSON(doc).nodes.image001.caption!.length, 2000);
+  assert.equal("caption" in toJSON(doc).nodes.note0001, false);
+  doc.transact(() => (nodes(doc).get("image001")!.get("caption") as Y.Text).delete(0, 3000));
+  assert.equal("caption" in toJSON(doc).nodes.image001, false);
+});

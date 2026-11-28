@@ -3,6 +3,7 @@
 import { mediaURL } from "../media/api.ts";
 import { UploadingCard, mediaData } from "../media/common.tsx";
 import { fileIcon, humanSize, typeLabel } from "../media/layout.ts";
+import { withCaptions } from "./caption.tsx";
 import { registerNode, type NodeProps } from "./registry.ts";
 
 function FileNode({ rec, ctx }: NodeProps) {
@@ -37,8 +38,11 @@ function FileNode({ rec, ctx }: NodeProps) {
   );
 }
 
-registerNode("file", {
-  Component: FileNode,
-  defaults: () => ({ w: 280, h: 84 }),
-  minSize: { w: 200, h: 72 },
-});
+registerNode(
+  "file",
+  withCaptions({
+    Component: FileNode,
+    defaults: () => ({ w: 280, h: 84 }),
+    minSize: { w: 200, h: 72 },
+  }),
+);

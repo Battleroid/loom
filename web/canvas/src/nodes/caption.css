@@ -1,0 +1,269 @@
+/* Captions on media and link nodes (./caption.tsx). Kit tokens only; the media box height and the "below" block's
+   top and height come in through Preact's object style (CSSOM). */
+
+.lc-cap-host {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--pb-r-sm);
+}
+.lc-cap__media {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.lc-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  isolation: isolate;
+  font-family: var(--lc-font-sans);
+  font-size: var(--pb-text-14);
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+.lc-cap__body {
+  position: relative;
+  box-sizing: border-box;
+}
+
+/* The rendered text keeps the note renderer's structure (headings, lists) in the caption's own colours. */
+.lc-cap .lc-cap__md > :last-child { margin-bottom: 0; }
+.lc-cap .lc-cap__md p { margin: 0 0 0.4em; }
+.lc-cap .lc-cap__md :is(h1, h2, h3) { margin: 0.2em 0 0.2em; }
+.lc-cap .lc-cap__md h1 { font-size: 1.3em; }
+.lc-cap .lc-cap__md h2 { font-size: 1.15em; }
+.lc-cap .lc-cap__md li::marker { color: color-mix(in oklab, currentColor 60%, transparent); }
+.lc-cap .lc-cap__md strong { font-weight: 700; }
+.lc-cap .lc-cap__md code { background: color-mix(in oklab, currentColor 14%, transparent); }
+
+.lc-cap__editor {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 1.42em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  caret-color: var(--accent);
+}
+.lc-cap .lc-cap__editor:is(:focus, :focus-visible) {
+  outline: 0;
+  box-shadow: none;
+}
+.lc-cap__editor::placeholder {
+  color: color-mix(in oklab, currentColor 55%, transparent);
+  font-style: italic;
+}
+
+/* ---- over the media: translucent ------------------------------------------------------------- */
+
+/* A scrim that deepens towards the edge, with the picture blurred behind it: white text stays legible over any
+   image, light or dark, while the top of the panel melts into the picture. */
+.lc-cap--overlay {
+  padding: var(--space-8) var(--space-3) var(--space-3);
+  color: var(--on-scrim);
+  text-shadow: 0 1px 2px var(--scrim);
+  font-weight: 500;
+}
+.lc-cap--overlay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(to top, var(--scrim-strong) 0%, var(--scrim) 55%, transparent 100%);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+  -webkit-mask-image: linear-gradient(to top, var(--on-scrim) 50%, transparent 100%);
+  mask-image: linear-gradient(to top, var(--on-scrim) 50%, transparent 100%);
+  pointer-events: none;
+}
+.lc-cap--overlay[data-caption-pos="bottom"] {
+  bottom: 0;
+  border-radius: 0 0 var(--pb-r-sm) var(--pb-r-sm);
+}
+.lc-cap--overlay[data-caption-pos="top"] {
+  top: 0;
+  padding: var(--space-3) var(--space-3) var(--space-8);
+  border-radius: var(--pb-r-sm) var(--pb-r-sm) 0 0;
+}
+.lc-cap--overlay[data-caption-pos="top"]::before {
+  background: linear-gradient(to bottom, var(--scrim-strong) 0%, var(--scrim) 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, var(--on-scrim) 50%, transparent 100%);
+  mask-image: linear-gradient(to bottom, var(--on-scrim) 50%, transparent 100%);
+}
+.lc-cap--overlay .lc-cap__md a {
+  text-decoration-color: color-mix(in oklab, var(--on-scrim) 70%, transparent);
+}
+
+/* ---- over the media: solid band -------------------------------------------------------------- */
+
+.lc-cap--solid {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  color: var(--ink);
+}
+.lc-cap--solid[data-caption-pos="bottom"] {
+  bottom: 0;
+  border-top: var(--stroke-1) solid var(--line);
+  box-shadow: 0 -6px 12px -8px var(--lc-shade-deep, var(--scrim-soft));
+  border-radius: 0 0 var(--pb-r-sm) var(--pb-r-sm);
+}
+.lc-cap--solid[data-caption-pos="top"] {
+  top: 0;
+  border-bottom: var(--stroke-1) solid var(--line);
+  box-shadow: 0 6px 12px -8px var(--lc-shade-deep, var(--scrim-soft));
+  border-radius: var(--pb-r-sm) var(--pb-r-sm) 0 0;
+}
+
+/* Overlays show a few lines, and the whole note while hovered, selected or edited. */
+:is(.lc-cap--overlay, .lc-cap--solid) {
+  max-height: 100%;
+  overflow: hidden;
+}
+:is(.lc-cap--overlay, .lc-cap--solid) .lc-cap__view {
+  max-height: calc(3 * 1.42em);
+  overflow: hidden;
+  transition: max-height var(--pb-dur-2) var(--pb-ease);
+}
+:is(.lc-cap--overlay, .lc-cap--solid) .lc-cap__view.is-clamped {
+  -webkit-mask-image: linear-gradient(to bottom, var(--on-scrim) calc(100% - 1.2em), transparent);
+  mask-image: linear-gradient(to bottom, var(--on-scrim) calc(100% - 1.2em), transparent);
+}
+:is(.lc-node:hover, .lc-node.is-selected) :is(.lc-cap--overlay, .lc-cap--solid) .lc-cap__view {
+  max-height: 40em;
+}
+.lc-node.is-editing :is(.lc-cap--overlay, .lc-cap--solid) {
+  overflow: auto;
+}
+
+/* Video: a bottom overlay floats above the player's control bar, which stays reachable. */
+.lc-node--video :is(.lc-cap--overlay, .lc-cap--solid)[data-caption-pos="bottom"] {
+  bottom: 52px;
+  border-radius: 0;
+}
+.lc-node--video .lc-cap--overlay[data-caption-pos="bottom"] {
+  padding-bottom: var(--space-2);
+}
+/* A link carousel keeps its dots clear of the text. */
+.lc-cap-host:has(.lc-link__dots) .lc-cap--overlay[data-caption-pos="bottom"] {
+  padding-bottom: var(--space-6);
+}
+
+/* ---- below the media: the card extends downward, like a post ----------------------------------- */
+
+/* Host and block read as one card: the media flush at the top, a hairline, then the note. */
+.lc-cap-host--below {
+  overflow: hidden;
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--pb-r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-soft-md);
+}
+.lc-node.is-selected .lc-cap-host--below {
+  box-shadow: var(--shadow-soft-lg);
+}
+.lc-cap-host--below > .lc-cap__media > :is(.lc-media, .lc-link) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.lc-cap-host--below .lc-image__img {
+  border-radius: 0;
+  filter: none;
+}
+.lc-cap-host--below > .lc-cap__media > .lc-card::before {
+  display: none;
+}
+.lc-cap--below {
+  bottom: auto;
+  overflow: hidden;
+  border-top: var(--stroke-1) solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: var(--pb-text-15);
+  line-height: 1.45;
+}
+.lc-cap--below .lc-cap__body {
+  padding: var(--space-3) var(--space-3) var(--space-3);
+}
+.lc-cap--blank {
+  bottom: 0;
+}
+
+/* Link cards: the post's own text is serif, so the user's note is set apart: sans, on the sunk ground, under a
+   small "Note" marker in the accent. */
+.lc-cap--link {
+  background: var(--surface-sunk);
+  font-family: var(--lc-font-sans);
+  font-size: var(--pb-text-14);
+  line-height: 1.42;
+}
+.lc-cap--link .lc-cap__body {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+.lc-cap__marker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-11);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lc-cap__marker .pb-icon {
+  width: 12px;
+  height: 12px;
+}
+.lc-cap--overlay.lc-cap--link .lc-cap__marker {
+  color: var(--on-scrim);
+  opacity: 0.85;
+}
+.lc-cap:is(.lc-cap--overlay, .lc-cap--solid).lc-cap--link {
+  background: none;
+}
+.lc-cap--solid.lc-cap--link {
+  background: var(--surface);
+}
+
+/* ---- card level of detail: only a mark that a note is there ---------------------------------- */
+
+.lc-cap-badge {
+  position: absolute;
+  top: 6%;
+  right: 6%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-soft-sm);
+  pointer-events: none;
+}
+.lc-cap-badge .pb-icon {
+  width: 55%;
+  height: 55%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.lc-cap--overlay, .lc-cap--solid) .lc-cap__view {
+    transition: none;
+  }
+}

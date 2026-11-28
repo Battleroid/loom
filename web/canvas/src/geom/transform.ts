@@ -94,6 +94,11 @@ export interface ResizeOpts {
   /** Resize symmetrically about the centre (alt). */
   fromCenter?: boolean;
   min?: { w: number; h: number };
+  /**
+   * Height at the bottom of the box outside the aspect lock (a caption under the media): keepAspect keeps the ratio
+   * of the box above it, which min also applies to, and the extra height is carried over unchanged.
+   */
+  extraH?: number;
 }
 
 /**
@@ -108,17 +113,20 @@ export function resizeGeom(start: Geom, handle: Handle, p: Point, opts: ResizeOp
   // Distance from the anchor (opposite edge, or centre) to the pointer, along each handled axis.
   let w = d.x ? (opts.fromCenter ? 2 * d.x * u.x : d.x * u.x + start.w / 2) : start.w;
   let h = d.y ? (opts.fromCenter ? 2 * d.y * u.y : d.y * u.y + start.h / 2) : start.h;
-  if (opts.keepAspect && start.w > 0 && start.h > 0) {
+  // The aspect-locked box is the part above the extra height.
+  const e = Math.max(0, Math.min(opts.extraH ?? 0, start.h - 1));
+  const bh = start.h - e;
+  if (opts.keepAspect && start.w > 0 && bh > 0) {
     let s: number;
-    if (d.x && d.y) s = Math.max(w / start.w, h / start.h);
+    if (d.x && d.y) s = Math.max(w / start.w, (h - e) / bh);
     else if (d.x) s = w / start.w;
-    else s = h / start.h;
-    s = Math.max(s, min.w / start.w, min.h / start.h);
+    else s = (h - e) / bh;
+    s = Math.max(s, min.w / start.w, min.h / bh);
     w = start.w * s;
-    h = start.h * s;
+    h = bh * s + e;
   } else {
     w = Math.max(w, min.w);
-    h = Math.max(h, min.h);
+    h = Math.max(h, min.h + e);
   }
   // New centre in the box frame: the anchor plus half the new size towards the handle.
   const lc = {

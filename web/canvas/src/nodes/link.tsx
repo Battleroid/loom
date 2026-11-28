@@ -18,6 +18,7 @@ import { fitSize, mediaBand, type Show } from "../embeds/layout.ts";
 import { Player, PlayerBar } from "../embeds/Player.tsx";
 import { useSignal } from "../store/hooks.ts";
 import type { BoardStore, NodeRec } from "../store/board.ts";
+import { captionText, refitCaption, withCaptions } from "./caption.tsx";
 import { registerNode, type NodeAction, type NodeProps } from "./registry.ts";
 
 export const linkData = (rec: NodeRec): LinkData => {
@@ -235,7 +236,10 @@ function setShow(rec: NodeRec, store: BoardStore, show: Show) {
   if (effectiveShow(d.show, store) === show && d.show) return;
   const entry = previewFor(d.unfurlId, d.url).get();
   const size = fitSize(entry.data, rec.w, show, entry.data?.provider ?? guessProvider(d.url));
-  patchData(store, rec.id, { show }, { h: size.h });
+  // A caption block under the card stays under it; the caption re-fits to the new layout a frame later.
+  const cap = (rec.data as { captionH?: unknown } | undefined)?.captionH;
+  patchData(store, rec.id, { show }, { h: size.h + (typeof cap === "number" && cap > 0 ? cap : 0) });
+  if (captionText(rec)) refitCaption(rec.id);
 }
 
 /** Asks the server to fetch the preview again and points the node at it. */
@@ -258,13 +262,16 @@ function actions(rec: NodeRec, store: BoardStore): NodeAction[] {
   return out;
 }
 
-registerNode("link", {
-  Component: Link,
-  // show is left out: a node made without ingest (../embeds/ingest.ts picks the defaults) follows the board's.
-  defaults: () => ({ ...defaultSize("web"), data: { url: "" } }),
-  minSize: { w: 140, h: 90 },
-  actions,
-  // Fixed per type in the registry; the media layout covers (object-fit) rather than letterboxing, so any
-  // aspect still fills. Switching layouts resizes the node to the media's aspect.
-  keepAspect: (rec) => effectiveShow((rec.data as { show?: string } | undefined)?.show, currentBoard()) === "media",
-});
+registerNode(
+  "link",
+  withCaptions({
+    Component: Link,
+    // show is left out: a node made without ingest (../embeds/ingest.ts picks the defaults) follows the board's.
+    defaults: () => ({ ...defaultSize("web"), data: { url: "" } }),
+    minSize: { w: 140, h: 90 },
+    actions,
+    // Fixed per type in the registry; the media layout covers (object-fit) rather than letterboxing, so any
+    // aspect still fills. Switching layouts resizes the node to the media's aspect.
+    keepAspect: (rec) => effectiveShow((rec.data as { show?: string } | undefined)?.show, currentBoard()) === "media",
+  }),
+);

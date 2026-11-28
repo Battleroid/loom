@@ -51,6 +51,27 @@ export function landscapePng(w = 640, h = 400) {
 }
 
 /**
+ * A deliberately busy picture for caption legibility: a bright, near-white sky with hard dark branches, a mid band of
+ * saturated stripes, and dark ground speckled with highlights. Text has to read over every part of it.
+ */
+export function busyPng(w = 640, h = 420) {
+  return png(w, h, (x, y) => {
+    const t = y / h;
+    const n = Math.sin(x * 0.21 + Math.sin(y * 0.07) * 3) * Math.sin(y * 0.17 + x * 0.013);
+    if (t < 0.38) {
+      // sky: white with thin black branches
+      const branch = Math.abs(Math.sin(x * 0.045 + y * 0.09) * 40 - (y - 40)) < 2.2 || Math.abs(((x * 0.7 + y * 1.3) % 97) - 48) < 1.4;
+      return branch ? [24, 22, 26] : [250 - Math.round(t * 30), 248 - Math.round(t * 20), 240];
+    }
+    if (t < 0.7) {
+      const s = Math.floor(x / 9 + Math.sin(y / 11) * 2) % 4;
+      return [[240, 200, 40], [30, 90, 200], [250, 250, 250], [200, 40, 60]][(s + 4) % 4];
+    }
+    return n > 0.82 ? [255, 255, 240] : [Math.round(30 + 20 * n), Math.round(40 + 18 * n), 34];
+  });
+}
+
+/**
  * An animated GIF: `frames` frames of w x h with a 4-colour palette, painted by px(x, y, f) -> index 0..3.
  * The LZW stream emits a clear code every two pixels, so every code stays 3 bits wide: valid, just not small.
  */

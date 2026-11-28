@@ -258,6 +258,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && p.startsWith("/static/canvas/")) return serveFile(res, req, bundleDir, p.slice(15));
     if (req.method === "GET" && p.startsWith("/static/vendor/patchbay/")) return serveFile(res, req, kitDir, p.slice(24));
     if (req.method === "GET" && p.startsWith("/static/dev/")) return serveFile(res, req, devStatic, p.slice(12));
+    // Media stand-ins: every /m/{id} (and its /thumb) is one picture, "busy" for ids starting busy, else a landscape.
+    if (req.method === "GET" && (m = p.match(/^\/m\/([A-Za-z0-9_-]{1,64})(\/thumb)?$/))) {
+      const fx = await import("../../../test/e2e/specs/media-fixtures.mjs");
+      return send(res, req, 200, m[1].startsWith("busy") ? fx.busyPng() : fx.landscapePng(), "image/png");
+    }
 
     if (req.method === "POST" && (m = p.match(/^\/api\/boards\/([A-Za-z0-9_-]{1,64})\/ticket$/))) {
       // Same-origin only, like http.CrossOriginProtection.
