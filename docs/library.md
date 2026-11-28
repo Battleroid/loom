@@ -4,9 +4,9 @@ Your library is a personal shelf of links, pictures, files and notes that you ca
 
 ## Putting things in
 
-- **From a board.** Select a card, then choose **Save to library** in its menu. It works for every kind of card: notes, pictures, video, audio, files and links. A toast confirms it and links to your library. You can save from any board you can open, including one you only view.
+- **From a board.** Select a card, then choose **Save to library** in its menu. It works for every kind of card: notes, pictures, video, audio, files and links. A toast confirms it and links to your library. The card menu is there on boards you edit.
 - **From a link.** Programs can send a link with an API key that has `library:write`, such as the loom userscript for X and Instagram (Settings › API keys).
-- **The same link twice** is kept once. Saving a post you already have answers with the item you saved before, even when the address is written differently (`twitter.com` or `x.com`, tracking parameters).
+- **The same link twice** is kept once. Saving a link you already have answers with the item you saved before. For X, Instagram and YouTube that holds however the address is written (`twitter.com` or `x.com`, `youtu.be` or `youtube.com`, extra parameters).
 
 Everything is **copied at once**. A link is fetched when you save it, through the same safe fetcher as link cards, and its pictures and video are stored in your library. So the item still works after the original post is edited or deleted. A file from a board is stored once on disk, however many boards and libraries hold it.
 

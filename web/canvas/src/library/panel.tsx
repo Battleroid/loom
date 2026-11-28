@@ -42,8 +42,10 @@ function Tile({ item, onPlace }: { item: LibraryItem; onPlace(): void }) {
   const used = item.boards ? `Used on ${item.boards} ${item.boards === 1 ? "board" : "boards"}` : "Unused";
   return (
     <li class="lc-lib__item">
-      <button
-        type="button"
+      {/* A div, not a button: Firefox starts no drag from a <button draggable>. */}
+      <div
+        role="button"
+        tabIndex={0}
         class="lc-lib__tile"
         draggable
         data-library-tile=""
@@ -52,6 +54,12 @@ function Tile({ item, onPlace }: { item: LibraryItem; onPlace(): void }) {
         aria-label={`Place ${item.title || item.kind} in the middle of the view`}
         title={item.title}
         onClick={onPlace}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onPlace();
+          }
+        }}
         onDragStart={(e) => {
           const dt = e.dataTransfer;
           if (!dt) return;
@@ -70,7 +78,7 @@ function Tile({ item, onPlace }: { item: LibraryItem; onPlace(): void }) {
         <span class="lc-lib__used" data-item-used="">
           {used}
         </span>
-      </button>
+      </div>
     </li>
   );
 }

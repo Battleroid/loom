@@ -6,7 +6,7 @@
 //	GET    /api/library/items?cursor=&q=&kind=&unused=&limit= session or library:read key
 //	DELETE /api/library/items/{id}                           session
 //	POST   /api/library/items/{id}/place {"board"}           session, editor on board -> NodeJSON
-//	GET    /library/m/{id}, /library/m/{id}/thumb            session, the item's owner
+//	GET    /library/m/{id}, /library/m/{id}/thumb            the item's owner (everyone else: plain 404)
 //	GET    /library                                          session: the library page
 //
 // Items are a full copy, made at once: a link is unfurled into a private
@@ -71,8 +71,10 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("GET /api/library/items", s.list, web.SignedIn(), scopeRead())
 	r.HandleFunc("DELETE /api/library/items/{id}", s.remove, web.SignedIn())
 	r.HandleFunc("POST /api/library/items/{id}/place", s.place, web.SignedIn())
-	r.HandleFunc("GET /library/m/{id}", s.file(false), web.SignedIn())
-	r.HandleFunc("GET /library/m/{id}/thumb", s.file(true), web.SignedIn())
+	// Board(): these load in <img>, so every refusal, signed in or not, is
+	// the plain 404 the handler answers (as for /m/), never a sign-in.
+	r.HandleFunc("GET /library/m/{id}", s.file(false), web.Board())
+	r.HandleFunc("GET /library/m/{id}/thumb", s.file(true), web.Board())
 	r.HandleFunc("GET /library", s.page, web.SignedIn())
 }
 
@@ -530,11 +532,13 @@ func (s *Service) boardFull(w http.ResponseWriter, r *http.Request) {
 // else gets a plain 404, as for /m/.
 func (s *Service) file(thumb bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p := auth.FromContext(r.Context())
-		lm, err := s.store.media(r.Context(), p.UserID, r.PathValue("id"))
-		if err != nil {
-			s.serverError(w, r, err)
-			return
+		var lm *libMedia
+		if p := auth.FromContext(r.Context()); p != nil && !viaKey(p) {
+			var err error
+			if lm, err = s.store.media(r.Context(), p.UserID, r.PathValue("id")); err != nil {
+				s.serverError(w, r, err)
+				return
+			}
 		}
 		if lm == nil {
 			w.Header().Set("Cache-Control", "no-store")

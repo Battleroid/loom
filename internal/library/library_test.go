@@ -518,3 +518,84 @@ func TestPage(t *testing.T) {
 		t.Fatal("no-match state")
 	}
 }
+
+// A link with no fixture (a fetch that fails) is still saved, as a plain card.
+func TestUnreachableLinkStillSaves(t *testing.T) {
+	e := newEnv(t)
+	it := e.saveURL(t, e.ann, "https://x.com/someone/status/1234567890123", http.StatusCreated)
+	if it.Kind != "link" || it.Source != "x" || it.Thumb != "" || it.URL == "" {
+		t.Fatalf("item %+v", it)
+	}
+}
+
+// Pages follow the cursor, newest first, and end with an empty next.
+func TestPaging(t *testing.T) {
+	e := newEnv(t)
+	b := e.board(t, e.annID)
+	var want []string
+	for i := range 3 {
+		it := e.saveNode(t, e.ann, b, map[string]any{"type": "note", "text": "note " + string(rune('a'+i))}, http.StatusCreated)
+		want = append([]string{it.ID}, want...)
+		time.Sleep(2 * time.Millisecond) // distinct createdAt
+	}
+	var got []string
+	cursor := ""
+	for range 4 {
+		code, text := e.do(t, e.ann, "GET", "/api/library/items?limit=1&cursor="+cursor, nil)
+		if code != 200 {
+			t.Fatalf("page: %d %s", code, text)
+		}
+		var page struct {
+			Items []item `json:"items"`
+			Next  string `json:"next"`
+		}
+		_ = json.Unmarshal([]byte(text), &page)
+		for _, it := range page.Items {
+			got = append(got, it.ID)
+		}
+		if cursor = page.Next; cursor == "" {
+			break
+		}
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("pages %v, want %v", got, want)
+	}
+	if code, _ := e.do(t, e.ann, "GET", "/api/library/items?cursor=nonsense", nil); code != 400 {
+		t.Fatalf("bad cursor: %d", code)
+	}
+	if code, _ := e.do(t, e.ann, "GET", "/api/library/items?limit=0", nil); code != 400 {
+		t.Fatalf("bad limit: %d", code)
+	}
+}
+
+// A full board takes no placed picture or preview; an item's file is a plain
+// 404 to anyone but its owner, signed in or not.
+func TestPlaceOnFullBoardAndFileAccess(t *testing.T) {
+	e := newEnv(t, testutil.Env("MAX_BOARD_BYTES", "300"))
+	b := e.board(t, e.annID)
+	mid := e.upload(t, e.ann, b, solidPNG(color.RGBA{3, 4, 5, 255}))
+	pic := e.saveNode(t, e.ann, b, map[string]any{"type": "image", "data": map[string]any{"mediaId": mid}}, http.StatusCreated)
+	link := e.saveURL(t, e.ann, xPost, http.StatusCreated)
+	if link.Thumb == "" {
+		t.Fatal("the library's own quota should not limit this link")
+	}
+	full := e.board(t, e.annID)
+	if _, err := e.srv.App.DB.W.Exec(`INSERT INTO media (id, board_id, sha256, kind, mime, size, name, created_at) VALUES ('ffffffffffffffff', ?, ?, 'file', 'text/plain', 290, 'x', 0)`,
+		full, strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
+	e.place(t, e.ann, pic.ID, full, http.StatusRequestEntityTooLarge)
+	e.place(t, e.ann, link.ID, full, http.StatusRequestEntityTooLarge)
+
+	if code := e.get(t, e.ann, pic.Thumb); code != 200 {
+		t.Fatalf("owner: %d", code)
+	}
+	for name, c := range map[string]*http.Client{"bob": e.bob, "anonymous": e.srv.Client()} {
+		if code := e.get(t, c, pic.Thumb); code != 404 {
+			t.Fatalf("%s: %d", name, code)
+		}
+		if code := e.get(t, c, strings.TrimSuffix(pic.Thumb, "/thumb")); code != 404 {
+			t.Fatalf("%s original: %d", name, code)
+		}
+	}
+}

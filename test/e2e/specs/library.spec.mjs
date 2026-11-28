@@ -98,13 +98,29 @@ test("Save to library from a node, then place it on another board", async ({ pag
   await newBoard(page);
   await expect(connected(page)).toHaveText("connected");
   await openPanel(page);
-  await page.locator("[data-library-panel] [data-library-search]").fill(words);
+  const search = page.locator("[data-library-panel] [data-library-search]");
+  await search.fill(words);
   const tiles = page.locator("[data-library-tile][data-item-kind=note]");
   await expect(tiles).toHaveCount(1);
-  await tiles.click();
+  // A wheel over the panel scrolls it, and leaves the board's zoom alone.
+  const zoom = () => page.evaluate(() => window.__loomCanvas.ui.view.get().zoom);
+  const z0 = await zoom();
+  await page.locator("[data-library-panel]").hover();
+  await page.mouse.wheel(0, 400);
+  expect(await zoom()).toBe(z0);
+  // Keyboard: Enter on a tile places it in the middle of the view, selected.
+  await tiles.focus();
+  await page.keyboard.press("Enter");
   const placed = page.locator("[data-node-type=note]");
   await expect(placed).toHaveCount(1);
   await expect(placed).toContainText(words);
+  // Typing in the panel's search never reaches the board's shortcuts: Backspace would delete the selected card.
+  await search.click();
+  await search.pressSequentially("xy");
+  await search.press("Backspace");
+  await search.press("Backspace");
+  await expect(search).toHaveValue(words);
+  await expect(placed).toHaveCount(1);
 });
 
 test("Place on a board… from the library page lands on that board", async ({ page }) => {
