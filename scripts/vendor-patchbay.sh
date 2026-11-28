@@ -30,7 +30,14 @@ rm -rf "$DEST" && mkdir -p "$DEST"
 for f in "${FILES[@]}"; do cp -r "$TMP/$f" "$DEST/"; done
 
 # 2. No personal names or hosts in what ships (the LICENSE keeps its copyright line).
-if grep -rIilE --exclude=LICENSE "$scrub" "$DEST" >/dev/null; then
+#    The pattern (an ERE, e.g. name|handle|domain) lives in .vendor-scrub, which is
+#    gitignored so the names themselves never reach the repo. Without it, step 2 is skipped.
+scrub=""
+[ -f .vendor-scrub ] && scrub=$(tr -d "
+" < .vendor-scrub)
+if [ -z "$scrub" ]; then
+  echo "vendor-patchbay: no .vendor-scrub pattern; skipping the personal-name check" >&2
+elif grep -rIilE --exclude=LICENSE "$scrub" "$DEST" >/dev/null; then
   echo "vendor-patchbay: a personal name or host is in:" >&2
   grep -rIilE --exclude=LICENSE "$scrub" "$DEST" >&2
   exit 1

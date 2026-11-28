@@ -13,3 +13,4 @@ node_modules/
 !deploy/.env.example
 /.claude/settings.local.json
 /.shots/
+/.vendor-scrub
