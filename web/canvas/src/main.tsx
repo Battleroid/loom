@@ -15,6 +15,7 @@ import { Session } from "./store/session.ts";
 import { UIState } from "./store/ui.ts";
 import { toast } from "./kit.ts";
 import { mountIngest } from "./interact/ingest.ts";
+import { mountPreview } from "./preview/capture.ts";
 
 function boot() {
   const root = document.getElementById("canvas-root");
@@ -36,8 +37,10 @@ function boot() {
   });
   render(<Board store={store} ui={ui} session={session} presence={presence} awareness={awareness} />, root);
   mountIngest(root, store, ui, session);
+  // The board's card preview on the projects page (editors only; docs/contracts.md, "Board previews").
+  const preview = mountPreview({ root, doc, store, session });
   // Debug and e2e handle; read-only use only.
-  (window as unknown as { __loomCanvas: unknown }).__loomCanvas = { doc, store, ui, session, provider, awareness };
+  (window as unknown as { __loomCanvas: unknown }).__loomCanvas = { doc, store, ui, session, provider, awareness, preview };
 }
 
 boot();

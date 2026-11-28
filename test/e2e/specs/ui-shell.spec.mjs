@@ -95,13 +95,17 @@ test("New project opens a dialog; Cancel closes it and Enter creates", async ({ 
   await expect(boardDlg).toBeVisible();
   await boardDlg.locator("input[name=name]").fill("first board");
   await boardDlg.getByRole("button", { name: "Create" }).click();
-  const row = page.locator("[data-project-id]").filter({ hasText: name }).locator("tr[data-board-item]");
-  await expect(row).toHaveCount(1);
-  // One kind of thing per column: name, access badge, date, actions.
-  await expect(row.locator("td")).toHaveCount(4);
-  await expect(row.locator("td.pb-num time")).toHaveAttribute("datetime", /^\d{4}-\d\d-\d\dT/);
-  await expect(row.locator("td.pb-cell-actions [data-board-more]")).toHaveAttribute("aria-label", "More for first board");
-  await shoot(page, "projects-table", page.locator("[data-project-id]").filter({ hasText: name }));
+  const card = page.locator("[data-project-id]").filter({ hasText: name }).locator("li.pb-coll[data-board-item]");
+  await expect(card).toHaveCount(1);
+  // A kit CollectionCard: a cover (the board stand-in or empty cover until a preview exists), the title link, the
+  // meta line with its date, and the owner's menu outside the link. The last tile makes another board.
+  await expect(card.locator(".pb-coll__cover")).toHaveCount(1);
+  await expect(card.locator("h3.pb-coll__title a.pb-coll__link[data-board-link]")).toHaveText("first board");
+  await expect(card.locator(".pb-coll__meta time")).toHaveAttribute("datetime", /^\d{4}-\d\d-\d\dT/);
+  await expect(card.locator("button.pb-coll__menu[data-board-more]")).toHaveAttribute("aria-label", "More for first board");
+  await expect(card.locator("a [data-board-more]")).toHaveCount(0);
+  await expect(page.locator("[data-project-id]").filter({ hasText: name }).locator("li.pb-coll--new button[data-board-new]")).toHaveCount(1);
+  await shoot(page, "projects-cards", page.locator("[data-project-id]").filter({ hasText: name }));
 });
 
 test("Show archived is a switch that lists archived projects", async ({ page }) => {

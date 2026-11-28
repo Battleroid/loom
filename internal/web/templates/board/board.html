@@ -1,8 +1,8 @@
 {{define "content"}}<div class="loom-boardpage">
 <header id="board-chrome" class="loom-chrome" data-board-id="{{.Data.ID}}">
-  {{if .Data.ShowProject}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-chrome__back" href="/#p-{{.Data.ProjectID}}"><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>{{.Data.ProjectName}}</a>
+  {{if .Data.ShowProject}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-chrome__back" data-board-back href="/#p-{{.Data.ProjectID}}"><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>{{.Data.ProjectName}}</a>
   <span class="loom-chrome__sep" aria-hidden="true">/</span>
-  {{else if .Data.SignedIn}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-chrome__back" href="/"><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>loom</a>
+  {{else if .Data.SignedIn}}<a class="pb-btn pb-btn--ghost pb-btn--sm loom-chrome__back" data-board-back href="/"><span class="pb-icon pb-icon--chevron-left" aria-hidden="true"></span>loom</a>
   <span class="loom-chrome__sep" aria-hidden="true">/</span>
   {{else}}<span class="loom-wordmark loom-chrome__mark">loom</span>
   <span class="loom-chrome__sep" aria-hidden="true">/</span>
@@ -16,7 +16,7 @@
   {{if .Data.SignedIn}}{{template "share.dialog" .}}{{end}}
 </header>
 <div class="loom-stage">
-  <div id="canvas-root" data-board="{{.Data.ID}}" data-role="{{.Data.Role}}" data-name="{{.Data.Name}}" data-user="{{.Data.UserJSON}}"></div>
+  <div id="canvas-root" data-board="{{.Data.ID}}" data-role="{{.Data.Role}}" data-name="{{.Data.Name}}" data-user="{{.Data.UserJSON}}"{{if .Data.PreviewStale}} data-preview-stale{{end}}></div>
   {{if not .Data.Bundle}}<div class="loom-missing"><div class="pb-notice" data-status="warn" role="status"><span class="pb-icon pb-icon--status-warn" aria-hidden="true"></span><p class="pb-notice__title">The canvas is not built</p><p class="pb-notice__body">This server has no <code>static/canvas/canvas.js</code>. Build the canvas bundle (<code>make build</code>), then rebuild loom.</p></div></div>{{end}}
 </div>
 </div>{{end}}

@@ -65,6 +65,10 @@ Every list of things with more than a name is a kit DataTable:
 
 A short "what happened" list on a dashboard (the admin overview's Recent activity) is a compact table that sizes itself to its content: who, action (a `pb-scope` token), target, then the time as the last column, muted and right-aligned like any date. Only the target is flexible; it takes the leftover width and is cut with an ellipsis (`max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap`, with the full text in `title`), so one long value can't stretch a column. Every other cell is `white-space: nowrap; width: 1%`. Keep the markup in step with the audit log's rows (`scopeToken()` in `js/admin.js`).
 
+## Boards as cards
+
+A project's boards on the projects page are kit CollectionCards in a `ul.pb-collgrid`, not a table: they are things you open, and the cover shows what is on each (`docs/contracts.md`, "Board previews"). Each `li.pb-coll` has the cover, the role badge in `.pb-coll__badges` when the user isn't an owner, `h3.pb-coll__title > a.pb-coll__link` (the link covers the card), and a `.pb-coll__foot` with the meta (count first, then the date) and the owner's `button.pb-coll__menu`, which opens the same row-actions Menu as a table row and sits outside the link. Project editors get a last `li.pb-coll--new` tile that opens the New board dialog. Because the cards are the surfaces, the project around them is a plain headed section with a rule between projects, not a card. The archived and admin listings stay tables.
+
 ## Lists of settings
 
 A short set of rows that each describe one thing with a state and one action (the ways to sign in, the second factors) is a kit list, not a table: `ul.pb-list > li > div.pb-item`. Each row has a `pb-item__lead` icon, then `pb-item__title` and `pb-item__desc` holding a `pb-status` word and a `loom-meta` hint, then `pb-item__end` with at most one or two `pb-btn--sm` buttons.
