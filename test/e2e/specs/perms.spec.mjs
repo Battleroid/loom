@@ -220,9 +220,11 @@ test("projects, users and settings actions", async ({ page }) => {
   await nu.locator("input[name=password]").press("Enter");
   const row = page.locator(`[data-user-row][data-username="${name}"]`);
   await expect(row).toHaveAttribute("data-status", "active");
+  await row.locator("[data-user-menu]").click(); // row actions live in its menu
   await row.locator("button[data-user-status=disabled]").click();
   await page.getByRole("button", { name: "Disable user" }).click();
   await expect(page.locator(`[data-user-row][data-username="${name}"]`)).toHaveAttribute("data-status", "disabled");
+  await page.locator(`[data-user-row][data-username="${name}"] [data-user-menu]`).click();
   await page.locator(`[data-user-row][data-username="${name}"] button[data-user-status=active]`).click();
   await page.getByRole("button", { name: "Enable user" }).click();
   await expect(page.locator(`[data-user-row][data-username="${name}"]`)).toHaveAttribute("data-status", "active");
