@@ -58,12 +58,35 @@ a.loom-wordmark:hover { color: var(--accent); }
   backdrop-filter: blur(6px);
 }
 .loom-bar__spacer { flex: 1; }
+
+/* The user menu: the avatar and username open Settings, Admin, the theme
+   and Sign out (templates/_layout/base.html "user.menu"). */
+.loom-usermenu { gap: var(--space-2); }
 .loom-bar__user {
   font-family: var(--font-mono);
   font-size: var(--pb-text-13);
+  color: var(--ink);
+}
+.loom-usermenu__menu { min-width: 15rem; }
+.loom-usermenu__theme {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+}
+.loom-usermenu__themelabel {
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-13);
+}
+.loom-usermenu__out { margin: 0; }
+.loom-usermenu__version {
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-11);
   color: var(--ink-muted);
 }
-.loom-bar__out { margin: 0; }
 
 .loom-main {
   max-width: var(--size-page);
@@ -73,6 +96,7 @@ a.loom-wordmark:hover { color: var(--accent); }
   gap: var(--space-8);
 }
 
+/* The old page head, until every page uses the kit's pb-pagehead. */
 .loom-pagehead {
   display: flex;
   flex-wrap: wrap;
@@ -87,15 +111,18 @@ a.loom-wordmark:hover { color: var(--accent); }
   line-height: 1.1;
 }
 
-.loom-create {
-  display: flex;
-  align-items: end;
-  gap: var(--space-3);
-  margin: 0;
-}
-.loom-create .pb-field { min-width: 14rem; }
-
 /* ---- projects ----------------------------------------------------- */
+
+/* The kit's page head keeps the actions beside the description down to
+   640px; with three actions that crushes the description, so they move
+   under it sooner here. */
+@media (max-width: 960px) {
+  .loom-main .pb-pagehead { grid-template-columns: minmax(0, 1fr); }
+  .loom-main .pb-pagehead__actions { grid-column: 1; grid-row: auto; }
+}
+
+.loom-archived { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+.loom-archived__switch { gap: var(--space-3); white-space: nowrap; }
 
 .loom-project {
   display: grid;
@@ -110,39 +137,28 @@ a.loom-wordmark:hover { color: var(--accent); }
 .loom-project:target { border-color: var(--accent); }
 .loom-project__head {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
-  padding-bottom: var(--space-3);
-  border-bottom: var(--stroke-1) dashed var(--line);
 }
+.loom-project__heading { display: grid; gap: var(--space-1); min-width: 0; }
 .loom-project__title {
   margin: 0;
   font-size: var(--pb-text-24);
   font-weight: 500;
 }
+.loom-project__meta { margin: 0; }
+.loom-project__actions { display: flex; align-items: center; gap: var(--space-2); }
 
-.loom-boards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-  gap: var(--space-4);
-}
-.loom-board.pb-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-6);
-  min-height: 6.5rem;
-  padding: var(--space-4);
-  text-decoration: none;
-  color: var(--ink);
-}
-.loom-board__name {
-  font-size: var(--pb-text-19);
-  line-height: 1.25;
-}
+/* Every app table (docs/ui-patterns.md): compact rows, the name column
+   takes the slack, dates and counts stay on one line. */
+.loom-table .pb-table { width: 100%; }
+.loom-table .pb-table__name { width: 100%; }
+.loom-table .pb-num { white-space: nowrap; }
+.loom-table .pb-cell-actions { width: 1%; white-space: nowrap; text-align: end; }
+.loom-board__name { color: var(--ink); text-decoration: none; }
+.loom-board__name:hover { color: var(--accent); text-decoration: underline; }
 
 .loom-emptystate { margin-top: var(--space-8); }
 
@@ -223,7 +239,6 @@ a.loom-wordmark:hover { color: var(--accent); }
 @media (max-width: 640px) {
   .loom-bar { padding: var(--space-3) var(--space-4); }
   .loom-main { padding: var(--space-4); }
-  .loom-create { flex-wrap: wrap; }
-  .loom-create .pb-field { min-width: 0; flex: 1 1 12rem; }
   .loom-chrome__role { display: none; }
+  .loom-project { padding: var(--space-4); }
 }

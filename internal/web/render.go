@@ -34,6 +34,7 @@ type Site struct {
 	OIDCEnabled   bool
 	OIDCName      string
 	PasswordLogin bool
+	UserAvatar    string // the signed-in user's avatar URL (header menu), "" for none
 }
 
 type view struct {

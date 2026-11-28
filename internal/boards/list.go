@@ -268,9 +268,9 @@ func (s *Store) AllProjects(ctx context.Context, skip map[string]bool) ([]Listin
 // or every one for a site admin. Newest archive first.
 func (s *Store) ArchivedProjects(ctx context.Context, p *auth.Principal) ([]Listing, error) {
 	if p.IsAdmin() {
-		return s.listings(ctx, `p.archived_at IS NOT NULL ORDER BY p.archived_at DESC, p.id`)
+		return s.listings(ctx, `p.archived_at IS NOT NULL AND p.deleted_at IS NULL ORDER BY p.archived_at DESC, p.id`)
 	}
-	return s.listings(ctx, `p.archived_at IS NOT NULL AND p.owner_id = ? ORDER BY p.archived_at DESC, p.id`, p.UserID)
+	return s.listings(ctx, `p.archived_at IS NOT NULL AND p.deleted_at IS NULL AND p.owner_id = ? ORDER BY p.archived_at DESC, p.id`, p.UserID)
 }
 
 func (s *Store) listings(ctx context.Context, where string, args ...any) ([]Listing, error) {
@@ -308,7 +308,7 @@ func (s *Store) listings(ctx context.Context, where string, args ...any) ([]List
 // ErrGone when it is unknown, not archived, or not theirs.
 func (s *Store) RestoreProject(ctx context.Context, p *auth.Principal, id string, actor accounts.AuditEntry) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
-		q := `UPDATE projects SET archived_at = NULL WHERE id = ? AND archived_at IS NOT NULL`
+		q := `UPDATE projects SET archived_at = NULL WHERE id = ? AND archived_at IS NOT NULL AND deleted_at IS NULL`
 		args := []any{id}
 		if !p.IsAdmin() {
 			q += ` AND owner_id = ?`
@@ -320,4 +320,53 @@ func (s *Store) RestoreProject(ctx context.Context, p *auth.Principal, id string
 		actor.Action, actor.Target = "project.restore", "project:"+id
 		return accounts.AuditTx(ctx, tx, actor)
 	})
+}
+
+// ProjectState is a project as delete sees it: its owner and whether it is
+// archived. ErrGone for an unknown or deleted project.
+func (s *Store) ProjectState(ctx context.Context, id string) (owner string, archived bool, err error) {
+	var at sql.NullInt64
+	err = s.db.R.QueryRowContext(ctx, `SELECT owner_id, archived_at FROM projects WHERE id = ? AND deleted_at IS NULL`, id).Scan(&owner, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, ErrGone
+	}
+	return owner, at.Valid, err
+}
+
+// DeleteProject soft-deletes a project, archived or not: deleted_at on it
+// and on every live board in it (so /b/, the APIs and share links answer
+// 404, and the sidecar's next post or snapshot finds the board gone). It
+// also sets archived_at when unset, so every live-project check leaves it
+// out. It returns the boards it deleted, for the kick. internal/purge
+// removes it all for good after LOOM_DELETED_BOARD_RETENTION.
+func (s *Store) DeleteProject(ctx context.Context, id string, actor accounts.AuditEntry) ([]string, error) {
+	var boards []string
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		now := db.Millis(s.now())
+		if err := one(tx.ExecContext(ctx, `UPDATE projects SET deleted_at = ?, archived_at = coalesce(archived_at, ?) WHERE id = ? AND deleted_at IS NULL`, now, now, id)); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM boards WHERE project_id = ? AND deleted_at IS NULL ORDER BY id`, id)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var b string
+			if err := rows.Scan(&b); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			boards = append(boards, b)
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE boards SET deleted_at = ?, updated_at = ? WHERE project_id = ? AND deleted_at IS NULL`, now, now, id); err != nil {
+			return err
+		}
+		actor.Action, actor.Target, actor.Details = "project.delete", "project:"+id, map[string]any{"boards": len(boards)}
+		return accounts.AuditTx(ctx, tx, actor)
+	})
+	return boards, err
 }

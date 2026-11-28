@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -173,6 +174,86 @@ func TestPurgeDeletedBoards(t *testing.T) {
 	// The kept board still serves its media and preview.
 	if res, _ := testutil.Do(t, ac, s.Request(t, "GET", both.Media[0].URL, nil)); res.StatusCode != 200 {
 		t.Errorf("kept preview: %d", res.StatusCode)
+	}
+	if st, _ := pr.Sweep(ctx); st != (purge.Stats{}) {
+		t.Errorf("second sweep: %+v", st)
+	}
+}
+
+// A deleted project goes for good once it has been deleted for the
+// retention: its boards (with their media) first, then the project row and
+// its members. A project deleted more recently, and a live one, stay.
+func TestPurgeDeletedProjects(t *testing.T) {
+	s := testutil.NewServer(t, testutil.Env("SYNC_INTERNAL_URL", "http://127.0.0.1:1"))
+	ctx := context.Background()
+	ann := s.CreateUser(t, "ann", auth.RoleUser)
+	bob := s.CreateUser(t, "bob", auth.RoleUser)
+	ac := s.SignIn(t, ann.ID)
+	bs := boards.NewStore(s.App.DB)
+	mk := func(name string, nb int) (string, []string) {
+		p, err := bs.CreateProject(ctx, ann.ID, name, accounts.AuditEntry{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for i := range nb {
+			b, err := bs.CreateBoard(ctx, p.ID, ann.ID, fmt.Sprintf("%s %d", name, i), accounts.AuditEntry{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, b.ID)
+		}
+		return p.ID, ids
+	}
+	old, oldBoards := mk("old", 2)
+	recent, _ := mk("recent", 1)
+	live, _ := mk("live", 1)
+	if _, err := s.App.DB.W.Exec(`INSERT INTO project_members (project_id, user_id, role, created_at, updated_at) VALUES (?, ?, 'editor', 0, 0)`, old, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	m := upload(t, s, ac, oldBoards[0], pngOf(color.RGBA{1, 2, 3, 255}))
+	var sha string
+	_ = s.App.DB.R.QueryRow(`SELECT sha256 FROM media WHERE id = ?`, m.ID).Scan(&sha)
+	blob := filepath.Join(s.App.Cfg.FilesDir, "media", sha[:2], sha)
+
+	for id, name := range map[string]string{old: "old", recent: "recent"} {
+		b, _ := json.Marshal(map[string]string{"name": name})
+		req := s.Request(t, "DELETE", "/api/projects/"+id, bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		if res, text := testutil.Do(t, ac, req); res.StatusCode != 204 {
+			t.Fatalf("delete %s: %d %s", name, res.StatusCode, text)
+		}
+	}
+	past := db.Millis(time.Now().Add(-31 * 24 * time.Hour))
+	s.App.DB.W.Exec(`UPDATE projects SET deleted_at = ? WHERE id = ?`, past, old)
+	s.App.DB.W.Exec(`UPDATE boards SET deleted_at = ? WHERE project_id = ?`, past, old)
+
+	pr := purge.New(purge.Deps{DB: s.App.DB, Log: s.App.Log, Media: s.App.Media, Unfurls: s.App.Unfurl, Retention: 30 * 24 * time.Hour})
+	st, err := pr.Sweep(ctx)
+	if err != nil || st != (purge.Stats{Projects: 1, Boards: 2, Media: 1, Blobs: 1}) {
+		t.Fatalf("sweep: %+v %v", st, err)
+	}
+	count := func(q string, args ...any) int {
+		var n int
+		if err := s.App.DB.R.QueryRow(q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(`SELECT count(*) FROM projects WHERE id = ?`, old); n != 0 {
+		t.Error("the old project is still there")
+	}
+	if n := count(`SELECT count(*) FROM project_members WHERE project_id = ?`, old); n != 0 {
+		t.Error("its members are still there")
+	}
+	if n := count(`SELECT count(*) FROM projects WHERE id IN (?, ?)`, recent, live); n != 2 {
+		t.Errorf("%d of the recent and live projects left", n)
+	}
+	if n := count(`SELECT count(*) FROM boards WHERE project_id IN (?, ?)`, recent, live); n != 2 {
+		t.Errorf("%d of their boards left", n)
+	}
+	if exists(blob) {
+		t.Error("the old board's blob is still there")
 	}
 	if st, _ := pr.Sweep(ctx); st != (purge.Stats{}) {
 		t.Errorf("second sweep: %+v", st)

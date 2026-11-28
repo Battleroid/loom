@@ -61,6 +61,17 @@ Removing someone from `LOOM_OIDC_ALLOWED_GROUPS` refuses their next Gitea sign-i
 
 **Group changes take effect at the next sign-in.** loom learns about groups only when someone signs in with Gitea; it keeps no Gitea tokens, so it can't ask Gitea in between. Someone removed from a team or an organisation keeps what they had in sessions they already have until they sign in with Gitea again or the session ends (30 days unused, 90 at most). For immediate effect, also **disable** the user in **Users** (`/admin/users`): that ends every session and closes their open boards at once.
 
+## Linking from settings
+
+A signed-in user links their Gitea account to the account they already have in **Settings → Sign-in → Link your Gitea account**. loom first asks them to confirm it's them: the current password, plus a code or a passkey once two-factor is on. An account without a password needs a sign-in from the last 10 minutes instead. Then Gitea asks them to sign in there, and they come back to settings with the account linked. From then on either way signs them in.
+
+- A Gitea account that is already linked to someone else here is refused, never moved.
+- The link must finish in the browser session that started it.
+- **Unlink** removes it again, as long as the account still signs in another way: a password while password sign-in is on, or another linked account. An account that only signs in with Gitea can't unlink it.
+- Both are in the audit log (`sso.link`, `sso.unlink`).
+
+When `LOOM_OIDC_*` isn't set, the Sign-in section says that single sign-on isn't set up on this server; admins get a link to the SSO status page (`/admin/sso`).
+
 ## Existing local accounts
 
 A Gitea sign-in never takes over a local account with the same username: a Gitea user `ann` arriving when a local `ann` exists becomes `ann-2`.
@@ -96,3 +107,5 @@ With password sign-in on, the first account is always the operator's: until it e
 | "No account here uses this Gitea account" | `LOOM_OIDC_AUTO_PROVISION=false` and no account is linked. |
 | "loom isn't set up yet" | Password sign-in is on and no account exists. Finish `/setup` (the link is in the server log) or run `loom-server admin create-user` first. |
 | "already uses this email address and has a password" | `LOOM_OIDC_LINK_BY_EMAIL` found a local account with a password. Sign in with the password. |
+| "already linked to another account here" | Linking from settings: that Gitea account belongs to someone else in loom. Unlink it there first. |
+| "was started by another sign-in" | Linking from settings finished in a different session (signed out and in again meanwhile). Start again from settings. |

@@ -105,7 +105,7 @@ func TestSettings(t *testing.T) {
 	ann := s.CreateUser(t, "ann", auth.RoleUser)
 	c := s.SignIn(t, ann.ID)
 	res, body := testutil.Do(t, c, s.Request(t, "GET", "/settings", nil))
-	if res.StatusCode != 200 || !strings.Contains(body, "data-settings-profile") || !strings.Contains(body, "no SSO account linked") {
+	if res.StatusCode != 200 || !strings.Contains(body, "data-settings-profile") || !strings.Contains(body, `data-sso-state="off"`) {
 		t.Errorf("settings page %d", res.StatusCode)
 	}
 	var out struct{ Name string }
