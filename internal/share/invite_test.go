@@ -16,7 +16,7 @@ import (
 	"github.com/Battleroid/loom/internal/web"
 )
 
-// The invite loop Casey hit: someone with a view link is sent an edit
+// The invite loop from the bug report: someone with a view link is sent an edit
 // link. Edit links need an account, loom has no sign-up, and the link used
 // to send them straight to a bare sign-in form, every time they tried it.
 // These tests pin the redirect logic around that sequence.

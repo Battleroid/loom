@@ -61,6 +61,10 @@ Every list of things with more than a name is a kit DataTable:
   Name each row's button after its row ("More for …"). Destructive items come last, after a separator, and open a `pbConfirm`. Data with a name you can retype uses `typeToConfirm`. Don't put text buttons in cells. A row that can't be changed shows `—` in the actions cell. `js/app.js` closes the menu when one of its items is used.
 - **Sorting** only where it helps: `aria-sort` and `button.pb-th-sort` on that header.
 
+### Activity feeds
+
+A short "what happened" list on a dashboard (the admin overview's Recent activity) is a compact table that sizes itself to its content: who, action (a `pb-scope` token), target, then the time as the last column, muted and right-aligned like any date. Only the target is flexible; it takes the leftover width and is cut with an ellipsis (`max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap`, with the full text in `title`), so one long value can't stretch a column. Every other cell is `white-space: nowrap; width: 1%`. Keep the markup in step with the audit log's rows (`scopeToken()` in `js/admin.js`).
+
 ## Lists of settings
 
 A short set of rows that each describe one thing with a state and one action (the ways to sign in, the second factors) is a kit list, not a table: `ul.pb-list > li > div.pb-item`. Each row has a `pb-item__lead` icon, then `pb-item__title` and `pb-item__desc` holding a `pb-status` word and a `loom-meta` hint, then `pb-item__end` with at most one or two `pb-btn--sm` buttons.
