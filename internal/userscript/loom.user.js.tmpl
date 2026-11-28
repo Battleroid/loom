@@ -30,6 +30,7 @@
   const LOOM = {{ORIGIN_JSON}};
   const KEY = 'loomKey';
   const PILL = 'loom-pill';
+  const OVER = { xm: true, tile: true }; // kinds drawn over a picture
 
   /* ---------- settings ---------- */
 
@@ -199,7 +200,7 @@
   function makePill(kind, permalink, resolve) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = PILL + ' ' + PILL + '--' + kind;
+    b.className = PILL + ' ' + PILL + '--' + kind + (OVER[kind] ? ' ' + PILL + '--over' : '');
     b.loomPermalink = permalink;
     b.loomResolve = resolve;
     show(b, null);
@@ -258,16 +259,84 @@
     return null;
   }
 
+  // On X the pill never takes room from the post. It is positioned over the
+  // top-right corner of the post's media (kind xm), or, on a post without
+  // media, over the header row left of Grok and the ⋯ menu (kind xt).
+
+  function inQuote(article, el) {
+    const card = el.closest('div[role="link"]');
+    return !!card && article.contains(card);
+  }
+
+  const X_MEDIA = '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"]';
+
+  // xMedia lists the post's own photos and videos, not a quoted post's.
+  function xMedia(article) {
+    return [...article.querySelectorAll(X_MEDIA)].filter(function (m) { return m.closest('article') === article && !inQuote(article, m); });
+  }
+
+  // xMediaBox is the positioned box around all of the post's media (the
+  // photo grid, or the video). It is never inside a link, so every click on
+  // the media that isn't on the pill still opens X's photo viewer.
+  // Several photos may sit in a sideways scroller wider than the post; then
+  // the box is the first photo's frame, so the pill isn't on a peeking edge.
+  function xMediaBox(article, media) {
+    let box = media[0];
+    for (const m of media) while (box && !box.contains(m)) box = box.parentElement;
+    const link = box && box.closest('a');
+    if (link && article.contains(link)) box = link.parentElement;
+    while (box && box !== article && getComputedStyle(box).position !== 'relative') box = box.parentElement;
+    if (!box || box === article) return null;
+    if (media.length > 1) {
+      for (let e = media[0]; e && e !== box.parentElement; e = e.parentElement) {
+        if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) return xMediaBox(article, [media[0]]);
+      }
+    }
+    return box;
+  }
+
+  // xHeader is the row holding the author and the ⋯ menu, and its right-hand
+  // part (Grok and ⋯), which the pill stays to the left of.
+  function xHeader(article) {
+    let name = null;
+    for (const n of article.querySelectorAll('[data-testid="User-Name"]')) if (!inQuote(article, n)) { name = n; break; }
+    if (!name) return null;
+    const caret = article.querySelector('[data-testid="caret"]');
+    if (!caret) return { row: name.parentElement, tools: null };
+    let row = name.parentElement;
+    while (row && row !== article && !row.contains(caret)) row = row.parentElement;
+    if (!row || row === article) return null;
+    let tools = caret;
+    while (tools.parentElement !== row) tools = tools.parentElement;
+    return { row: row, tools: tools };
+  }
+
   function scanX() {
     for (const article of document.querySelectorAll('article[data-testid="tweet"]')) {
       const url = xPermalink(article);
       if (!url) continue; // ads and tombstones have no time link
-      let bar = null;
-      for (const g of article.querySelectorAll('[role="group"]')) if (g.closest('article') === article) bar = g;
-      if (!bar) continue;
-      const pill = own(bar, 'x');
-      if (pill) sync(pill, url);
-      else bar.appendChild(makePill('x', url, function () { return xPermalink(article); }));
+      let pill = null;
+      for (const p of article.querySelectorAll('.' + PILL)) if (p.closest('article') === article) pill = p;
+      const resolve = function () { return xPermalink(article); };
+      const media = xMedia(article);
+      if (media.length) {
+        if (pill && pill.classList.contains(PILL + '--xm') && pill.parentElement.contains(media[0])) { sync(pill, url); continue; }
+        const box = xMediaBox(article, media);
+        if (!box) continue;
+        if (pill) pill.remove();
+        box.appendChild(makePill('xm', url, resolve));
+      } else {
+        const head = xHeader(article);
+        if (!head) continue;
+        const right = (head.tools ? head.tools.offsetWidth + 8 : 0) + 'px';
+        if (!pill || !pill.classList.contains(PILL + '--xt') || pill.parentElement !== head.row) {
+          if (pill) pill.remove();
+          pill = makePill('xt', url, resolve);
+          head.row.appendChild(pill);
+        }
+        sync(pill, url);
+        if (pill.style.right !== right) pill.style.right = right;
+      }
     }
   }
 
@@ -315,14 +384,17 @@
 
   // dark reads the site's own background, so the pill follows each site's
   // theme (X's light, dim and dark; Instagram's light and dark).
-  function dark() {
+  // page reads the site's own background, and whether it is dark.
+  function page() {
     for (const el of [document.body, document.documentElement]) {
       if (!el) continue;
-      const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor);
+      const bg = getComputedStyle(el).backgroundColor;
+      const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(bg);
       if (!m || m[4] === '0') continue;
-      return (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.5;
+      return { dark: (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.5, bg: bg };
     }
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const d = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    return { dark: d, bg: d ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)' };
   }
 
   // Selectors carry the element and the class twice, so a site rule such as
@@ -330,22 +402,33 @@
   const P = 'button.' + PILL + '.' + PILL;
   const IG = P + '.' + PILL + '--ig';
   const T = P + '.' + PILL + '--tile';
+  const XM = P + '.' + PILL + '--xm';
+  const XT = P + '.' + PILL + '--xt';
+  const O = P + '.' + PILL + '--over'; // over a picture: X media and Instagram tiles
   const CSS = [
     P + '{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;flex:none;align-self:center;height:22px;padding:0 9px;margin:0 0 0 8px;border-radius:999px;',
     'font:500 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:.01em;white-space:nowrap;cursor:pointer;user-select:none;',
-    'color:var(--loom-fg);background:var(--loom-bg);border:1px solid var(--loom-line);opacity:0;transition:opacity .15s,color .15s,background-color .15s,border-color .15s;',
+    'color:var(--loom-fg);background:var(--loom-bg);border:1px solid var(--loom-line);opacity:0;pointer-events:none;transition:opacity .15s,color .15s,background-color .15s,border-color .15s;',
     '--loom-fg:rgb(83,100,113);--loom-bg:transparent;--loom-line:rgba(83,100,113,.35);--loom-accent:rgb(29,155,240);--loom-ok:rgb(0,186,124);--loom-bad:rgb(244,33,46)}',
     P + '[data-loom-dark]{--loom-fg:rgb(139,152,165);--loom-line:rgba(139,152,165,.35)}',
     IG + '{--loom-accent:rgb(0,149,246);margin-left:6px}',
-    T + '{position:absolute;top:8px;left:8px;margin:0;z-index:2;--loom-fg:#fff;--loom-bg:rgba(0,0,0,.55);--loom-line:rgba(255,255,255,.35)}',
-    'article:hover ' + P + ',article:focus-within ' + P + ',:hover>' + T + ',' + P + ':focus-visible,' + P + '[data-hold],' + P + '[data-state]{opacity:1}',
+    // Translucent dark with light text reads on any picture.
+    O + '{margin:0;z-index:2;--loom-fg:#fff;--loom-bg:rgba(15,20,25,.6);--loom-line:rgba(255,255,255,.3);--loom-ok:rgb(94,230,170);--loom-bad:rgb(255,130,130);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}',
+    T + '{position:absolute;top:8px;left:8px}',
+    // Top right: X keeps ALT, the GIF badge and the video controls along the bottom.
+    XM + '{position:absolute;top:8px;right:8px}',
+    XT + '{position:absolute;top:50%;transform:translateY(-50%);margin:0;z-index:1;background:var(--loom-page,transparent)}',
+    // Hidden, the pill takes no clicks, so the picture under it still opens.
+    'article:hover ' + P + ',article:focus-within ' + P + ',:hover>' + T + ',' + P + ':focus-visible,' + P + '[data-hold],' + P + '[data-state]{opacity:1;pointer-events:auto}',
     P + ':hover,' + P + ':focus-visible{color:var(--loom-accent);border-color:var(--loom-accent);background:color-mix(in srgb,var(--loom-accent) 10%,var(--loom-bg))}',
-    T + ':hover,' + T + ':focus-visible{color:#fff;background:rgba(0,0,0,.75)}',
+    XT + ':hover,' + XT + ':focus-visible{background:color-mix(in srgb,var(--loom-accent) 10%,var(--loom-page,transparent))}',
+    O + ':hover,' + O + ':focus-visible{background:rgba(15,20,25,.8);border-color:rgba(255,255,255,.6)}',
+    O + ':not([data-state]):hover,' + O + ':not([data-state]):focus-visible{color:#fff}',
     P + ':focus-visible{outline:2px solid var(--loom-accent);outline-offset:2px}',
     P + '[data-state="saving"]{cursor:progress}',
     P + '[data-state="saved"]{color:var(--loom-ok);border-color:var(--loom-ok)}',
     P + '[data-state="error"]{color:var(--loom-bad);border-color:var(--loom-bad)}',
-    T + '[data-state]{background:rgba(0,0,0,.75)}',
+    O + '[data-state]{background:rgba(15,20,25,.78)}',
     // Touch screens have no hover: there the pill always shows.
     '@media (hover:none) and (pointer:coarse){' + P + '{opacity:1}}',
   ].join('\n');
@@ -365,14 +448,18 @@
     } catch (e) { /* unstyled, still works */ }
   }
 
-  // theme marks pills on a dark site. The background is read at most once a
-  // second: reading computed style on every mutation would cost a style pass.
-  let darkAt = 0, isDark = false;
+  // theme marks pills on a dark site, and gives the header pill the page's
+  // background so it reads over a long name. The background is read at most
+  // once a second: reading computed style on every mutation costs a style pass.
+  let pageAt = 0, look = { dark: false, bg: '' };
   function theme() {
     const now = Date.now();
-    if (now - darkAt > 1000) { darkAt = now; isDark = dark(); }
-    const d = isDark ? '' : null;
-    for (const p of document.querySelectorAll('.' + PILL)) setAttr(p, 'data-loom-dark', d);
+    if (now - pageAt > 1000) { pageAt = now; look = page(); }
+    const d = look.dark ? '' : null;
+    for (const p of document.querySelectorAll('.' + PILL)) {
+      setAttr(p, 'data-loom-dark', d);
+      if (p.classList.contains(PILL + '--xt') && p.style.getPropertyValue('--loom-page') !== look.bg) p.style.setProperty('--loom-page', look.bg);
+    }
   }
 
   /* ---------- run ---------- */

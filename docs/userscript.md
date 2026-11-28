@@ -14,7 +14,12 @@ Updates come from your loom: the manager checks the same address, and the script
 
 ## Use
 
-Hover a post and **→ loom** appears in its action bar, next to share. On Instagram profile and explore grids it appears in a tile's top-left corner. It works on:
+Hover a post and **→ loom** appears. It never moves anything on the page:
+
+- **X:** over the top-right corner of the post's photo, photo grid or video, clear of X's ALT and GIF badges and video controls. On a post with no media it sits in the header, left of the ⋯ menu. Clicking anywhere else on a photo still opens it.
+- **Instagram:** in the post's action row, after share. On profile and explore grids it sits in a tile's top-left corner.
+
+It works on:
 
 - **X:** the timeline, lists, search, a post's own page and its replies. On a quote post it saves the quoting post (the one you're hovering), and you can open the quoted one to save that.
 - **Instagram:** feed posts and reels, the post window you get from a profile, a post's own page, and profile grid tiles.

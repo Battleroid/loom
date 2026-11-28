@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { test, expect, login } from "../helpers.mjs";
 import { landscapePng } from "./media-fixtures.mjs";
-import { X_POST, X_QUOTING, IG_POST, IG_REEL, xTimeline, xDetail, igFeed, igProfile, igPostPage } from "./userscript-fixtures.mjs";
+import { X_IDS, X_POST, X_QUOTING, IG_POST, IG_REEL, xTimeline, xDetail, igFeed, igProfile, igPostPage } from "./userscript-fixtures.mjs";
 
 const FAKE_KEY = "loom_" + "f".repeat(43);
 const IMAGE = landscapePng(640, 400);
@@ -76,7 +76,6 @@ async function servedScript(request) {
 
 const calls = (page) => page.evaluate(() => window.__loom.calls);
 const pillOf = (post) => post.locator(".loom-pill");
-const rects = (bar) => bar.evaluate((el) => [...el.children].filter((c) => !c.classList.contains("loom-pill")).map((c) => c.getBoundingClientRect().toJSON()));
 
 test("the served script names this instance", async ({ request }) => {
   const script = await servedScript(request);
@@ -89,38 +88,86 @@ test("the served script names this instance", async ({ request }) => {
   expect(script).toContain(`const LOOM = ${JSON.stringify(base)};`);
 });
 
-test("X: a quiet pill on hover sends the post's own permalink", async ({ page, request }) => {
+// Every box on the page except the pills: the pill must never move anything.
+const layout = (page) =>
+  page.evaluate(() => [...document.querySelectorAll("main *")].filter((e) => !e.closest(".loom-pill")).map((e) => Object.values(e.getBoundingClientRect().toJSON()).map(Math.round).join(",")));
+const box = (loc) => loc.evaluate((e) => e.getBoundingClientRect().toJSON());
+const post = (page, id) => page.locator(`article[data-fixture="${id}"]`);
+
+test("X: the pill sits on the media's corner, or by the ⋯ menu, and moves nothing", async ({ page, request }) => {
   const script = await servedScript(request);
   const base = test.info().project.use.baseURL;
   await serveSites(page, { "https://x.com/home": xTimeline() });
   await page.goto("https://x.com/home");
-  // X opens the post when a click inside an article reaches it.
-  await page.evaluate(() => document.querySelectorAll("article").forEach((a) => a.addEventListener("click", () => (window.__opened = (window.__opened || 0) + 1))));
-  const post = page.locator('article[data-fixture="NASA-2041707173428748594"]');
-  const bar = post.locator('[role="group"]');
-  const before = await rects(bar);
+  // X opens the post when a click in an article reaches it, and the photo viewer from a photo's link.
+  await page.evaluate(() => {
+    document.querySelectorAll("article").forEach((a) => a.addEventListener("click", () => (window.__opened = (window.__opened || 0) + 1)));
+    document.querySelectorAll('a[href*="/photo/"]').forEach((a) =>
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.__viewer = (window.__viewer || 0) + 1;
+      }),
+    );
+  });
+  const before = await layout(page);
   await install(page, script);
 
-  const pill = pillOf(post);
+  // One pill per post (the ad has no time link and gets none), and not one box moved.
+  await expect(page.locator(".loom-pill")).toHaveCount(6);
+  await expect(pillOf(post(page, "ad"))).toHaveCount(0);
+  expect(await layout(page)).toEqual(before);
+
+  // Media posts: over the top-right corner of the media box, never inside a photo's link.
+  const photo = post(page, "NASA-" + X_IDS.photo);
+  const expectCorner = async (p, host) => {
+    const [b, h] = [await box(pillOf(p)), await box(host)];
+    // 8 px inside the box, plus its border where it has one.
+    expect(Math.round(h.right - b.right)).toBeGreaterThanOrEqual(8);
+    expect(Math.round(h.right - b.right)).toBeLessThanOrEqual(9);
+    expect(Math.round(b.top - h.top)).toBeGreaterThanOrEqual(8);
+    expect(Math.round(b.top - h.top)).toBeLessThanOrEqual(9);
+    expect(await pillOf(p).evaluate((e) => !!e.closest("a"))).toBe(false);
+  };
+  await expect(pillOf(photo)).toHaveClass(/loom-pill--xm/);
+  await expectCorner(photo, photo.locator(".frame"));
+  await expectCorner(post(page, "NASA-" + X_IDS.grid), post(page, "NASA-" + X_IDS.grid).locator(".grid"));
+  // A sideways scroller of photos: the first photo's corner, not the scroller's edge.
+  await expectCorner(post(page, "NASA-" + X_IDS.carousel), post(page, "NASA-" + X_IDS.carousel).locator(".cell").first());
+  await expectCorner(post(page, "NASA-" + X_IDS.video), post(page, "NASA-" + X_IDS.video).locator(".vframe"));
+  // ALT sits bottom-left and the video controls along the bottom: the pill stays clear of both.
+  const alt = await box(photo.locator(".alt"));
+  expect((await box(pillOf(photo))).bottom).toBeLessThan(alt.top);
+
+  // Text only, and a quote whose only photo is the quoted post's: in the header, left of Grok and ⋯.
+  for (const id of ["NASA-" + X_IDS.text, "SpaceX-2125342179216261600"]) {
+    const p = post(page, id);
+    await expect(pillOf(p)).toHaveClass(/loom-pill--xt/);
+    const [b, tools, row] = [await box(pillOf(p)), await box(p.locator(".tools")), await box(p.locator(".hrow"))];
+    expect(Math.round(tools.left - b.right)).toBe(8);
+    expect(Math.abs(b.top + b.height / 2 - (row.top + row.height / 2))).toBeLessThan(1);
+  }
+
+  // Hidden, the pill takes no clicks; shown on hover, it takes its own and nothing else.
+  const pill = pillOf(photo);
   await expect(pill).toHaveText("→ loom");
   // The fixture's `.bar button { all: unset }` stands in for site CSS: the pill's own rules still win.
   await expect(pill).toHaveCSS("height", "22px");
   await expect(pill).toHaveCSS("opacity", "0");
-  const placed = await rects(bar);
-  await post.hover();
+  await expect(pill).toHaveCSS("pointer-events", "none");
+  await photo.hover();
   await expect(pill).toHaveCSS("opacity", "1");
-  // Hovering moves nothing: the pill was already in place, only hidden.
-  expect(await rects(bar)).toEqual(placed);
-  expect(placed.length).toBe(before.length);
+  await expect(pill).toHaveCSS("pointer-events", "auto");
+  expect(await layout(page)).toEqual(before);
+  await expect(pill).toHaveCSS("background-color", "rgba(15, 20, 25, 0.6)");
+  await expect(pill).toHaveCSS("color", "rgb(255, 255, 255)");
 
-  // The ad has no time link and gets no pill; each post gets exactly one.
-  await expect(pillOf(page.locator('article[data-fixture="ad"]'))).toHaveCount(0);
-  await expect(page.locator(".loom-pill")).toHaveCount(2);
-
+  await photo.locator(".frame").click({ position: { x: 100, y: 150 } });
+  expect(await page.evaluate(() => window.__viewer || 0)).toBe(1);
   await pill.click();
   await expect(pill).toHaveText("saved ✓");
   await expect(pill).toHaveAttribute("data-state", "saved");
-  expect(await page.evaluate(() => window.__opened || 0)).toBe(0);
+  expect(await page.evaluate(() => [window.__viewer || 0, window.__opened || 0])).toEqual([1, 0]);
   expect(page.url()).toBe("https://x.com/home");
   const [call] = await calls(page);
   expect(call).toEqual({
@@ -132,11 +179,12 @@ test("X: a quiet pill on hover sends the post's own permalink", async ({ page, r
   });
 
   // A quote-tweet sends the quoting post, never the quoted one.
-  const quoting = page.locator('article[data-fixture="SpaceX-2125342179216261600"]');
+  const quoting = post(page, "SpaceX-2125342179216261600");
   await quoting.hover();
   await pillOf(quoting).click();
   await expect(pillOf(quoting)).toHaveText("saved ✓");
   expect((await calls(page))[1].data).toBe(JSON.stringify({ url: X_QUOTING }));
+  expect(await page.evaluate(() => window.__opened || 0)).toBe(0);
 });
 
 test("X: the post page, and each answer's label", async ({ page, request }) => {
@@ -267,6 +315,14 @@ test("screenshots: the pill on X and Instagram posts, light and dark", async ({ 
     await expect(pillOf(post)).toHaveText("saved ✓");
     await page.mouse.move(0, 0);
     await post.screenshot({ path: `out/shots/userscript-x-saved-${scheme}.png` });
+    const text = page.locator(`article[data-fixture="NASA-${X_IDS.text}"]`);
+    await text.hover();
+    await expect(pillOf(text)).toHaveCSS("opacity", "1");
+    await text.screenshot({ path: `out/shots/userscript-x-text-${scheme}.png` });
+    const video = page.locator(`article[data-fixture="NASA-${X_IDS.video}"]`);
+    await video.hover();
+    await expect(pillOf(video)).toHaveCSS("opacity", "1");
+    await video.screenshot({ path: `out/shots/userscript-x-video-${scheme}.png` });
 
     await page.goto("https://www.instagram.com/");
     await install(page, script);
