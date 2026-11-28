@@ -60,7 +60,7 @@ func TestEditLinkJoinNeedsConfirm(t *testing.T) {
 		user     string // whose role to check afterwards
 		role     access.Role
 	}{
-		{"anonymous GET", s.Client(), "GET", edit.URL, false, 303, "/login?next=%2Fs%2F", false, "", ""},
+		{"anonymous GET", s.Client(), "GET", edit.URL, false, 200, "", false, "", ""}, // the sign-in page: TestEditLinkWithoutSession
 		{"anonymous POST", s.Client(), "POST", edit.URL, false, 401, "", false, "", ""},
 		{"stranger GET asks", s.SignIn(t, stranger.ID), "GET", edit.URL, false, 200, "", true, stranger.ID, access.None},
 		{"stranger GET again", s.SignIn(t, stranger.ID), "GET", edit.URL, false, 200, "", true, stranger.ID, access.None},

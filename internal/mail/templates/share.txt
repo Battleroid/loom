@@ -1,0 +1,13 @@
+{{define "subject"}}{{.By}} shared “{{.Board}}” with you{{end}}
+{{define "text"}}{{.By}} shared a board with you.
+
+{{.Board}}{{if .Project}} (in {{.Project}}){{end}}
+{{if .Note}}
+{{.Note}}
+{{end}}
+Open it: {{.URL}}
+
+{{.Access}}
+
+You got this because {{.By}} used {{.Site}} to send it. If you weren't expecting it, you can ignore it.
+{{end}}

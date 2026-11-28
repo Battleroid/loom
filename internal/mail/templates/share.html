@@ -1,0 +1,7 @@
+{{define "body"}}<p style="margin:0 0 16px 0;font-size:18px;"><strong>{{.By}}</strong> shared a board with you.</p>
+<p style="margin:0 0 20px 0;"><span style="font-style:italic;font-size:20px;">{{.Board}}</span>{{if .Project}}<br><span style="font-size:14px;color:#5b564c;">in {{.Project}}</span>{{end}}</p>
+{{if .Note}}<div style="margin:0 0 20px 0;padding:2px 0 2px 14px;border-left:3px solid #dcd6ca;white-space:pre-wrap;color:#17150f;">{{.Note}}</div>
+{{end}}<p style="margin:0 0 22px 0;"><a href="{{.URL}}" style="display:inline-block;background:#1f3fd6;color:#ffffff;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;padding:10px 20px;border-radius:5px;">Open the board</a></p>
+<p style="margin:0;font-size:14px;color:#5b564c;">{{.Access}}</p>
+<p style="margin:14px 0 0 0;font-size:13px;color:#5b564c;word-break:break-all;">If the button doesn't work, paste this into your browser:<br><a href="{{.URL}}" style="color:#1f3fd6;">{{.URL}}</a></p>{{end}}
+{{define "footer"}}You got this because {{.By}} used {{.Site}} to send it. If you weren't expecting it, you can ignore it.{{end}}

@@ -1,8 +1,16 @@
-{{define "content"}}<form class="pb-auth__card" method="post" action="{{.Data.Action}}" data-form="join">
+{{define "content"}}{{if .Data.SignIn}}<div class="pb-auth__card" data-edit-signin>
+  {{template "auth.brand" .}}
+  <h1 class="pb-auth__title">Edit “{{.Data.Board}}”</h1>
+  <p class="pb-auth__sub">in {{.Data.Project}}</p>
+  <p class="loom-quiet">This link lets people with a loom account edit this board. Sign in and you can join it as an editor.</p>
+  <a class="pb-btn pb-btn--primary pb-btn--block" href="{{.Data.SignIn}}" data-join-signin>Sign in to join</a>
+  {{with .Data.View}}<a class="pb-btn pb-btn--ghost pb-btn--block" href="{{.}}" data-join-view>Continue viewing</a>
+  {{end}}<p class="pb-auth__foot loom-quiet" data-join-noaccount>Don't have an account? Ask {{.Data.Owner}} for an invite.</p>
+</div>{{else}}<form class="pb-auth__card" method="post" action="{{.Data.Action}}" data-form="join">
   {{template "auth.brand" .}}
   <h1 class="pb-auth__title">Join “{{.Data.Board}}”?</h1>
   <p class="pb-auth__sub">in {{.Data.Project}}, as an editor</p>
   <p class="loom-quiet">Someone shared an edit link with you. Joining lets you change this board, and its owners will see you among its members.{{with .Data.Label}} The link is labelled “{{.}}”.{{end}}</p>
   <button type="submit" class="pb-btn pb-btn--primary pb-btn--block" data-join>Join as an editor</button>
   <a class="pb-btn pb-btn--ghost pb-btn--block" href="/" data-join-cancel>Cancel</a>
-</form>{{end}}
+</form>{{end}}{{end}}

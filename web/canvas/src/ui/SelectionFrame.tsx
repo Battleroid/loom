@@ -59,7 +59,9 @@ export function SelectionLayer({ store, ui, readOnly }: { store: BoardStore; ui:
               <span key={hd} class="lc-handle" data-handle={hd} aria-label={HANDLE_LABEL[hd]} title={HANDLE_LABEL[hd]}></span>
             ))}
             <span class="lc-handle__stem" aria-hidden="true"></span>
-            <span class="lc-handle lc-handle--rot" data-handle="rot" aria-label="Rotate (Shift snaps to 15°)" title="Rotate (Shift snaps to 15°)"></span>
+            <span class="lc-handle lc-handle--rot" data-handle="rot" aria-label="Rotate (Shift snaps to 15°)" title="Rotate (Shift snaps to 15°)">
+              <span class="pb-icon pb-icon--refresh" aria-hidden="true"></span>
+            </span>
           </>
         )}
       </div>

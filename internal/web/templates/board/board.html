@@ -11,7 +11,7 @@
   {{if .Data.ViewOnly}}<span class="pb-badge loom-chrome__viewonly" data-status="info" data-view-only><span class="pb-icon"></span>View only</span>
   {{else}}<span class="loom-meta loom-chrome__role">{{.Data.Role}}</span>
   {{end}}{{if .Data.SignedIn}}<button type="button" class="pb-btn pb-btn--sm" data-share-open data-pb-open="#share-dialog"{{if not .Data.CanShare}} hidden{{end}}><span class="pb-icon pb-icon--share" aria-hidden="true"></span>Share</button>
-  {{end}}{{if .Data.Guest}}{{if not .Data.SignedIn}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/login">Sign in</a>
+  {{end}}{{if .Data.Guest}}{{if not .Data.SignedIn}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/login?next=%2Fb%2F{{.Data.ID}}" data-guest-signin>Sign in</a>
   {{end}}{{end}}{{template "theme.switch" "board"}}
   {{if .Data.SignedIn}}{{template "share.dialog" .}}{{end}}
 </header>
@@ -36,6 +36,7 @@ not by the kit's own share hook, which models a single link). */}}
         <span class="pb-select"><select data-member-add-role aria-label="Role for the new person"><option value="viewer">can view</option><option value="editor" selected>can edit</option><option value="owner">owner</option></select></span>
         <button type="button" class="pb-btn" data-member-add-btn>Add</button>
       </div>
+      <label class="pb-choice loom-share__notify" data-mail-only hidden><input type="checkbox" class="pb-check" data-member-notify checked><span>Notify them by email<span class="pb-choice__hint">They get a message with a link to the board, if they have an address on file.</span></span></label>
       <p class="pb-field__help loom-share__err" data-member-err role="alert" hidden></p>
       <ul class="pb-share__people" data-members aria-busy="true"><li class="loom-quiet">Loading…</li></ul>
     </section>
@@ -50,6 +51,15 @@ not by the kit's own share hook, which models a single link). */}}
       <div class="loom-share__new" data-link-new hidden>
         <span class="pb-input"><span class="pb-icon pb-icon--link"></span><input readonly data-link-url aria-label="New share link"><button type="button" class="pb-input__action" data-copy><span class="pb-icon pb-icon--copy"></span><span>Copy</span></button></span>
         <p class="pb-field__help">Copy it now: loom keeps only a fingerprint of the link, so it is shown this once.</p>
+        <div class="loom-share__mail" data-mail-only hidden>
+          <button type="button" class="pb-btn pb-btn--sm" data-mail-open aria-expanded="false"><span class="pb-icon pb-icon--mail" aria-hidden="true"></span>Email this link</button>
+          <div class="loom-share__mailform" data-mail-form hidden>
+            <div class="pb-field"><label class="pb-field__label" for="share-mail-to">Send to</label><span class="pb-input"><span class="pb-icon pb-icon--mail"></span><input id="share-mail-to" data-mail-to placeholder="name@example.com, another@example.com" autocomplete="off" inputmode="email"></span><p class="pb-field__help">Up to 10 addresses, separated by commas. Each person gets their own message.</p></div>
+            <div class="pb-field"><label class="pb-field__label" for="share-mail-note">Note <span class="loom-quiet">(optional)</span></label><span class="pb-input"><textarea id="share-mail-note" data-mail-note rows="3" maxlength="500" placeholder="A few words to go with it"></textarea></span></div>
+            <p class="pb-field__help loom-share__err" data-mail-err role="alert" hidden></p>
+            <div class="loom-share__mailfoot"><button type="button" class="pb-btn pb-btn--ghost pb-btn--sm" data-mail-cancel>Cancel</button><button type="button" class="pb-btn pb-btn--primary pb-btn--sm" data-mail-send><span class="pb-icon pb-icon--mail" aria-hidden="true"></span>Send email</button></div>
+          </div>
+        </div>
       </div>
       <ul class="loom-links" data-links aria-busy="true"></ul>
     </section>

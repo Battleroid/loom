@@ -480,8 +480,8 @@ func TestEditLinks(t *testing.T) {
 	dee := s.CreateUser(t, "dee", auth.RoleUser)
 	l := e.link(oc, board, "edit", 0)
 
-	if st, loc := e.open(s.Client(), l.URL); st != 303 || !strings.HasPrefix(loc, "/login?next=%2Fs%2F") {
-		t.Errorf("anonymous edit link: %d %q", st, loc)
+	if st, loc := e.open(s.Client(), l.URL); st != 200 || loc != "" {
+		t.Errorf("anonymous edit link: %d %q, want its sign-in page", st, loc)
 	}
 	role := func(uid string) access.Role {
 		r, err := s.App.Access.UserRole(context.Background(), uid, board)

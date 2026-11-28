@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Battleroid/loom/internal/version"
 	"io"
 	"log/slog"
 	"net"
@@ -30,6 +31,7 @@ const usage = `usage:
   loom-server admin create-user --username U [--email E] [--admin] [--keep-password] --password-stdin
   loom-server admin reset-password --username U [--keep-password] --password-stdin
   loom-server admin reset-mfa --username U
+  loom-server version
   loom-server healthcheck
   loom-server unfurl-check URL...
   loom-server export --project ID|SLUG --out FILE.zip [--include-permissions] [--stale-ok]
@@ -47,6 +49,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 		err = serve(getenv, stderr)
 	case "admin":
 		err = admin(args, stdin, stdout, stderr, getenv)
+	case "version", "--version", "-v":
+		_, _ = fmt.Fprintln(stdout, "loom-server "+version.String())
+		return 0
 	case "healthcheck":
 		err = healthcheck(getenv)
 	case "export", "import":
@@ -120,7 +125,7 @@ func serve(getenv func(string) string, stderr io.Writer) error {
 			}
 		}()
 	}
-	log.Info("loom listening", "public", cfg.Listen, "internal", cfg.InternalListen, "url", cfg.Origin())
+	log.Info("loom listening", "version", version.Version, "commit", version.Short(), "public", cfg.Listen, "internal", cfg.InternalListen, "url", cfg.Origin())
 	if err := a.AnnounceSetup(ctx); err != nil {
 		log.Error("setup check", "err", err)
 	}
