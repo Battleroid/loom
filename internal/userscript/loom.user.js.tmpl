@@ -1,0 +1,397 @@
+// ==UserScript==
+// @name         loom: send to library
+// @namespace    {{ORIGIN}}
+// @version      {{VERSION}}
+// @description  Hover a post on X or Instagram and click "→ loom" to save it to your loom library.
+// @match        https://x.com/*
+// @match        https://twitter.com/*
+// @match        https://www.instagram.com/*
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_registerMenuCommand
+// @grant        GM_notification
+// @grant        GM_openInTab
+// @connect      {{HOST}}
+// @downloadURL  {{ORIGIN}}/userscript/loom.user.js
+// @updateURL    {{ORIGIN}}/userscript/loom.user.js
+// @run-at       document-idle
+// @noframes
+// ==/UserScript==
+
+// Served by loom at /userscript/loom.user.js with the instance filled in.
+// It sends nothing until you click "→ loom", and then only the post's
+// permalink, with your API key, to the instance below. No cookies, no page
+// content. Docs: docs/userscript.md in the loom repository.
+
+(function () {
+  'use strict';
+
+  const LOOM = {{ORIGIN_JSON}};
+  const KEY = 'loomKey';
+  const PILL = 'loom-pill';
+
+  /* ---------- settings ---------- */
+
+  function getKey() {
+    try { return String(GM_getValue(KEY, '') || '').trim(); } catch (e) { return ''; }
+  }
+
+  function notify(text) {
+    try {
+      GM_notification({ title: 'loom', text: text, timeout: 6000 });
+    } catch (e) {
+      window.alert('loom: ' + text);
+    }
+  }
+
+  // askKey prompts for a key and stores it. It answers the key, or '' when
+  // the prompt was cancelled.
+  function askKey() {
+    const v = window.prompt('Paste your loom API key.\nCreate one at ' + LOOM + '/settings (API keys) with the library:write scope.', getKey());
+    if (v === null) return '';
+    const key = v.trim();
+    if (key && !/^loom_[A-Za-z0-9_-]{20,}$/.test(key)) {
+      notify('That does not look like a loom key (they start with "loom_"). Saved anyway.');
+    }
+    GM_setValue(KEY, key);
+    return key;
+  }
+
+  /* ---------- talking to loom ---------- */
+
+  // request sends one call to loom. anonymous: true keeps the site's and
+  // loom's cookies out of it: loom refuses a request with both a cookie and a
+  // bearer, and the key is the only credential the script ever uses.
+  function request(method, path, body, key) {
+    return new Promise(function (resolve) {
+      const opts = {
+        method: method,
+        url: LOOM + path,
+        headers: { 'Accept': 'application/json', 'Authorization': 'Bearer ' + key },
+        anonymous: true,
+        timeout: 90000,
+        onload: function (res) { resolve({ status: res.status, body: parse(res.responseText) }); },
+        onerror: function () { resolve({ status: 0, body: null }); },
+        ontimeout: function () { resolve({ status: -1, body: null }); },
+      };
+      if (body !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.data = JSON.stringify(body);
+      }
+      GM_xmlhttpRequest(opts);
+    });
+  }
+
+  function parse(text) {
+    try { return JSON.parse(text); } catch (e) { return null; }
+  }
+
+  // outcome maps an answer to the pill's state, a short label and a longer
+  // reason for its tooltip.
+  function outcome(res) {
+    const msg = (res.body && typeof res.body.error === 'string') ? res.body.error : '';
+    switch (res.status) {
+      case 201: return { state: 'saved', label: 'saved ✓', why: 'Saved to your loom library.' };
+      case 200: return { state: 'saved', label: 'in library ✓', why: 'Already in your loom library.' };
+      case 401: return { state: 'error', label: 'bad key', why: 'loom refused the API key. Set a new one from the userscript menu: "Set loom API key".' };
+      case 403: return { state: 'error', label: 'no access', why: msg || 'This key cannot add to the library (it needs library:write).' };
+      case 413: return { state: 'error', label: 'library full', why: msg || 'Your loom library is full.' };
+      case 422: return { state: 'error', label: 'can’t save', why: msg || 'loom cannot save this link.' };
+      case 429: return { state: 'error', label: 'slow down', why: msg || 'Too many requests. Try again in a minute.' };
+      case 0: return { state: 'error', label: 'offline', why: 'Could not reach ' + LOOM + '.' };
+      case -1: return { state: 'error', label: 'timed out', why: LOOM + ' did not answer in time.' };
+      default: return { state: 'error', label: 'error ' + res.status, why: msg || 'loom answered ' + res.status + '.' };
+    }
+  }
+
+  // openLibrary opens the library in a new tab. A menu command is not a page
+  // gesture, so window.open would be popup-blocked; it is only the fallback.
+  function openLibrary() {
+    try { GM_openInTab(LOOM + '/library', { active: true }); } catch (e) { window.open(LOOM + '/library', '_blank', 'noopener'); }
+  }
+
+  async function testConnection() {
+    const key = getKey() || askKey();
+    if (!key) return;
+    const res = await request('GET', '/api/library/items?limit=1', undefined, key);
+    if (res.status === 200) notify('Connected to ' + LOOM + '. Your key works.');
+    else if (res.status === 401) notify('loom refused the key. Set a new one with "Set loom API key".');
+    else if (res.status === 403) notify('The key is valid but lacks library:read, so it cannot list. Saving works if it has library:write.');
+    else if (res.status === 0 || res.status === -1) notify('Could not reach ' + LOOM + '.');
+    else notify('loom answered ' + res.status + (res.body && res.body.error ? ': ' + res.body.error : '.'));
+  }
+
+  try {
+    GM_registerMenuCommand('Set loom API key', askKey);
+    GM_registerMenuCommand('Open my loom library', openLibrary);
+    GM_registerMenuCommand('Test connection', testConnection);
+  } catch (e) { /* a manager without menus still gets the first-run prompt */ }
+
+  /* ---------- permalinks ---------- */
+
+  const X_PATH = /^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,25})(?:\/|$)/;
+
+  // xPermalink is the post's own /status/ URL, read from its time link. A
+  // quoted post's time sits inside its role=link card without an anchor, so
+  // skipping anchors inside role=link keeps the quoting post's link.
+  function xPermalink(article) {
+    const times = article.querySelectorAll('a[href*="/status/"] time');
+    for (const t of times) {
+      const a = t.closest('a');
+      if (!a || a.closest('article') !== article) continue;
+      const card = a.closest('[role="link"]');
+      if (card && article.contains(card) && card !== a) continue;
+      const m = X_PATH.exec(a.getAttribute('href') || '');
+      if (m) return 'https://x.com/' + m[1] + '/status/' + m[2];
+    }
+    return '';
+  }
+
+  const IG_PATH = /^\/(?:[A-Za-z0-9._]{1,30}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,64})\/?$/;
+
+  function igCanonical(path) {
+    const m = IG_PATH.exec(path || '');
+    if (!m) return '';
+    const kind = m[1] === 'reel' || m[1] === 'reels' ? 'reel' : 'p';
+    return 'https://www.instagram.com/' + kind + '/' + m[2] + '/';
+  }
+
+  // igPermalink is the post's canonical /p/ or /reel/ URL. In the post modal
+  // the address bar is the post; elsewhere the time link is, then any exact
+  // post link (comment links are /p/{code}/c/{id}/ and never match).
+  function igPermalink(post) {
+    if (post.closest('[role="dialog"]')) {
+      const here = igCanonical(location.pathname);
+      if (here) return here;
+    }
+    let first = '';
+    for (const a of post.querySelectorAll('a[href]')) {
+      const url = igCanonical(new URL(a.getAttribute('href'), location.origin).pathname);
+      if (!url) continue;
+      if (a.querySelector('time')) return url;
+      if (!first) first = url;
+    }
+    if (first) return first;
+    return igCanonical(location.pathname);
+  }
+
+  /* ---------- the pill ---------- */
+
+  // Saved state is kept per permalink, not per node: both sites recycle post
+  // nodes as the feed scrolls, so a pill's post can change under it.
+  const results = new Map();
+
+  function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+  function setAttr(el, name, value) {
+    if (value === null) { if (el.hasAttribute(name)) el.removeAttribute(name); }
+    else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+
+  function show(pill, r) {
+    setText(pill, r ? r.label : '→ loom');
+    setAttr(pill, 'data-state', r ? r.state : null);
+    setAttr(pill, 'title', r ? r.why : 'Save this post to your loom library');
+  }
+
+  // makePill builds a pill. resolve reads the permalink from its post again:
+  // a click sends what the post is now, not what it was at the last scan.
+  function makePill(kind, permalink, resolve) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = PILL + ' ' + PILL + '--' + kind;
+    b.loomPermalink = permalink;
+    b.loomResolve = resolve;
+    show(b, null);
+    // Capture, so the site's handlers never see the click: X opens the post
+    // when a click inside an article reaches it, Instagram opens the modal.
+    b.addEventListener('click', onClick, true);
+    for (const t of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown']) {
+      b.addEventListener(t, stop, false);
+    }
+    return b;
+  }
+
+  function stop(e) {
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    e.stopPropagation();
+  }
+
+  async function onClick(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const pill = e.currentTarget;
+    if (pill.getAttribute('data-state') === 'saving') return;
+    sync(pill, pill.loomResolve() || pill.loomPermalink);
+    const url = pill.loomPermalink;
+    if (!url) return;
+    let key = getKey();
+    if (!key) key = askKey();
+    if (!key) return;
+    show(pill, { state: 'saving', label: 'saving…', why: 'Sending to ' + LOOM });
+    hold(pill);
+    const r = outcome(await request('POST', '/api/library/items', { url: url }, key));
+    if (r.state === 'saved') results.set(url, r);
+    // The node may have been recycled for another post while we waited.
+    if (pill.loomPermalink === url) { show(pill, r); hold(pill); }
+  }
+
+  // hold keeps a pill visible for a moment after it changes state, even when
+  // the pointer has left the post.
+  function hold(pill) {
+    setAttr(pill, 'data-hold', '');
+    clearTimeout(pill.loomHold);
+    pill.loomHold = setTimeout(function () { setAttr(pill, 'data-hold', null); }, 4000);
+  }
+
+  // sync points an existing pill at the post now in its node.
+  function sync(pill, permalink) {
+    if (pill.loomPermalink === permalink) return;
+    pill.loomPermalink = permalink;
+    show(pill, results.get(permalink) || null);
+  }
+
+  /* ---------- sites ---------- */
+
+  function own(parent, kind) {
+    for (const c of parent.children) if (c.classList && c.classList.contains(PILL + '--' + kind)) return c;
+    return null;
+  }
+
+  function scanX() {
+    for (const article of document.querySelectorAll('article[data-testid="tweet"]')) {
+      const url = xPermalink(article);
+      if (!url) continue; // ads and tombstones have no time link
+      let bar = null;
+      for (const g of article.querySelectorAll('[role="group"]')) if (g.closest('article') === article) bar = g;
+      if (!bar) continue;
+      const pill = own(bar, 'x');
+      if (pill) sync(pill, url);
+      else bar.appendChild(makePill('x', url, function () { return xPermalink(article); }));
+    }
+  }
+
+  // igBar is the post's action row: the first section holding the buttons.
+  function igBar(post) {
+    const scopes = [post];
+    const dialog = post.closest('[role="dialog"]');
+    if (dialog) scopes.push(dialog);
+    for (const s of scopes) {
+      for (const sec of s.querySelectorAll('section')) {
+        if (sec.querySelectorAll('svg').length >= 3) return sec;
+      }
+    }
+    return null;
+  }
+
+  function scanIG() {
+    for (const post of document.querySelectorAll('article')) {
+      const url = igPermalink(post);
+      if (!url) continue;
+      const sec = igBar(post);
+      if (!sec) continue;
+      // The feed's row is [buttons, save]; the modal's is flat.
+      const row = sec.children.length <= 2 && sec.firstElementChild ? sec.firstElementChild : sec;
+      const pill = own(row, 'ig');
+      if (pill) { sync(pill, url); continue; }
+      const p = makePill('ig', url, function () { return igPermalink(post); });
+      if (row === sec && sec.lastElementChild) sec.insertBefore(p, sec.lastElementChild);
+      else row.appendChild(p);
+    }
+    // Profile and explore grid tiles: a post link around an image, outside
+    // any article. The pill sits beside the link, over the tile's corner.
+    for (const a of document.querySelectorAll('a[href*="/p/"], a[href*="/reel/"]')) {
+      if (a.closest('article') || !a.querySelector('img')) continue;
+      const url = igCanonical(new URL(a.getAttribute('href'), location.origin).pathname);
+      const tile = a.parentElement;
+      if (!url || !tile) continue;
+      const pill = own(tile, 'tile');
+      if (pill) sync(pill, url);
+      else if (getComputedStyle(tile).position !== 'static') tile.appendChild(makePill('tile', url, function () { return igCanonical(new URL(a.getAttribute('href'), location.origin).pathname); }));
+    }
+  }
+
+  /* ---------- looks ---------- */
+
+  // dark reads the site's own background, so the pill follows each site's
+  // theme (X's light, dim and dark; Instagram's light and dark).
+  function dark() {
+    for (const el of [document.body, document.documentElement]) {
+      if (!el) continue;
+      const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor);
+      if (!m || m[4] === '0') continue;
+      return (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.5;
+    }
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+
+  // Selectors carry the element and the class twice, so a site rule such as
+  // `.bar button { all: unset }` never outranks the pill's own.
+  const P = 'button.' + PILL + '.' + PILL;
+  const IG = P + '.' + PILL + '--ig';
+  const T = P + '.' + PILL + '--tile';
+  const CSS = [
+    P + '{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;flex:none;align-self:center;height:22px;padding:0 9px;margin:0 0 0 8px;border-radius:999px;',
+    'font:500 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:.01em;white-space:nowrap;cursor:pointer;user-select:none;',
+    'color:var(--loom-fg);background:var(--loom-bg);border:1px solid var(--loom-line);opacity:0;transition:opacity .15s,color .15s,background-color .15s,border-color .15s;',
+    '--loom-fg:rgb(83,100,113);--loom-bg:transparent;--loom-line:rgba(83,100,113,.35);--loom-accent:rgb(29,155,240);--loom-ok:rgb(0,186,124);--loom-bad:rgb(244,33,46)}',
+    P + '[data-loom-dark]{--loom-fg:rgb(139,152,165);--loom-line:rgba(139,152,165,.35)}',
+    IG + '{--loom-accent:rgb(0,149,246);margin-left:6px}',
+    T + '{position:absolute;top:8px;left:8px;margin:0;z-index:2;--loom-fg:#fff;--loom-bg:rgba(0,0,0,.55);--loom-line:rgba(255,255,255,.35)}',
+    'article:hover ' + P + ',article:focus-within ' + P + ',:hover>' + T + ',' + P + ':focus-visible,' + P + '[data-hold],' + P + '[data-state]{opacity:1}',
+    P + ':hover,' + P + ':focus-visible{color:var(--loom-accent);border-color:var(--loom-accent);background:color-mix(in srgb,var(--loom-accent) 10%,var(--loom-bg))}',
+    T + ':hover,' + T + ':focus-visible{color:#fff;background:rgba(0,0,0,.75)}',
+    P + ':focus-visible{outline:2px solid var(--loom-accent);outline-offset:2px}',
+    P + '[data-state="saving"]{cursor:progress}',
+    P + '[data-state="saved"]{color:var(--loom-ok);border-color:var(--loom-ok)}',
+    P + '[data-state="error"]{color:var(--loom-bad);border-color:var(--loom-bad)}',
+    T + '[data-state]{background:rgba(0,0,0,.75)}',
+    // Touch screens have no hover: there the pill always shows.
+    '@media (hover:none) and (pointer:coarse){' + P + '{opacity:1}}',
+  ].join('\n');
+
+  // addStyle uses a <style> element, or a constructed sheet where the page's
+  // CSP refuses inline styles.
+  function addStyle() {
+    const s = document.createElement('style');
+    s.textContent = CSS;
+    (document.head || document.documentElement).appendChild(s);
+    if (s.sheet) return;
+    s.remove();
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(CSS);
+      document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]);
+    } catch (e) { /* unstyled, still works */ }
+  }
+
+  // theme marks pills on a dark site. The background is read at most once a
+  // second: reading computed style on every mutation would cost a style pass.
+  let darkAt = 0, isDark = false;
+  function theme() {
+    const now = Date.now();
+    if (now - darkAt > 1000) { darkAt = now; isDark = dark(); }
+    const d = isDark ? '' : null;
+    for (const p of document.querySelectorAll('.' + PILL)) setAttr(p, 'data-loom-dark', d);
+  }
+
+  /* ---------- run ---------- */
+
+  const host = location.hostname;
+  const scan = host === 'www.instagram.com' ? scanIG : (host === 'x.com' || host === 'twitter.com') ? scanX : null;
+  if (!scan) return;
+  addStyle();
+
+  function run() {
+    try { scan(); theme(); } catch (e) { console.warn('loom userscript:', e); }
+  }
+  // The scan runs in the observer's callback, a microtask before the next
+  // paint, so a post rendered after start-up is first painted with its pill
+  // already in place. Posts already on screen at start-up reflow once.
+  // Every write above is guarded by a read, so the observer settles: our own
+  // inserts trigger one more scan, which changes nothing. href changes catch
+  // a recycled node that now shows another post.
+  new MutationObserver(run).observe(document.body || document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+  window.addEventListener('popstate', run);
+  run();
+})();

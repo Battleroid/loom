@@ -12,7 +12,7 @@ loom's pages use the same JSON API as everything else, signed in with the browse
 
 The key is shown **once**, right after you make it, with a Copy button. loom stores only its SHA-256 and its last four characters, so afterwards the list shows `loom_…abcd`, when it was last used and when it expires. **Revoke** ends a key at once.
 
-The same section has **Install userscript**: install a userscript manager such as [Violentmonkey](https://violentmonkey.github.io/) (Tampermonkey works too), open the link (`/userscript/loom.user.js`, served with this server's address filled in), then make a key with `library:write` and paste it into the script's menu under "Set loom API key".
+The same section has **Install userscript**: install a userscript manager such as [Violentmonkey](https://violentmonkey.github.io/) (Tampermonkey works too), open the link (`/userscript/loom.user.js`, served with this server's address filled in), then make a key with `library:write` and paste it into the script's menu under "Set loom API key". [userscript.md](userscript.md) has the details.
 
 A key looks like `loom_` followed by 43 characters (32 random bytes in base64url), 48 characters in all. Treat it like a password: anyone who has it can add to your library until it expires or you revoke it.
 
