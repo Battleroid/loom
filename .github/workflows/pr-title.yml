@@ -1,34 +1,32 @@
 # PRs are squash-merged, so the PR title becomes the commit message on main that release-please reads.
 # This check makes sure the title is a Conventional Commit, e.g. "feat(canvas): marquee select".
+#
+# It needs no action: the title comes from the event payload through an environment variable (never
+# interpolated into the script, so a hostile title can't inject shell), and a regex checks it. It
+# never checks out the PR's code, which is what keeps pull_request_target safe here.
 name: pr-title
 
 on:
   pull_request_target:
     types: [opened, edited, synchronize, reopened]
 
-permissions:
-  pull-requests: read
+permissions: {}
 
 jobs:
   conventional:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+      - name: Check the title is a Conventional Commit
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          types: |
-            feat
-            fix
-            perf
-            security
-            revert
-            deps
-            docs
-            refactor
-            test
-            ci
-            build
-            chore
-          requireScope: false
+          TITLE: ${{ github.event.pull_request.title }}
+        shell: bash
+        run: |
+          types='feat|fix|perf|security|revert|deps|docs|refactor|test|ci|build|chore'
+          re="^(${types})(\([a-z0-9._/-]+\))?!?: [^ ].*[^ ]$"
+          if [[ "$TITLE" =~ $re ]]; then
+            echo "ok: $TITLE"
+          else
+            echo "::error title=PR title::'$TITLE' is not a Conventional Commit. Use type(scope): summary, with type one of ${types//|/, }."
+            exit 1
+          fi

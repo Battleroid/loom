@@ -47,10 +47,10 @@
   <section aria-labelledby="ov-recent-h" class="loom-admin__section">
     <div class="loom-admin__sectionhead"><h2 id="ov-recent-h" class="loom-admin__h2">Recent activity</h2><a class="pb-link" href="/admin/audit">Open the audit log</a></div>
     <div class="pb-tablewrap loom-table">
-      <div class="pb-tablescroll" data-stack>
-        <table class="pb-table pb-table--compact" aria-labelledby="ov-recent-h">
-          <thead><tr><th scope="col" class="pb-num">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th></tr></thead>
-          <tbody>{{range $o.Recent}}<tr data-audit-row data-action="{{.Action}}">{{template "admin.audit.cells" .}}</tr>{{else}}<tr><td class="pb-table__empty" colspan="4">Nothing has happened yet.</td></tr>{{end}}</tbody>
+      <div class="pb-tablescroll">
+        <table class="pb-table pb-table--compact loom-recent" aria-labelledby="ov-recent-h" data-recent>
+          <thead><tr><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col" class="pb-num">When</th></tr></thead>
+          <tbody>{{range $o.Recent}}{{template "admin.recent.row" .}}{{else}}<tr><td class="pb-table__empty" colspan="4">Nothing has happened yet.</td></tr>{{end}}</tbody>
         </table>
       </div>
     </div>

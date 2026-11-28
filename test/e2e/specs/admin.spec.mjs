@@ -261,3 +261,73 @@ test("every admin section renders", async ({ page }) => {
   });
   expect(wide, "the admin panel overflows at phone width").toBe(false);
 });
+
+// The overview's "Recent activity" is a compact feed: rows like the audit log's (avatar and name, a scope token, a
+// target, a relative time) with every column no wider than its content, and a link into the full log.
+test("the overview's recent activity is a compact feed", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page, ADMIN);
+  await page.goto("/admin");
+  const feed = page.locator("[data-recent]");
+  const rows = feed.locator("tbody tr[data-recent-row]");
+  // Signing in logged an entry, so the feed is not empty; it never lists more than ten.
+  expect(await rows.count()).toBeGreaterThan(0);
+  expect(await rows.count()).toBeLessThanOrEqual(10);
+  await expect(page.getByRole("link", { name: "Open the audit log" })).toHaveAttribute("href", "/admin/audit");
+
+  // Every row: a scope token (not the old badge), an avatar and @name or "system", a target, no IP, no expansion.
+  await expect(feed.locator(".pb-badge")).toHaveCount(0);
+  for (const row of await rows.all()) {
+    await expect(row.locator(".pb-scope")).toHaveCount(1);
+    await expect(row.locator(".pb-scope b")).not.toBeEmpty();
+    await expect(row.locator(".pb-scope")).toHaveAttribute("data-audit-action", /^[\w.]+$/);
+    await expect(row.locator("td").nth(0)).toContainText(/@\S+|system/);
+    expect(await row.locator("td").count()).toBe(4); // who, action, target, when: no IP column
+    // The row links into the audit log: its actor, and its action on its day.
+    const hrefs = await row.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+    expect(hrefs.length).toBeGreaterThanOrEqual(2);
+    for (const h of hrefs) expect(h).toMatch(/^\/admin\/audit\?([\w.]+=[^&]*&)*actor=/);
+    expect(hrefs.some((h) => h.includes("action="))).toBe(true);
+  }
+  // Admin's own sign-in is on the list: an avatar, @name and a plain token for a sign-in.
+  const login_ = feed.locator('tr[data-recent-row][data-action="auth.login"][data-actor="' + ADMIN.username + '"]').first();
+  await expect(login_.locator(".pb-avatar")).toBeVisible();
+  await expect(login_.locator(".pb-scope b")).toHaveText("auth");
+  await expect(login_.locator(".pb-scope span")).toHaveText("login");
+  // The time becomes relative, with the exact UTC time as its tooltip.
+  const when = login_.locator("time.pb-reltime");
+  await expect(when).not.toHaveText(/^\d{4}-\d\d-\d\d/);
+  await expect(when).toHaveAttribute("datetime", /Z$/);
+  await expect(when).toHaveAttribute("data-tip", /UTC$/);
+
+  // No column is wider than its content needs (plus its padding and a few pixels): in particular the time stays narrow.
+  const fit = () => feed.evaluate((t) => {
+    const ths = [...t.querySelectorAll("thead th")];
+    return ths.map((th, i) => {
+      const cells = [...t.querySelectorAll("tbody tr[data-recent-row]")].map((tr) => tr.cells[i]);
+      const cs = getComputedStyle(cells[0]);
+      const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const content = Math.max(...cells.map((td) => {
+        const r = document.createRange();
+        r.selectNodeContents(td);
+        return r.getBoundingClientRect().width;
+      }));
+      return { name: th.textContent, width: th.getBoundingClientRect().width, need: content + pad };
+    });
+  });
+  for (const c of await fit()) {
+    if (c.name === "Target") continue; // takes the rest, cut with an ellipsis
+    expect(c.width, `${c.name} column is ${c.width}px for ${c.need}px of content`).toBeLessThanOrEqual(c.need + 6);
+  }
+  const whenCol = (await fit()).find((c) => c.name === "When");
+  expect(whenCol.width, "the time column").toBeLessThanOrEqual(150);
+
+  // One very long target can't stretch the table or widen another column: it is cut with an ellipsis.
+  const before = await fit();
+  await feed.locator("tbody tr[data-recent-row] td").nth(2).evaluate((td) => { td.textContent = "https://gitea.example.com/" + "very-long-path/".repeat(40); });
+  const after = await fit();
+  for (const i of [0, 1, 3]) expect(after[i].width, `${after[i].name} after a long target`).toBeLessThanOrEqual(before[i].width + 1);
+  const clipped = await page.locator(".loom-recent").evaluate((t) => t.closest(".pb-tablescroll").scrollWidth > t.closest(".pb-tablescroll").clientWidth + 1);
+  expect(clipped, "the feed scrolls sideways").toBe(false);
+  expect(await feed.locator("tbody tr[data-recent-row] td").nth(2).evaluate((td) => getComputedStyle(td).textOverflow)).toBe("ellipsis");
+});

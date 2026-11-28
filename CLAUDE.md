@@ -12,7 +12,7 @@ loom is a self-hosted, artistic vision board: projects hold boards, and each boa
 
 - **`cmd/loom-server`:** the server, plus admin CLI subcommands (`admin create-user`, `unfurl-check`, …).
 - **`internal/<pkg>`:** feature packages. Each one exposes `New(Deps)` and `Register(*web.Router)` and is wired in `internal/app`.
-- **`internal/web/templates`, `internal/web/static`:** templates and static files. The Patchbay kit is vendored in `static/vendor/patchbay`, pinned with hashes in `static/vendor/VENDOR.md`.
+- **`internal/web/templates`, `internal/web/static`:** templates and static files. The Patchbay kit is vendored in `static/vendor/patchbay`, pinned with hashes in `static/vendor/VENDOR.md`; its component guide and READMEs are vendored in `docs/dev/patchbay`.
 - **`web/canvas`:** the board canvas, a Preact + TS island. esbuild bundles it into `internal/web/static/canvas/` (gitignored, embedded by `go:embed`).
 - **`packages/docschema`:** the Yjs doc schema shared by the canvas and sync.
 - **`sync/`:** the Node sidecar, bundled with esbuild into `sync/dist/server.mjs`.
@@ -38,6 +38,8 @@ make vendor-patchbay KIT=../patchbay-ui-kit REF=<commit>
 - **Every route declares its access level.** Errors under `/api/` are JSON.
 - **SQLite:** tables are STRICT, and timestamps are INTEGER unix milliseconds. Writes go through `db.Tx`. Never hold a transaction across client I/O.
 - **Migrations** are numbered by milestone range (see contracts).
+- **Use kit components for UI.** The Patchbay component guide (`docs/dev/patchbay/COMPONENT-GUIDE.md`, and each `docs/dev/patchbay/components/<Name>/README.md`) is the reference for UI work: use the most fitting kit component rather than building custom UI.
+- **Keep the kit current.** At the start of a plan or session that touches UI, compare the pin in `static/vendor/VENDOR.md` with `git -C ../patchbay-ui-kit fetch && git -C ../patchbay-ui-kit log -1 origin/main`, and if it is behind, re-vendor with `make vendor-patchbay` (files, docs and hashes together) and check the kit's `CHANGELOG.md` for breaking renames.
 - **Kit:** `pbInit` only ever runs on DOM that templates own, never inside `#canvas-root`. Use the current kit names: `pb:` events, `data-pb-open`, `div.pb-field > label.pb-field__label`, `data-vars`.
 - **No network or published Docker ports in tests.** The real-network embed checks run only behind `LOOM_E2E_NET=1`.
 - **Mute** audio in automated browser tabs.

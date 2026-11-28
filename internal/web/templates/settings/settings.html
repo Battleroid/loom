@@ -11,7 +11,6 @@ password, two-factor, single sign-on.
 <div class="pb-settings loom-settings">
   <ul class="pb-settings__nav" data-section-nav>
     <li><a href="#settings-profile">Profile</a></li>
-    <li><a href="#settings-avatar">Profile picture</a></li>
     <li><a href="#settings-signin">Sign-in</a></li>
     {{if and .Data.PasswordLogin .Data.User.HasPassword}}<li><a href="#settings-password">Password</a></li>{{end}}
     {{if .Data.MFA.Available}}<li><a href="#settings-2fa">Two-factor</a></li>{{end}}
@@ -20,7 +19,8 @@ password, two-factor, single sign-on.
   <div class="pb-settings__main">
     <section id="settings-profile" aria-labelledby="settings-profile-h">
       <h2 id="settings-profile-h">Profile</h2>
-      <p>Your display name is what other people see on boards and in member lists.</p>
+      <p>Your photo and display name are what other people see on boards and in member lists.</p>
+      {{template "settings.avatar" .}}
       <form class="pb-fieldset" data-settings-profile>
         <div class="pb-fieldset__body pb-form">
           <div class="pb-field"><label class="pb-field__label" for="set-name">Display name</label><span class="pb-input"><input id="set-name" name="displayName" maxlength="64" autocomplete="nickname" value="{{.Data.DisplayName}}" placeholder="{{.Data.User.Username}}"></span><p class="pb-field__help">Leave it empty to use your username, {{.Data.User.Username}}.</p></div>
@@ -28,7 +28,6 @@ password, two-factor, single sign-on.
         <div class="pb-fieldset__foot"><span class="pb-foot__status" data-status-line></span><button type="submit" class="pb-btn pb-btn--primary">Save</button></div>
       </form>
     </section>
-    {{template "settings.avatar"}}
     {{template "settings.signin" .Data}}
     {{if and .Data.PasswordLogin .Data.User.HasPassword}}<section id="settings-password" aria-labelledby="settings-password-h">
       <h2 id="settings-password-h">Password</h2>

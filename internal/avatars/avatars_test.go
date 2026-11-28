@@ -545,10 +545,25 @@ func TestSettingsPageHasTheAvatarSection(t *testing.T) {
 	e := newEnv(t)
 	res, body := e.get(t, e.c, "/settings")
 	page := string(body)
-	if res.StatusCode != 200 || !strings.Contains(page, "data-avatar-settings") || !strings.Contains(page, "js/avatar-settings.js") {
+	if res.StatusCode != 200 || !strings.Contains(page, "data-avatar-edit") || !strings.Contains(page, `data-avatar-sync="[data-user-menu] [data-avatar]"`) || !strings.Contains(page, "js/avatar-settings.js") {
 		t.Fatalf("settings: %d", res.StatusCode)
 	}
 	if strings.Contains(page, " style=") {
 		t.Error("inline style")
+	}
+	// No picture yet: initials, Upload, and Remove hidden.
+	if !strings.Contains(page, "data-avatar-remove hidden") || !strings.Contains(page, "<span data-label>Upload photo</span>") {
+		t.Error("empty field: Remove should be hidden and the button read Upload photo")
+	}
+	// With one, the field shows the 256 px picture (no data-avatar-img, which
+	// js/avatar.js would replace) and the header the 64 px one.
+	av := e.ok(t, pngOf(t, banded(300, 300, 255)))
+	_, body = e.get(t, e.c, "/settings")
+	page = string(body)
+	if !strings.Contains(page, `<img src="`+av.URL256+`" alt="">`) || strings.Contains(page, "data-avatar-remove hidden") || !strings.Contains(page, "<span data-label>Change photo</span>") {
+		t.Error("field with a picture: want the 256 px image, Change photo and Remove")
+	}
+	if !strings.Contains(page, `<img src="`+av.URL+`" alt="" loading="lazy"`) {
+		t.Error("header: want the 64 px image")
 	}
 }
