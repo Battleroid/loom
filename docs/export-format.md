@@ -104,7 +104,7 @@ Every check runs before anything is written. Any failure refuses the whole archi
   - `manifest.json`, `media.json` and `unfurls.json`: 16 MiB each.
   - `doc.json`: 50 MiB, the sidecar's document cap; `doc.bin`: 64 MiB.
   - Before a `doc.json` is decoded it is walked as a token stream, and refused past: 4,000,000 keys, values and brackets in all; 64 keys in any object but the `nodes` and `edges` maps; 1,024 items in a list; 32 levels of nesting; 1 KiB per key; 1 MiB per string, except a node's `text` (32 MiB); 1 MiB for one node's or edge's encoded `data` or `style`. These bound the heap an import needs, whatever the bytes are, and are well above what the canvas writes.
-  - One unfurl asset: 5 MiB for an image or icon, `LOOM_MAX_UNFURL_VIDEO` for a video, as for a fetch.
+  - One unfurl asset: 5 MiB for an image or icon, `LOOM_MAX_UNFURL_VIDEO` for a video, as for a fetch. One preview: at most 9 assets and 25 MiB plus `LOOM_MAX_UNFURL_VIDEO` in all.
   - At most 1,000 boards, and 50,000 nodes and 50,000 edges per doc.
   - The rebuilt Yjs state of a board: at most 50 MiB, the sidecar's document cap.
 - **The manifest.**
@@ -123,7 +123,7 @@ Every check runs before anything is written. Any failure refuses the whole archi
 
   docschema's `fromJSON` would silently skip an invalid node, so the importer refuses the archive rather than lose content without a word. A `schema` above 1 is refused.
 - **Media and previews.**
-  - Media rows must name a listed board, and the media on any one board must fit `LOOM_MAX_BOARD_BYTES`.
+  - Media rows must name a listed board, and the media on any one board, plus the assets of every preview the import creates (any board may show them all), must fit `LOOM_MAX_BOARD_BYTES`.
   - Previews must have a URL that `unfurl.Classify` accepts and a known status.
   - An asset must sniff as a type the re-hoster accepts: JPEG, PNG, GIF, WebP or AVIF for images, plus ICO for icons; MP4 or WebM for video.
   - Every `/u/…` path in a preview must name one of its own assets.

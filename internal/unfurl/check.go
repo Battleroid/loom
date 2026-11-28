@@ -26,7 +26,7 @@ func Check(ctx context.Context, g Getter, metaToken string, maxVideo int64, raw 
 	d := f.Fetch(ctx, t)
 	probe := func(kind, u string, alts []string) {
 		for _, src := range append([]string{u}, alts...) {
-			req := netguard.Request{URL: src, Max: netguard.MaxImage}
+			req := netguard.Request{URL: src, Max: maxAssetImage}
 			if kind == "video" {
 				req = netguard.Request{URL: src, Max: maxVideo, Timeout: videoTimeout}
 			}
