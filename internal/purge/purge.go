@@ -4,11 +4,15 @@
 // mistake can still be undone by hand; after the retention the board goes
 // with its doc, updates, refs, links, members and media rows, every media
 // blob no other board uses, and the link previews only it showed
-// (docs/contracts.md, "Media", Storage and GC).
+// (docs/contracts.md, "Media", Storage and GC). A deleted project
+// (DELETE /api/projects/{p}) goes the same way: its boards are purged like
+// any other, and then the project row, with its members, once it has been
+// deleted that long and no board is left in it.
 package purge
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 	"time"
 
@@ -52,7 +56,7 @@ func New(d Deps) *Purger {
 }
 
 // Stats counts what one sweep did.
-type Stats struct{ Boards, Media, Blobs, Unfurls int }
+type Stats struct{ Projects, Boards, Media, Blobs, Unfurls int }
 
 // Run sweeps every Interval until ctx ends. With no retention it does
 // nothing.
@@ -72,13 +76,14 @@ func (p *Purger) Run(ctx context.Context) {
 				p.d.Log.ErrorContext(ctx, "board purge", "err", err)
 			}
 			if st != (Stats{}) {
-				p.d.Log.InfoContext(ctx, "board purge", "boards", st.Boards, "media", st.Media, "blobs", st.Blobs, "unfurls", st.Unfurls)
+				p.d.Log.InfoContext(ctx, "board purge", "projects", st.Projects, "boards", st.Boards, "media", st.Media, "blobs", st.Blobs, "unfurls", st.Unfurls)
 			}
 		}
 	}
 }
 
-// Sweep purges every board deleted at least Retention ago.
+// Sweep purges every board deleted at least Retention ago, then every
+// project deleted that long ago that has no boards left.
 func (p *Purger) Sweep(ctx context.Context) (Stats, error) {
 	var st Stats
 	if p.d.Retention <= 0 {
@@ -124,5 +129,17 @@ func (p *Purger) Sweep(ctx context.Context) (Stats, error) {
 			return st, err
 		}
 	}
-	return st, nil
+	// A project goes only once its boards have (each with its media), so
+	// the cascade from projects never takes a board the purge skipped.
+	err = p.d.DB.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE deleted_at IS NOT NULL AND deleted_at <= ?
+			AND NOT EXISTS (SELECT 1 FROM boards b WHERE b.project_id = projects.id)`, cut)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		st.Projects = int(n)
+		return nil
+	})
+	return st, err
 }
