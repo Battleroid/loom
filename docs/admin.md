@@ -19,7 +19,7 @@ The overview shows:
 - **Counts:** active users (with admins and disabled accounts), live and archived projects, boards in live projects, and pending invites.
 - **Storage:** uploaded media and link previews (each stored file counted once, however many boards use it) and the SQLite database.
 - **System:** the version and commit, whether SMTP is configured, and whether single sign-on is on.
-- **Recent activity:** the last eight audit entries.
+- **Recent activity:** the last ten audit entries as a compact list. Each row has the actor (avatar and `@name`, or `system`), the action as a scope token (`invite | create`, red for removals and failures), the target cut to one line, and the time (relative, with the exact UTC time on hover). It leaves out the IP and the details. The actor links to the audit log filtered to them, and the time to the log filtered to that entry's action, actor and day. **Open the audit log** shows everything.
 
 With SMTP configured, **Send test email** sends one message to your own account's address. If your account has no email address, the button is disabled. The test is limited to 3 a minute and is audited as `mail.test`, with whether it worked.
 

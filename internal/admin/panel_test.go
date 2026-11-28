@@ -368,3 +368,49 @@ func TestAuditTableDetails(t *testing.T) {
 		t.Error("raw JSON escaped into the page as text")
 	}
 }
+
+// The overview's recent activity is a compact feed: the newest ten entries, each with a scope token for its action
+// (red for removals), the actor and the time linking into the audit log, and neither an IP nor an old badge.
+func TestOverviewRecentActivity(t *testing.T) {
+	s := server(t)
+	root := s.CreateUser(t, "root", auth.RoleAdmin)
+	rc := s.SignIn(t, root.ID)
+	st := s.App.Accounts.Store()
+	ctx := context.Background()
+	for i := 0; i < 12; i++ {
+		if err := st.Audit(ctx, accounts.AuditEntry{ActorUserID: root.ID, IP: "192.0.2.77", Action: "invite.create", Target: "invite:aaaaaaaaaaaaaaaa"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, e := range []accounts.AuditEntry{
+		{Action: "board.delete", Target: "board:bbbbbbbbbbbbbbbb"},
+		{Action: "auth.login_failed", Details: map[string]any{"username": "x"}},
+	} {
+		if err := st.Audit(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, body := testutil.Do(t, rc, s.Request(t, "GET", "/admin", nil))
+	if n := strings.Count(body, "data-recent-row"); n != 10 {
+		t.Errorf("recent rows: %d, want 10", n)
+	}
+	for _, want := range []string{
+		`<b>invite</b><span>create</span>`,                                // the scope token, as admin.js draws it
+		`pb-scope loom-audit__scope pb-scope--admin" data-access="write"`, // a removal is red
+		`<b>auth</b><span>login failed</span>`,                            // underscores read as spaces
+		`href="/admin/audit?actor=-"`,                                     // system: entries with no actor
+		`href="/admin/audit?actor=root"`,                                  // an actor's entries
+		`href="/admin/audit?action=board.delete&amp;actor=-&amp;from=`,    // one entry: its action, actor and day
+		`class="pb-reltime" datetime=`,                                    // relative once the kit runs
+		`class="pb-avatar pb-avatar--sm loom-avatar" data-avatar data-name="root"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("overview lacks %s", want)
+		}
+	}
+	for _, bad := range []string{"192.0.2.77", `class="pb-badge"`, "data-audit-row"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("overview has %s", bad)
+		}
+	}
+}
