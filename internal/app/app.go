@@ -214,7 +214,11 @@ func (a *App) Run(ctx context.Context) {
 	go a.Share.Run(ctx)
 	go a.Purge.Run(ctx)
 	if q, ok := a.Mail.(*mail.Queue); ok {
-		go q.Run(ctx)
+		// Run returns once the queue has made its last try at what is left, so
+		// shutdown waits for it, as it does for the session flush.
+		mailDone := make(chan struct{})
+		go func() { q.Run(ctx); close(mailDone) }()
+		defer func() { <-mailDone }()
 	}
 	a.Accounts.Run(ctx)
 }

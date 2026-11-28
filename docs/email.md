@@ -1,6 +1,6 @@
 # Email
 
-loom can send email: board share links, a note when someone is added to a board, and (from the admin screens) site invitations and a test message. It is off until you give it an SMTP server, and while it is off every email option in the interface is hidden. Nothing else in loom depends on mail: share links, sign-in and invitations by link all work without it.
+loom can send email: board share links and a note when someone is added to a board. The same sender is what the admin screens use for site invitations and a test message. It is off until you give it an SMTP server, and while it is off every email option in the interface is hidden. Nothing else in loom depends on mail: share links, sign-in and invitations by link all work without it.
 
 ## Setting it up
 
@@ -43,8 +43,8 @@ Mail is sent from the address in `LOOM_SMTP_FROM`. Set up SPF and DKIM for its d
 |---|---|
 | **A shared board** with a link | A board owner uses **Email this link** in the Share dialog. |
 | **A shared board** with a link to the board | A board owner adds a person and leaves **Notify them by email** checked. |
-| **An invitation** to loom | A site admin invites someone from the admin screens. |
-| **A test message** | An admin presses **Send test email** on the settings page. |
+| **An invitation** to loom | A site admin invites someone by email (the admin screens). |
+| **A test message** | An admin sends a test email to check the settings (the admin screens). |
 
 Each message is plain text with a simple HTML version, in loom's quiet style. Everything a person typed (names, board names, notes) is escaped in the HTML.
 

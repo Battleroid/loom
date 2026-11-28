@@ -301,4 +301,13 @@ func TestNotifyMember(t *testing.T) {
 	if n := len(fake.Sent()); n != share.MailPerHour {
 		t.Errorf("%d sent, want %d", n, share.MailPerHour)
 	}
+	// With the allowance spent, the answer is the same for a person with an
+	// address and one without: it cannot be used to find out who has one.
+	e.s.CreateUser(t, "noaddr", auth.RoleUser)
+	userWithEmail(t, e, "hasaddr", "hasaddr@example.com")
+	_, none := add("noaddr", "viewer", true)
+	_, has := add("hasaddr", "viewer", true)
+	if none["notifyError"] == nil || none["notifyError"] != has["notifyError"] {
+		t.Errorf("answers differ once the allowance is spent: %v vs %v", none["notifyError"], has["notifyError"])
+	}
 }

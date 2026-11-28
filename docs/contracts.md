@@ -351,7 +351,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
 
 - **Creating.** `POST /api/boards/{id}/links {"kind","label"?,"expiresIn"?: seconds, 0 or absent for never}` returns `201 {"link":Link,"url":"https://…/s/<token>"}`.
 - **Emailing** (owners; `docs/email.md`). `POST /api/boards/{id}/links/{linkId}/email {"token","to":[address],"note"?}` sends the link to each address in a message of its own and returns `200 {"sent":n}`. `token` is the part of the URL after `/s/`, in the body so request logs never see it: the server stores only a fingerprint, so only the page that just made the link has it. The server finds the link by that token, requires it to be live and to be `{linkId}` on this board (`404` otherwise), and builds the URL itself, never from caller text. `422` for no address, a bad address (a bare `local@domain` only), more than 10 addresses or a note over 500 characters; `409` while mail is off; `503` when the send queue is full; `429` (with `Retry-After`) past 20 share emails an hour per user, counted per recipient and shared with member notices (recipients that could not be queued are not counted). It is audited as `link.email` (`{link, kind, to}`).
-- `GET /api/boards/{id}/links` and `GET|POST …/members` also carry `"mail": true|false`: whether the share dialog shows its email options.
+- `GET /api/boards/{id}/links` and the board members routes (`GET|POST|PUT|DELETE /api/boards/{id}/members…`; not the project ones) also carry `"mail": true|false`: whether the share dialog shows its email options.
 - **Revoking.** `DELETE /api/boards/{id}/links/{linkId}` returns `204`.
 
 **Boards and projects:**

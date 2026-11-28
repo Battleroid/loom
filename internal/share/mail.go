@@ -226,16 +226,21 @@ func (s *Service) notifyMember(r *http.Request, b *access.Board, userID string, 
 		return ""
 	}
 	const failed = "They were added, but the email could not be sent."
+	// The allowance comes first and is spent or refunded the same way for
+	// everyone, so the answer (the limit sentence included) is the same
+	// whether or not the person has an address.
+	if ok, wait := s.takeMail(p.UserID, 1); !ok {
+		return "They were added, but you've sent as many emails as allowed for now. Try again in " + waitWords(wait) + "."
+	}
 	addr, err := s.userEmail(ctx, userID)
 	if err != nil {
+		s.refundMail(p.UserID, 1)
 		s.d.Log.WarnContext(ctx, "member email lookup", "err", err)
 		return failed
 	}
 	if addr == "" {
+		s.refundMail(p.UserID, 1)
 		return ""
-	}
-	if ok, wait := s.takeMail(p.UserID, 1); !ok {
-		return "They were added, but you've sent as many emails as allowed for now. Try again in " + waitWords(wait) + "."
 	}
 	board, project, err := s.boardNames(ctx, b.ID)
 	if err != nil {
