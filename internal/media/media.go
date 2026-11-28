@@ -33,12 +33,17 @@ import (
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/auth"
 	"github.com/Battleroid/loom/internal/db"
+	"github.com/Battleroid/loom/internal/ratelimit"
 	"github.com/Battleroid/loom/internal/web"
 )
 
 // FilenameHeader carries the upload's original name, percent-encoded
 // (encodeURIComponent). A header, not the query: proxies log query strings.
 const FilenameHeader = "X-Filename"
+
+// NoThumbHeader marks a /thumb 404 for an image that exists but has no
+// thumbnail (too large or too costly to decode), as against a missing one.
+const NoThumbHeader = "X-Loom-No-Thumb"
 
 // Flusher asks the sync sidecar to write a fresh snapshot of a board, so
 // doc_refs is current (syncclient.Client).
@@ -63,6 +68,12 @@ type Deps struct {
 	GCInterval  time.Duration // default 1 h
 	OrphanGrace time.Duration // default 7 days
 	MinAge      time.Duration // default 24 h
+
+	// ThumbBudget is the most one thumbnail decode may take (default
+	// 20 s); past it the image keeps no thumbnail.
+	ThumbBudget time.Duration
+	// UploadLimit is the per-user upload limiter. nil: 120 a minute, burst 120.
+	UploadLimit *ratelimit.Limiter
 }
 
 // Service is the media feature.
@@ -90,6 +101,12 @@ func New(d Deps) *Service {
 	}
 	if d.MinAge <= 0 {
 		d.MinAge = 24 * time.Hour
+	}
+	if d.ThumbBudget <= 0 {
+		d.ThumbBudget = 20 * time.Second
+	}
+	if d.UploadLimit == nil {
+		d.UploadLimit = ratelimit.New(120, time.Minute, 120)
 	}
 	return &Service{d: d, blobs: blobs{dir: d.FilesDir + string(os.PathSeparator) + "media"}, thumbs: make(chan struct{}, 2)}
 }
@@ -158,6 +175,12 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.ContentLength > s.d.MaxUpload {
 		s.tooLarge(w, r)
+		return
+	}
+	// Each upload may cost a full decode for its thumbnail (C1).
+	if ok, wait := s.d.UploadLimit.Allow("upload:" + auth.FromContext(r.Context()).UserID); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		s.d.Errors.Error(w, r, http.StatusTooManyRequests, "Too many uploads at once. Try again in a minute.")
 		return
 	}
 	n, err := used(r.Context(), s.d.DB.R, boardID)
@@ -267,21 +290,86 @@ func (s *Service) probe(ctx context.Context, tmp, sha string, head []byte, name 
 		return p, nil
 	}
 	p.w, p.h = info.W, info.H
-	if needsThumb(info) {
-		s.thumbs <- struct{}{}
-		p.thumbTmp = tmp + ".thumb"
-		p.thumbMime, err = makeThumb(tmp, p.mime, info, p.thumbTmp)
-		<-s.thumbs
+	if needsThumb(info) && s.worthDecoding(ctx, tmp, p.mime, info) {
+		p.thumbTmp, p.thumbMime, err = s.thumbnail(ctx, tmp, p.mime, info)
+		if ctx.Err() != nil {
+			return probed{}, ctx.Err()
+		}
 		if err != nil {
-			// The header decoded but the pixels did not: still shown by the
-			// browser if it can, with no thumbnail.
+			// The header decoded but the pixels did not (or not in time):
+			// still shown by the browser if it can, with no thumbnail.
 			s.d.Log.WarnContext(ctx, "media: thumbnail", "err", err)
-			p.thumbMime = ""
-			_ = os.Remove(p.thumbTmp)
-			p.thumbTmp = ""
+			p.thumbTmp, p.thumbMime = "", ""
 		}
 	}
 	return p, nil
+}
+
+// worthDecoding says whether an image may be decoded for a thumbnail:
+// within the pixel and memory caps, and for a JPEG, a scan count and decode
+// work its markers show are sane (C1). Otherwise it keeps no thumbnail.
+func (s *Service) worthDecoding(ctx context.Context, tmp, mime string, info imageInfo) bool {
+	if !decodable(info) {
+		return false
+	}
+	if mime == "image/jpeg" {
+		scans, work, blocks, err := jpegCost(tmp)
+		if errors.Is(err, errJPEGCost) {
+			s.d.Log.WarnContext(ctx, "media: jpeg too costly to thumbnail", "scans", scans, "work", work, "blocks", blocks)
+			return false
+		}
+	}
+	return true
+}
+
+// errThumbTime means the decode ran out of ThumbBudget.
+var errThumbTime = errors.New("media: thumbnail took too long")
+
+// thumbnail makes the thumbnail under the decode semaphore and within
+// ThumbBudget. Waiting for a slot ends with ctx. A decode past the budget
+// is abandoned: its goroutine keeps the slot until it really stops (so
+// abandoned decodes never pile up past the semaphore) and removes its own
+// output.
+func (s *Service) thumbnail(ctx context.Context, tmp, mime string, info imageInfo) (string, string, error) {
+	select {
+	case s.thumbs <- struct{}{}:
+	case <-ctx.Done():
+		return "", "", ctx.Err()
+	}
+	dctx, cancel := context.WithTimeout(ctx, s.d.ThumbBudget)
+	dst := tmp + ".thumb"
+	type result struct {
+		typ string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		defer func() { <-s.thumbs }()
+		typ, err := makeThumb(dctx, tmp, mime, info, dst)
+		done <- result{typ, err}
+	}()
+	select {
+	case r := <-done:
+		cancel()
+		if r.err != nil {
+			_ = os.Remove(dst)
+			if dctx.Err() != nil && ctx.Err() == nil {
+				r.err = errThumbTime
+			}
+			return "", "", r.err
+		}
+		return dst, r.typ, nil
+	case <-dctx.Done():
+		go func() {
+			<-done
+			cancel()
+			_ = os.Remove(dst)
+		}()
+		if ctx.Err() != nil {
+			return "", "", ctx.Err()
+		}
+		return "", "", errThumbTime
+	}
 }
 
 // commit places the blob and inserts the row, under blobMu.
@@ -404,8 +492,15 @@ func (s *Service) serveThumb(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case m.Kind == KindImage && m.ThumbMime != "":
 		s.serveFile(w, r, s.blobs.thumb(m.SHA), m.ThumbMime, `"`+m.SHA+`.t"`, thumbName(m.Name, m.ThumbMime), true)
-	case m.Kind == KindImage:
+	case m.Kind == KindImage && standsIn(m):
 		s.serveFile(w, r, s.blobs.path(m.SHA), m.Mime, `"`+m.SHA+`"`, m.Name, true)
+	case m.Kind == KindImage:
+		// Too large (or too costly) for a thumbnail: never the original in
+		// its place, which every viewer would download at every zoom (C4).
+		// The canvas shows a "large image" card and loads /m/{id} on a click.
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set(NoThumbHeader, "large")
+		http.Error(w, "No thumbnail.", http.StatusNotFound)
 	default:
 		w.Header().Set("Cache-Control", "no-store")
 		http.Error(w, "Not found.", http.StatusNotFound)
@@ -505,4 +600,19 @@ func humanSize(n int64) string {
 		i++
 	}
 	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64) + " " + units[i]
+}
+
+// maxStandIn is the largest original /thumb serves for an image that has no
+// thumbnail but would need one (one the server can't decode, such as an
+// animated WebP).
+const maxStandIn = 16 << 20
+
+// standsIn reports whether an image without a thumbnail is served as its
+// own: small enough not to need one, or within the decode caps and small
+// on disk. Anything bigger is a 404 on /thumb (C4).
+func standsIn(m *Media) bool {
+	if max(m.W, m.H) <= ThumbSize {
+		return true
+	}
+	return int64(m.W)*int64(m.H) <= maxPixels && m.Size <= maxStandIn
 }

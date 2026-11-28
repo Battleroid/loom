@@ -369,7 +369,7 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-presence-avatar]` | canvas | One person in the avatar strip (all of a user's tabs collapse into one), with `data-user-id`; `data-muted` when every client of theirs has sharing off. Click to jump to and follow their view: the follower centres on the world point in `PresenceState.view.center` (the middle of their viewport) at their zoom, so screens of different sizes line up. |
 | `[data-presence-toggle=show-others\|share-mine]` | canvas | The two activity switches (`input.pb-switch`), in the popover opened by `[data-presence-settings]` |
 | `[data-tool=media]` | canvas | Toolbar "add media": opens a file picker (`input[type=file][data-media-input]`) |
-| `[data-media-id]` | canvas | Inside a media node, once uploaded: the id `/m/{id}` serves. `data-media-state` is `uploading`, `ready` or `missing`. |
+| `[data-media-id]` | canvas | Inside a media node, once uploaded: the id `/m/{id}` serves. `data-media-state` is `uploading`, `ready`, `missing`, or `large` (an image with no thumbnail; its `[data-media-load]` button loads the original). |
 | `[data-view-only]` | Go | "View only" badge in `#board-chrome` (viewers and guests). It follows the live role: `js/board.js` watches `#canvas-root[data-role]`, which the canvas rewrites from every ticket, and adds or removes the badge (and the `.loom-chrome__role` label) without a reload. The canvas shows no badge of its own. |
 | `button[data-share-open]` | Go | Share button in `#board-chrome`, opening `dialog#share-dialog`. Signed-in callers always get both; the button is `hidden` unless the live role is `owner` (`js/board.js`, as above) |
 | `form[data-form=join]` with `button[data-join]`, `a[data-join-cancel]` | Go | An edit link's "Join … as an editor?" page (`GET /s/{token}`) |
@@ -412,7 +412,7 @@ Canvas notes for e2e:
 
 **Upload.** `POST /api/boards/{id}/media` takes the file itself as the request body (not a form; `multipart/form-data` gets `415`). Its original name goes in the `X-Filename` header, percent-encoded (`encodeURIComponent`), never in the query, because proxies log query strings. The client's `Content-Type` is ignored.
 - `201` with `{"id","kind","mime","size","w","h","name","url":"/m/{id}","thumb":"/m/{id}/thumb"|""}`.
-- `400` for an empty or interrupted body, `401`/`403`/`404` as for any board route, and `413` when the file passes `LOOM_MAX_UPLOAD` or the board's media would pass `LOOM_MAX_BOARD_BYTES`.
+- `400` for an empty or interrupted body, `401`/`403`/`404` as for any board route, `413` when the file passes `LOOM_MAX_UPLOAD` or the board's media would pass `LOOM_MAX_BOARD_BYTES`, and `429` (with `Retry-After`) past 120 uploads a minute per user.
 
 **Kinds.** The server classifies the first 512 bytes by magic number, and never by the name or the declared type:
 - `image`: PNG, JPEG, GIF and WebP whose header also decodes. `w`/`h` are the displayed size, after JPEG EXIF orientation.
@@ -422,7 +422,7 @@ Canvas notes for e2e:
 
 `w` and `h` are `0` for everything but images. The canvas sizes video from `loadedmetadata`.
 
-**Thumbnails.** Every image has a `thumb` URL. An image larger than 512 px on its long side gets a thumbnail that fits a 512 px box. It is a JPEG, or a PNG when the image has transparency; a GIF's is its first frame. A smaller image (or one over 40 MP) has none, and `/thumb` serves the original. Other kinds have `thumb: ""`, and `/thumb` is `404`.
+**Thumbnails.** Every image has a `thumb` URL. An image larger than 512 px on its long side gets a thumbnail that fits a 512 px box. It is a JPEG, or a PNG when the image has transparency; a GIF's is its first frame. A smaller image has none, and `/thumb` serves the original. So does an image the server can't decode but that is within 40 MP and 16 MiB (an animated WebP). An image with no thumbnail beyond that, too large to decode (over 40 MP, or over about 160 MB of decoded pixels, as a 16-bit PNG over 20 MP), too costly (a JPEG with more than 100 scans, or whose scans decode more than 12 times its blocks), or whose decode failed or ran past 20 s, gets `404` with `X-Loom-No-Thumb: large` on `/thumb`, never the original; the canvas then shows a "large image" card that loads `/m/{id}` on a press. Such an image keeps no thumbnail for good, also when the same bytes are uploaded again. Other kinds have `thumb: ""`, and `/thumb` is a plain `404`. At most two thumbnails decode at once, server-wide; waiting for a slot ends with the request.
 
 **Serving.** `GET /m/{id}` and `GET /m/{id}/thumb` need viewer or above on the media's board. Anyone else, signed in or not, gets a plain `404`, never a sign-in redirect.
 - Responses carry `Content-Security-Policy: sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'`, plus `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer`.

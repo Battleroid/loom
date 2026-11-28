@@ -2,9 +2,11 @@ package media
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"image"
+	"image/color"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
@@ -16,17 +18,42 @@ import (
 )
 
 // Thumbnails fit in a ThumbSize box. Images no larger than that get none;
-// /m/{id}/thumb then serves the original.
+// /m/{id}/thumb then serves the original. A larger image without one (too
+// big or too costly to decode, or its decode failed) gets a 404 there.
 const ThumbSize = 512
 
-// maxPixels caps what the server decodes for a thumbnail (about 160 MB of
-// RGBA). Bigger images are still images, with no thumbnail.
-const maxPixels = 40_000_000
+// maxPixels and maxDecodeBytes cap what the server decodes for a thumbnail:
+// 40 MP, and about 160 MB for the decoded pixels (a 16-bit PNG takes 8 bytes
+// a pixel, so it gets half the pixels). Bigger images are still images,
+// with no thumbnail.
+const (
+	maxPixels      = 40_000_000
+	maxDecodeBytes = 160_000_000
+)
 
 // imageInfo is what probeImage read from an image's header.
 type imageInfo struct {
 	W, H   int // as displayed: after EXIF orientation
 	orient int // EXIF orientation 1-8 (JPEG only; 1 otherwise)
+	bpp    int // bytes a decoded pixel takes
+}
+
+// bytesPerPixel is what the decoder allocates per pixel for model.
+func bytesPerPixel(m color.Model) int {
+	switch m {
+	case color.RGBA64Model, color.NRGBA64Model:
+		return 8
+	case color.Gray16Model:
+		return 2
+	case color.GrayModel, color.AlphaModel:
+		return 1
+	case color.YCbCrModel:
+		return 3 // 4:4:4 at most
+	}
+	if _, ok := m.(color.Palette); ok {
+		return 1
+	}
+	return 4
 }
 
 func decodeConfig(r io.Reader, mime string) (image.Config, error) {
@@ -74,7 +101,7 @@ func probeImage(file, mime string) (imageInfo, error) {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return imageInfo{}, errors.New("media: empty image")
 	}
-	info := imageInfo{W: cfg.Width, H: cfg.Height, orient: 1}
+	info := imageInfo{W: cfg.Width, H: cfg.Height, orient: 1, bpp: bytesPerPixel(cfg.ColorModel)}
 	if mime == "image/jpeg" {
 		if _, err := f.Seek(0, io.SeekStart); err != nil {
 			return imageInfo{}, err
@@ -89,20 +116,29 @@ func probeImage(file, mime string) (imageInfo, error) {
 	return info, nil
 }
 
-// needsThumb reports whether an image this size gets a thumbnail.
+// needsThumb reports whether an image this size is too large to be its own
+// thumbnail.
 func needsThumb(info imageInfo) bool {
-	return max(info.W, info.H) > ThumbSize && info.W*info.H <= maxPixels
+	return max(info.W, info.H) > ThumbSize
+}
+
+// decodable reports whether a thumbnail of an image this size may be made.
+func decodable(info imageInfo) bool {
+	px := int64(info.W) * int64(info.H)
+	return px <= maxPixels && px*int64(max(info.bpp, 1)) <= maxDecodeBytes
 }
 
 // makeThumb writes a thumbnail of file (an image of type mime) to dst and
 // returns its type: PNG when the image has transparency, else JPEG. It uses
 // CatmullRom resampling and applies the EXIF orientation.
-func makeThumb(file, mime string, info imageInfo, dst string) (string, error) {
+func makeThumb(ctx context.Context, file, mime string, info imageInfo, dst string) (string, error) {
 	f, err := os.Open(file) // #nosec G304 -- our own temp file
 	if err != nil {
 		return "", err
 	}
-	src, err := decode(f, mime)
+	// The decoders read as they go, so a deadline stops a slow decode at
+	// its next read.
+	src, err := decode(ctxReader{ctx: ctx, r: f}, mime)
 	_ = f.Close()
 	if err != nil {
 		return "", err
@@ -251,4 +287,17 @@ func tiffOrientation(t []byte) int {
 		}
 	}
 	return 1
+}
+
+// ctxReader fails its reads once ctx is done.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
