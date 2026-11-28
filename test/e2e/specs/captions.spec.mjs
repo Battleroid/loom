@@ -245,14 +245,13 @@ test("screenshots: each style over a busy image, and a link card with a note", a
   });
   await home();
   const notes = [
-    "Morning light through the **old orchard**: the last frame before the fog rolled in from the bay.",
+    "Morning light through the *old orchard*: the last frame before the fog rolled in from the bay.",
     "Use the stripe band as the *rug* palette.",
     "Shot on the 14th, north field. The white sky is blown out on purpose; keep it for the print.",
   ];
   for (let i = 0; i < 3; i++) await addNote(page, page.locator(`[data-node-id="${ids[i]}"]`), notes[i]);
-  // Markdown-lite renders as DOM: the bold run is a <strong>.
-  const strong = page.locator(`[data-node-id="${ids[0]}"] [data-caption] strong`);
-  await expect(strong).toHaveText("old orchard");
+  // Markdown-lite renders as DOM: the italic run is an <em>.
+  await expect(page.locator(`[data-node-id="${ids[0]}"] [data-caption] em`)).toHaveText("old orchard");
   const node = (i) => page.locator(`[data-node-id="${ids[i]}"]`);
   await select(page, node(1));
   await action(page, "caption-style-solid").click();
@@ -261,7 +260,7 @@ test("screenshots: each style over a busy image, and a link card with a note", a
   await action(page, "caption-style-below").click();
   await expect.poll(async () => (await rec(page, ids[2])).data.captionH ?? 0).toBeGreaterThan(20);
 
-  await addNote(page, card, "Palette for the **lobby** mural. Ask Sam about licensing before we print.");
+  await addNote(page, card, "Palette for the *lobby* mural. Ask Sam about licensing before we print.");
   await expect(card.locator("[data-caption=below]")).toBeVisible();
   await expect.poll(async () => (await rec(page, lid)).data.captionH ?? 0).toBeGreaterThan(20);
 
@@ -282,5 +281,13 @@ test("screenshots: each style over a busy image, and a link card with a note", a
 
   // Card level of detail: only a small mark that a note is there.
   await page.evaluate(() => window.__loomCanvas.ui.view.set({ x: 640, y: 450, zoom: 0.3 }));
+  await expect(page.locator("[data-caption-badge]")).toHaveCount(4);
+  await expect(page.locator("[data-caption]")).toHaveCount(0);
+  // Editing still works out there: the editor stays mounted while in use, and Escape leaves it.
+  await select(page, node(1));
+  await action(page, "caption-edit").click();
+  await expect(node(1).locator("[data-caption-editor]")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-caption-editor]")).toHaveCount(0);
   await expect(page.locator("[data-caption-badge]")).toHaveCount(4);
 });

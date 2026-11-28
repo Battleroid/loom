@@ -323,7 +323,8 @@ function Captioned({ Inner, props }: { Inner: ComponentType<NodeProps>; props: N
     };
   }, [text, below, has, editing]);
 
-  const card = lod === "card";
+  // An editor stays mounted while it is in use, even below the card zoom, so it can always be left (blur, Escape).
+  const card = lod === "card" && !editing;
   const shown = !!text && (has || editing);
 
   // A "below" block nobody has measured into the doc yet (no captionH) still gets its room on this client: its
