@@ -489,6 +489,10 @@ func (s *Service) serveThumb(w http.ResponseWriter, r *http.Request) {
 	if m == nil {
 		return
 	}
+	s.sendThumb(w, r, m)
+}
+
+func (s *Service) sendThumb(w http.ResponseWriter, r *http.Request, m *Media) {
 	switch {
 	case m.Kind == KindImage && m.ThumbMime != "":
 		s.serveFile(w, r, s.blobs.thumb(m.SHA), m.ThumbMime, `"`+m.SHA+`.t"`, thumbName(m.Name, m.ThumbMime), true)

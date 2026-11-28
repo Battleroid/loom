@@ -1,0 +1,24 @@
+/* The library page (templates/library/library.html). Layout only: every
+   part is a kit component (StorageBar, Segmented, MediaList, Dialog). */
+.loom-lib__storage {
+  margin-block-end: var(--space-5);
+  max-inline-size: 28rem;
+}
+.loom-lib__filters {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+.loom-lib__search {
+  flex: 1 1 14rem;
+  max-inline-size: 22rem;
+}
+.loom-lib__pages {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-start: var(--space-5);
+}
+.loom-lib__pages > :only-child {
+  margin-inline-start: auto;
+}
