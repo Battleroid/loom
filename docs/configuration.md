@@ -88,6 +88,13 @@ The sidecar reads its own variables; they are listed here so one page has the wh
 | `LOOM_PUBLIC_URL`, `LOOM_SYNC_SECRET` | | The same values as loom's. |
 | `LOOM_INTERNAL_URL` | `http://loom:8081` | loom's internal listener. |
 | `SYNC_LISTEN` / `SYNC_INTERNAL_LISTEN` | `:1234` / `:1235` | WebSocket and internal listeners. |
+| `SYNC_MEMORY_BUDGET_MB` | `512` | Estimated heap, in MiB, for all the boards held in memory. Past it, idle boards are unloaded (least recently used first), and when none is left a socket for a board that isn't loaded is closed with `1013` and the browser retries. The estimate counts both document items and bytes, since Yjs can use about 20 times a board's stored size. |
+| `SYNC_MAX_SOCKETS_PER_USER` | `8` | Open sockets one signed-in user may have on one board: tabs, windows and devices together. Past it the newest socket closes with `1013`. |
+| `SYNC_MAX_SOCKETS_PER_LINK` | `32` | Open sockets for one view link on one board, across all the guests using it. Raise it if you share a view link with a larger audience. |
+
+The example `deploy/compose.yml` also caps the service's memory. Change these together when you raise the budget:
+- `SYNC_MEM_LIMIT` (default `1536m`) is the container's `mem_limit`.
+- `SYNC_HEAP_MB` (default `1024`) is passed as `--max-old-space-size`. Keep it about 512 above the budget, which leaves room for snapshots, and keep `SYNC_MEM_LIMIT` about 512 MiB above it for socket buffers.
 
 ## CLI
 

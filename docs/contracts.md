@@ -34,6 +34,7 @@ Every internal HTTP call, in either direction, carries `Authorization: Bearer <l
   ```
 
 - It returns `403` with no access and `404` for an unknown or deleted board.
+- It is rate-limited per principal: 60 a minute with a burst of 60, per signed-in user, or per view link and client address for a guest. Past it, it returns `429` with `Retry-After`, and the client retries with its usual backoff. Every ticket opens a socket whose first SyncStep1 can cost a full encode of the doc, so this bounds the socket churn one person can cause.
 
 **Ticket format.** `base64url(payloadJSON) + "." + base64url(HMAC-SHA256(ticketKey, base64url(payloadJSON)))`, with no padding. The payload is:
 
@@ -58,7 +59,7 @@ It closes the socket at `se`.
 
 **Close codes.** The client reconnects with a fresh ticket on `4010` and on network errors. It doesn't reconnect on `4003` or `4004`; it shows a notice instead.
 
-Every other code is treated like a network error. That covers `4001`, `4012`, `1007`, `1011`, `1012`, `1013`, and `4008`, after which the client starts at a longer backoff and shows a toast. In each case the client reconnects with jittered backoff (0.5 s doubling to 15 s) and a fresh ticket. On `4010` and `4012` the first retry is immediate.
+Every other code is treated like a network error. That covers `4001`, `4012`, `1007`, `1008`, `1011`, `1012`, `1013`, and `4008`, after which the client starts at a longer backoff and shows a toast. In each case the client reconnects with jittered backoff (0.5 s doubling to 15 s) and a fresh ticket. On `4010` and `4012` the first retry is immediate.
 
 A ticket answer of `403` or `404` stops the client, the same as `4003` and `4004`.
 
@@ -70,6 +71,8 @@ A ticket answer of `403` or `404` stops the client, the same as `4003` and `4004
 | 4008 | Message or document too large |
 | 4010 | Session expired (`se` reached); fetch a new ticket |
 | 4012 | Role changed; fetch a new ticket |
+| 1008 | An abuse limit was broken (see Abuse limits) |
+| 1013 | Try again later: too many sockets for this user or link on the board, the sidecar's memory budget is used up, or too many messages arrived while the doc loaded |
 
 ## WebSocket protocol
 
@@ -78,7 +81,7 @@ The protocol is y-websocket's framing, with lib0 varint message types:
 - `1` awareness (y-protocols/awareness)
 
 **Viewer enforcement in the sidecar:**
-- A viewer's SyncStep1 is answered. The sidecar sends its own SyncStep1 only to editors and owners, after the doc has loaded, so a well-behaved viewer never sends a SyncStep2.
+- A viewer's SyncStep1 is answered once per connection, then at most once every 20 s (see Abuse limits). The sidecar sends its own SyncStep1 only to editors and owners, after the doc has loaded, so a well-behaved viewer never sends a SyncStep2.
 - A viewer's SyncStep2 and Update messages are dropped without a reply. They are also counted, and the socket is closed with `4003` after 50.
 
 **Awareness handling.** For every awareness update from a socket, the sidecar:
@@ -88,6 +91,23 @@ The protocol is y-websocket's framing, with lib0 varint message types:
 **Guests see collaborators anonymised.** Every awareness frame sent to a socket whose ticket has `l` (the initial state on connect, the reply to a query, and every relayed change) is re-encoded with each `state.user` replaced by `{id, name, color, avatar:"", role}`. `color` and `role` are kept. A signed-in user becomes `name:"Collaborator"`, `id:"p:<h>"`; a guest becomes `name:"Guest"`, `id:"anon:<h>"`. `<h>` is the first 16 base64url characters of HMAC-SHA256(key, boardId ‖ 0x00 ‖ user.id), with key = HMAC-SHA256(ticketKey, "loom presence v1"), so it is stable per board and person (per client for guests) and reveals no user or link id. Members (tickets with `u`) get the states unchanged.
 
 **Size limits.** A message is capped at 1 MiB and a document at 50 MiB of encoded state. Either overflow closes the socket with `4008`.
+
+**Abuse limits.** One socket must not be able to make the sidecar buffer without bound or hog its CPU, since that would also delay kicks. The limits apply per socket unless stated otherwise:
+- **Send buffer.** Before each send, the sidecar checks the socket's buffered bytes. Past 4 MiB, presence frames are dropped for that socket and any other send terminates it at once (the client sees `1006` and reconnects). A full-state answer to a SyncStep1 is allowed to drain on top of the 4 MiB, so a slow client can still load a large board.
+- **SyncStep1.** Each answer can be a full encode of the doc. Editors and owners get a burst of 3, then one every 10 s. Viewers get one per connection, then one every 20 s.
+- **Query-awareness** (type 3). A burst of 3, then one every 5 s.
+- **Awareness updates.** A burst of 100, then 50 a second. Past that, updates are dropped without a reply or a penalty.
+- **Awareness state size.** A state is capped at 4 KiB, measured as the client sent it, before `user` is injected. An oversized state first has `sel` and `drag.ids` trimmed to 48 ids, so a large selection still shows. If it is still over 4 KiB, it is rejected. A state over 64 KiB is dropped unparsed.
+- **Strikes.** Each SyncStep1 or query past its limit, and each rejected awareness state, counts as a strike. At 20 strikes the socket closes with `1008`. An honest client never gets one.
+- **Sockets per identity.** On one board, a signed-in user may have 8 open sockets and a view link 32, across all its guests. Past that, the new socket closes with `1013`. Both caps can be configured (`SYNC_MAX_SOCKETS_PER_USER`, `SYNC_MAX_SOCKETS_PER_LINK`).
+- **Fairness.** The sidecar handles one message per socket per event-loop turn and doesn't read ahead on that socket meanwhile, so the internal listener (kick, flush) is served between messages.
+
+**What guests can see in the document.** The awareness path anonymises collaborators for guests (above). The document itself can't be rewritten per socket, so a guest receives it whole. That includes:
+- the author fields `nodes.*.by` and `edges.*.by`, which are real user ids;
+- the `at` timestamps;
+- the media and unfurl ids in `data`.
+
+These author ids are opaque. Nothing a guest can reach maps them to people: the sync and awareness paths never pair an id with a name, and the member and user APIs don't expose ids to people who can't manage members.
 
 ## Internal API: Go (`:8081`)
 
@@ -121,11 +141,21 @@ The snapshot write is one transaction. It:
 
 **Saving updates.** Every update applied from an editor goes into a pending buffer. The buffer is posted every 1 s. On failure it is retried with backoff; after 30 s of failures the sockets close with `1011`.
 
+**Board gone.** If Go answers `404` to a post or a snapshot, the board was deleted while it was loaded. The sidecar drops the doc, along with any pending updates, and closes its sockets with `4004`.
+
+**Memory budget.** The sidecar keeps an estimate of the heap its loaded docs use: about 400 bytes per Yjs struct, plus twice the encoded size. Yjs uses about 20–25 times the encoded size for docs made of many small items. When a socket arrives for a doc that isn't loaded and the total is over `SYNC_MEMORY_BUDGET_MB` (512 MiB by default):
+- it unloads idle docs, least recently used first, each after a snapshot as on the unload timer;
+- if no idle doc is left to unload, it closes the new socket with `1013`.
+
+Sockets for a doc that is already loaded are always accepted, up to the socket caps. A doc that is the only one loaded is never refused.
+
 **Compaction.** The sidecar writes a snapshot by encoding the state and computing `docschema.toJSON` and `collectRefs`. It does this:
 - once 500 updates have been posted since the last snapshot;
 - 30 s after the last socket closes, and then unloads the doc;
 - on `SIGTERM`, for every loaded doc, within a 10 s grace period;
 - on a `flush` call.
+
+If an idle board's snapshot keeps failing but every update has been posted, the board unloads after 10 minutes of failures anyway. Nothing is lost, because the updates are stored, but the stored projection stays stale until the next snapshot.
 
 ## Doc schema
 
@@ -134,6 +164,8 @@ The snapshot write is one transaction. It:
 - The root types are `meta` (Y.Map), `nodes` (a Y.Map of id to Y.Map) and `edges` (a Y.Map of id to Y.Map).
 - A note's `text` is a `Y.Text`, and an edge's `label` is a `Y.Text`.
 - `style` and `data` are plain JSON values, replaced whole on each change.
+- **The projection is always plain JSON.** An editor can store any Yjs value anywhere, such as a BigInt, binary data, a nested type or a subdoc. `toJSON` keeps only finite numbers, strings, booleans, null, and plain objects and arrays of those, nested at most 32 deep. It drops everything else, and it skips the keys `__proto__`, `constructor` and `prototype`. It also drops nodes and edges whose id isn't a `validId`, and nodes whose `type` isn't a string. `collectRefs` keeps non-empty string ids only, and Go skips any ref that isn't a string. So no value in a doc can make its snapshots fail.
+- **Ids.** `validId` is `^[A-Za-z0-9_-]{6,32}$`, excluding `__proto__`, `constructor` and `prototype`.
 - `style.sized` (notes, M2) is `true` once someone resized the note by hand. Until then, only the client whose user is typing grows or shrinks `h` to fit the text, never below 180.
 - `meta.bg` (M2) is one of `dots` (the default), `grid`, `lines`, `paper` or `slate`. Unknown values render as `dots`.
 - `meta.theme` (M7) is one of `paper` (the default), `darkroom`, `blueprint` or `riso`. Unknown values render as `paper`. A theme recolours the board, the notes and the edges; nodes keep their colour names. Outside `paper`, `meta.bg` picks only the pattern: `paper` draws none and `slate` draws dots, and `blueprint` draws its grid for `dots`.
@@ -486,6 +518,8 @@ Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialo
 | `LOOM_SYNC_INTERNAL_URL` | loom | `http://sync:1235` | |
 | `LOOM_INTERNAL_URL` | sync | `http://loom:8081` | |
 | `SYNC_LISTEN` / `SYNC_INTERNAL_LISTEN` | sync | `:1234` / `:1235` | |
+| `SYNC_MEMORY_BUDGET_MB` | sync | `512` | Estimated heap for loaded docs (see Memory budget) |
+| `SYNC_MAX_SOCKETS_PER_USER` / `SYNC_MAX_SOCKETS_PER_LINK` | sync | `8` / `32` | Per board (see Abuse limits) |
 | `LOOM_TRUSTED_PROXIES` | loom | `` | CIDRs |
 | `LOOM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET(_FILE)`, `_NAME`, `_ALLOWED_GROUPS`, `_ADMIN_GROUPS`, `_AUTO_PROVISION`, `_LINK_BY_EMAIL` | loom | | Gitea first-party (`docs/gitea-sso.md`) |
 | `LOOM_PASSWORD_LOGIN` | loom | `true` | Set to `false` to allow SSO only |
