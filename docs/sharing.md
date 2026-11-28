@@ -28,7 +28,9 @@ A share link gives access to one board without adding anyone by name. Make one f
 - One view link can have 32 guests on the board at once. Each person can have 8 tabs open on one board. Past either limit, the new tab keeps retrying until a place frees up. An admin can raise both (`SYNC_MAX_SOCKETS_PER_LINK`, `SYNC_MAX_SOCKETS_PER_USER` in [configuration](configuration.md)).
 
 **Edit links** let people join as editors.
-- Opening one asks you to sign in, then shows a page, "Join this board as an editor?". Nothing happens until you press Join, so a link preview or a stray click cannot add anyone.
+- They need a loom account, and loom has no sign-up: make one for each person first (**Admin → Users**), or send them a view link instead. Someone who opens an edit link while signed out sees what it is for, a **Sign in to join** button, who to ask for an account (the project's owner), and, if they already have a view link for the board, **Continue viewing**.
+- After signing in they see "Join this board as an editor?". Nothing happens until you press Join, so a link preview or a stray click cannot add anyone.
+- A guest's **Sign in** on the board comes back to the board.
 - Someone who already has editor or owner access is taken straight to the board.
 - Joining adds that person to the board as an editor, until the link expires or is revoked.
 

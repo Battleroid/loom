@@ -11,7 +11,7 @@
   {{if .Data.ViewOnly}}<span class="pb-badge loom-chrome__viewonly" data-status="info" data-view-only><span class="pb-icon"></span>View only</span>
   {{else}}<span class="loom-meta loom-chrome__role">{{.Data.Role}}</span>
   {{end}}{{if .Data.SignedIn}}<button type="button" class="pb-btn pb-btn--sm" data-share-open data-pb-open="#share-dialog"{{if not .Data.CanShare}} hidden{{end}}><span class="pb-icon pb-icon--share" aria-hidden="true"></span>Share</button>
-  {{end}}{{if .Data.Guest}}{{if not .Data.SignedIn}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/login">Sign in</a>
+  {{end}}{{if .Data.Guest}}{{if not .Data.SignedIn}}<a class="pb-btn pb-btn--ghost pb-btn--sm" href="/login?next=%2Fb%2F{{.Data.ID}}" data-guest-signin>Sign in</a>
   {{end}}{{end}}{{template "theme.switch" "board"}}
   {{if .Data.SignedIn}}{{template "share.dialog" .}}{{end}}
 </header>
