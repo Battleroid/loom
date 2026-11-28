@@ -277,6 +277,13 @@ func validNode(n map[string]any) error {
 			return fmt.Errorf("has a bad text")
 		}
 	}
+	// A media or link node's caption. Its length is docschema's to cap (in
+	// UTF-16 units, which Go does not count), as fromJSON does on import.
+	if v, ok := n["caption"]; ok {
+		if _, ok := v.(string); !ok {
+			return fmt.Errorf("has a bad caption")
+		}
+	}
 	data, hasData := n["data"].(map[string]any)
 	if v, ok := n["data"]; ok && !hasData && v != nil {
 		return fmt.Errorf("has a bad data")

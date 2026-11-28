@@ -226,3 +226,32 @@ test("encode and project round-trip a projection", async () => {
     await h.stop();
   }
 });
+
+test("captions survive encode (import) and project (snapshot) as Y.Text", async () => {
+  const h = await startHarness();
+  try {
+    const projection: Projection = {
+      schema: 1,
+      meta: { schema: 1 },
+      nodes: {
+        image0001: { type: "image", x: 0, y: 0, w: 300, h: 260, z: 1, rot: 0, locked: false, style: {}, by: "", at: 1, caption: "Low tide, **6am**", data: { mediaId: "media0000000001", captionStyle: "below", captionH: 60 } },
+        link00001: { type: "link", x: 0, y: 400, w: 300, h: 200, z: 2, rot: 0, locked: false, style: {}, by: "", at: 2, caption: "x".repeat(2100), data: { url: "https://example.com/", captionStyle: "overlay", captionPos: "top" } },
+      },
+      edges: {},
+    };
+    const enc = await h.internal("/internal/encode", { projection });
+    assert.equal(enc.status, 200);
+    const { state } = (await enc.json()) as { state: string };
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, new Uint8Array(Buffer.from(state, "base64")));
+    const c = doc.getMap<Y.Map<unknown>>("nodes").get("image0001")!.get("caption");
+    assert.ok(c instanceof Y.Text, "the caption is a Y.Text, so edits merge");
+    const proj = await h.internal("/internal/project", { state });
+    const out = (await proj.json()) as { projection: Projection };
+    assert.equal(out.projection.nodes.image0001.caption, "Low tide, **6am**");
+    assert.deepEqual(out.projection.nodes.image0001.data, { mediaId: "media0000000001", captionStyle: "below", captionH: 60 });
+    assert.equal(out.projection.nodes.link00001.caption!.length, 2000, "the sanitiser caps a caption");
+  } finally {
+    await h.stop();
+  }
+});

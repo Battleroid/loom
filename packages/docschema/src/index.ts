@@ -18,7 +18,31 @@ export interface NodeStyle {
   sized?: boolean; // notes: true once resized by hand; until then the editing client grows h to fit the text
 }
 
-export interface MediaData {
+/**
+ * How a media or link node shows its caption (the user's own note on it, NodeJSON.caption). "overlay": a translucent
+ * panel over the media; "overlay-solid": an opaque band over it; "below": a block under the media that the node's
+ * height includes. Absent or unknown: "overlay" ("top" for video). Audio and file cards, and link cards in the
+ * "post" layout, always show "below".
+ */
+export type CaptionStyle = "overlay" | "overlay-solid" | "below";
+export const CAPTION_STYLES: readonly CaptionStyle[] = ["overlay", "overlay-solid", "below"];
+/** Where an overlay caption sits. Absent or unknown: "bottom" (video: "top", clear of the player's controls). */
+export type CaptionPos = "bottom" | "top";
+/** Longest caption the projection keeps (UTF-16 code units, as String.length counts). */
+export const CAPTION_MAX = 2000;
+
+/** Caption layout fields, shared by MediaData and LinkData. */
+export interface CaptionData {
+  captionStyle?: CaptionStyle;
+  captionPos?: CaptionPos;
+  /**
+   * World px of the node's height that a "below" caption block takes; the media gets h - captionH. Written, with h,
+   * by the client that changed the caption, its style or the node's width. Absent while no block is shown.
+   */
+  captionH?: number;
+}
+
+export interface MediaData extends CaptionData {
   mediaId: string;
   alt?: string;
   fit?: "cover" | "contain";
@@ -27,7 +51,7 @@ export interface MediaData {
   mime?: string;
 }
 
-export interface LinkData {
+export interface LinkData extends CaptionData {
   url: string;
   unfurlId?: string;
   /** "post" = media plus the source text, author and site. "media" = media only, no text. Absent: the board's meta.linkShow, else "post". */
@@ -48,6 +72,8 @@ export interface NodeJSON {
   by: string; // author user id ("" for anonymous/imported)
   at: number; // created, unix ms
   text?: string; // notes only
+  /** Media and link nodes: the user's own note on the card, a Y.Text in the doc. Absent when empty; never on notes. */
+  caption?: string;
   data?: MediaData | LinkData;
 }
 
@@ -104,6 +130,11 @@ export function nodeToY(n: NodeJSON): Y.Map<unknown> {
     if (n.text) t.insert(0, n.text);
     m.set("text", t);
   }
+  if (n.type !== "note" && typeof n.caption === "string" && n.caption !== "") {
+    const c = new Y.Text();
+    c.insert(0, capCaption(n.caption));
+    m.set("caption", c);
+  }
   if (n.data) m.set("data", { ...n.data });
   return m;
 }
@@ -114,6 +145,8 @@ export function nodeFromY(m: Y.Map<unknown>): NodeJSON {
   n.style = (m.get("style") as NodeStyle | undefined) ?? {};
   const t = m.get("text");
   if (t instanceof Y.Text) n.text = t.toString();
+  const c = m.get("caption");
+  if (c instanceof Y.Text) n.caption = c.toString();
   const d = m.get("data");
   if (d) n.data = d;
   return normaliseNode(n);
@@ -275,8 +308,28 @@ const num = (v: unknown, d: number, lo = -1e7, hi = 1e7) =>
 
 const isJSONObject = (j: unknown): j is Record<string, unknown> => !!j && typeof j === "object" && !Array.isArray(j);
 
+/** s cut to CAPTION_MAX code units, never splitting a surrogate pair. */
+export function capCaption(s: string): string {
+  if (s.length <= CAPTION_MAX) return s;
+  const out = s.slice(0, CAPTION_MAX);
+  const last = out.charCodeAt(out.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? out.slice(0, -1) : out;
+}
+
+/** Drops caption layout fields that are not valid, so readers see a known value or none. */
+function cleanCaptionData(d: Record<string, unknown>) {
+  if ("captionStyle" in d && !CAPTION_STYLES.includes(d.captionStyle as CaptionStyle)) delete d.captionStyle;
+  if ("captionPos" in d && d.captionPos !== "bottom" && d.captionPos !== "top") delete d.captionPos;
+  if ("captionH" in d) {
+    if (typeof d.captionH === "number" && d.captionH > 0) d.captionH = Math.min(20000, d.captionH);
+    else delete d.captionH;
+  }
+}
+
 function normaliseNode(n: Record<string, unknown>): NodeJSON {
   const data = jsonValue(n.data);
+  if (isJSONObject(data)) cleanCaptionData(data);
+  const caption = n.type !== "note" && typeof n.caption === "string" ? capCaption(n.caption) : "";
   return {
     type: (typeof n.type === "string" ? n.type : undefined) as NodeType,
     x: num(n.x, 0),
@@ -290,6 +343,7 @@ function normaliseNode(n: Record<string, unknown>): NodeJSON {
     by: typeof n.by === "string" ? n.by : "",
     at: num(n.at, 0, 0, 1e15),
     ...(typeof n.text === "string" ? { text: n.text } : {}),
+    ...(caption ? { caption } : {}),
     ...(isJSONObject(data) ? { data: data as unknown as MediaData | LinkData } : {}),
   };
 }
