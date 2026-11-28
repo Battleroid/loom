@@ -168,6 +168,7 @@ If an idle board's snapshot keeps failing but every update has been posted, the 
 - **Ids.** `validId` is `^[A-Za-z0-9_-]{6,32}$`, excluding `__proto__`, `constructor` and `prototype`.
 - `style.sized` (notes, M2) is `true` once someone resized the note by hand. Until then, only the client whose user is typing grows or shrinks `h` to fit the text, never below 180.
 - `meta.bg` (M2) is one of `dots` (the default), `grid`, `lines`, `paper` or `slate`. Unknown values render as `dots`.
+- `meta.linkShow` is `post` or `media`: the layout of link cards pasted on this board, set by editors in the Board menu ("New link cards"). Absent: each editor's own preference. Other values count as absent.
 - `meta.theme` (M7) is one of `paper` (the default), `darkroom`, `blueprint` or `riso`. Unknown values render as `paper`. A theme recolours the board, the notes and the edges; nodes keep their colour names. Outside `paper`, `meta.bg` picks only the pattern: `paper` draws none and `slate` draws dots, and `blueprint` draws its grid for `dots`.
 - **Edges (M7).** `from`/`to` are `{node, anchor}`, where `anchor` is `auto` (the nearest facing sides, rotation-aware) or a pinned side `n`, `e`, `s` or `w`. The two ends are different nodes. `style` is `{color?, dash?, head?, curve?, sketch?}`: `color` is an ink name (`ink`, the default, or `red`, `blue`, `mint`, `yellow`, `slate`); `head` is `arrow` (the default) or `none`; `curve` defaults to `true`; `sketch: true` adds a second hand-drawn stroke, jittered deterministically from the edge id. An edge whose node is missing is not drawn. Deleting a node deletes its edges in the same transaction.
 - **Clipboard (M2).** Copied nodes travel as `application/x-loom-nodes+json`, set in the copy and cut events, as `{kind:"loom-nodes",v:1,board,bounds,nodes:NodeJSON[],edges}` (edges index into `nodes`), with the notes' text as `text/plain`. Pasting validates every node with `validNode`. A paste onto another board first runs the canvas `registerPasteRewrite` hooks; M4 copies the media there.
@@ -188,7 +189,7 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `POST /api/projects`, `POST /api/projects/{p}/boards` | session | M0 |
 | `GET /b/{boardId}` → board page | session or view cookie | M0 |
 | `POST /api/boards/{id}/ticket` | session or view cookie | M0 |
-| `GET /s/{token}` → view link: add a `loom_view` grant, then `303` to `/b/{id}`; edit link: sign in, then a "Join … as an editor?" page (`303` straight to the board for someone who already edits it) | public (rate-limited) | M1 |
+| `GET /s/{token}` → view link: add a `loom_view` grant, then `303` to `/b/{id}`; edit link: without a session, a page saying it needs a loom account (Sign in comes back here); signed in, a "Join … as an editor?" page (`303` straight to the board for someone who already edits it) | public (rate-limited) | M1 |
 | `POST /s/{token}` → edit link: join as editor, then `303` to `/b/{id}` (the page's Join button, CSRF-protected like every POST) | public, needs a session (rate-limited) | M1 |
 | `GET/POST /api/boards/{id}/members`, `PUT/DELETE /api/boards/{id}/members/{userId}` | board owner | M1 |
 | `GET/POST /api/boards/{id}/links`, `DELETE /api/boards/{id}/links/{linkId}` | board owner | M1 |
@@ -213,6 +214,9 @@ The canvas and sync bundle this package with esbuild, and each must set `alias: 
 | `GET /api/unfurl/{id}[?board=]` → `UnfurlJSON` | viewer on a board that shows it (`board` narrows the check to that board) | M5 |
 | `GET /u/{assetId}` | viewer (session or view link) on a board that shows its unfurl; every refusal is `404` | M5 |
 | `GET /api/projects/{p}/export[?include=permissions][&check=1]`, `POST /api/import[?addMembers=1]` (see Export and import) | project owner or site admin / session | M6 |
+| `GET /api/me/avatar` → `{"name","username","avatar":{"url","url256","hash"}|null}`, `POST /api/me/avatar` (the image as the body), `DELETE /api/me/avatar` (see Avatars) | session | avatars |
+| `GET /avatars/{userId}/{size}?v={hash}`, size `64` or `256` (see Avatars) | session | avatars |
+| `GET /api/me/prefs`, `PUT /api/me/prefs` (see Personal preferences) | session | post-0.1 |
 | `GET /healthz` | public | M0 |
 
 Details the Go side settled in M0:
@@ -239,17 +243,23 @@ Details the Go side settled in M0:
 ```json
 {"id","url","provider":"youtube|x|instagram|web","title","author","authorUrl","description","siteName",
  "text":"<the post's own text as plain text (tweet body, Instagram caption); '' if none>",
- "media":[{"kind":"image|video","url":"/u/{assetId}","poster":"/u/{assetId}"|"","w":0,"h":0}],
+ "media":[{"kind":"image|video","url":"/u/{assetId}"|"","poster":"/u/{assetId}"|"","w":0,"h":0}],
  "thumb":"/u/{assetId}"|"",
  "icon":"/u/{assetId}"|"",
  "embed":{"kind":"iframe","src":"https://…","aspect":1.778,"height":0}|null}
 ```
 
-`icon` is the favicon, or the author's avatar where the provider gives one (X posts without media, Instagram). `refresh: true` refetches even a fresh cached preview. Previews are cached by canonical URL for 7 days (a card built from the URL alone, after a failed fetch, for 1 hour) and refetched lazily on the next `POST`; a failed refresh keeps the last good preview. A board "shows" an unfurl when its snapshot's `doc_refs` (kind `unfurl`) list it, or when an editor `POST`ed it for that board (refs only catch up at the next snapshot). `POST` is rate-limited per user for cache misses (`429`).
+`media` lists at most 10 items, in the post's order: every photo and video of an X post (from `cdn.syndication.twimg.com/tweet-result`, X's own embed-widget endpoint; oEmbed and `og:image` when that fails), every item of an Instagram carousel (from the `contextJSON` of the post's `/embed/captioned/` page), or a page's `og:image`s and `og:video`. An image always has a `/u/` `url`. A video has one when loom re-hosted it; a video it did not re-host (too large, not mp4 or webm, or not the one video a preview keeps) has `"url":""` and its `poster`, and the card plays it through `embed`. `icon` is the favicon, or the author's avatar where the provider gives one (X posts without media, Instagram). `refresh: true` refetches even a fresh cached preview. Previews are cached by canonical URL for 7 days (a card built from the URL alone, after a failed fetch, for 1 hour) and refetched lazily on the next `POST`; a failed refresh keeps the last good preview. A board "shows" an unfurl when its snapshot's `doc_refs` (kind `unfurl`) list it, or when an editor `POST`ed it for that board (refs only catch up at the next snapshot). `POST` is rate-limited per user for cache misses (`429`).
 
 The server re-hosts unfurl images up to 5 MiB each (and one video per preview, up to `LOOM_MAX_UNFURL_VIDEO`, default 25 MiB; larger ones, and any further videos, keep only a poster and play through the live embed). One preview's images and icon take at most 25 MiB together. Re-hosted bytes count toward the requesting board's `LOOM_MAX_BOARD_BYTES` together with its media: a board counts the assets of every preview it shows, in full, and a fetch for a board with no room left stores the card without the assets that don't fit (uploads see the same total). Previews no board uses are collected hourly on the media GC's rules: a preview neither in any `doc_refs` nor pinned by an `unfurl_boards` request newer than that board's last snapshot (or on a soft-deleted board) is marked `orphaned_at` (migration 0510); after 7 days, and once at least 24 h old, the requesting boards are flushed and it is deleted with its files if still unused. They are stored as `unfurl_assets` rows (M5, migrations 05xx) under `files/unfurl/`, separate from uploaded media, and served from `GET /u/{assetId}` to anyone who can view a board that references the unfurl. Export (M6) includes them. A link card links to the preview's canonical `url` once the preview has loaded, never to the node's own `data.url`; when the two hosts differ it also shows the canonical URL as text. (The server does not check that a node's `data.url` matches the `unfurlId` it points at: `doc_refs` carry no URL, so the client rule is the whole fix.) A link node renders one of two ways, chosen per node by its editor in the node menu and stored as `data.show`:
-- **`"post"`** (the default): the media plus the source text, author and site.
-- **`"media"`**: only the media, with no text or chrome. A link with no media falls back to showing its thumbnail, or the title card.
+- **`"post"`**: the media plus the source text, author and site. Several media make a grid: 2 side by side, 3 as one large and two stacked, 4 as 2 × 2, and beyond 4 the first four with "+N" on the last.
+- **`"media"`**: only the media, with no text or chrome. Several media make a carousel (arrows, dots, a count; Left, Right, Home and End once it has focus; a horizontal trackpad swipe, or a touch swipe on a selected card). A link with no media falls back to showing its thumbnail, or the title card.
+
+Only real videos (a `kind:"video"` item, or a YouTube card's thumbnail) carry a play button; pictures are never covered. Every card with an `embed` has a small "live" tag in its top-right corner (in the byline when it has no media) that swaps the card for the live player, whose bar has a close button.
+
+**Link card defaults.** A new link node (pasted or dropped) takes `show` from the board's `meta.linkShow`, then the pasting user's `linkShow` preference (`GET /api/me/prefs`), then `"post"`. A node without `show` renders with `meta.linkShow`, else `"post"`; one viewer's preference never changes how a card looks to others. Ingest has always written `show` explicitly, so changing the board default restyles only cards pasted afterwards.
+
+**Personal preferences** (migration 0760, `user_prefs`: one JSON object per user). `GET /api/me/prefs` answers `{"linkShow":"post"|"media"|""}` (`""`: not set). `PUT /api/me/prefs` takes the same object with every key optional, changes only the keys it carries (`""` clears one) and answers the result. Unknown keys and values are `400`. The settings section is the partial `_partials/prefs-links.html` (`{{template "settings.prefs-links"}}`, with its own `js/prefs-links.js`).
 
 The board page renders `<div id="canvas-root" data-board="{id}" data-role="{role}" data-name="{board name}" data-user="{json}"></div>` and loads `/static/canvas/canvas.js` (an ES module) and `/static/canvas/canvas.css`.
 
@@ -291,9 +301,12 @@ What each role can do:
 - **Path-scoped.** The same value is set once for each path that serves board content: `/b/`, `/api/boards/`, `/api/unfurl/`, `/m/`, `/u/` and `/s/`. It is `HttpOnly`, `SameSite=Lax`, `Secure` on https, `Max-Age` 30 days, refreshed by every link opened. It never reaches `/`, `/api/projects`, `/admin` or `/settings`. (`__Host-` would force `Path=/`.)
 - **A grant is only a claim.** Every request still checks the row: same board, `kind = 'view'`, not revoked, not expired. A grant outlives its link's expiry in the cookie on purpose, so the server can answer `403` rather than `401`.
 - **Guests.** A caller whose only role comes from a grant is a guest: anonymous, or signed in with no role of their own. A guest's ticket carries `l` (not `u`), `r: "viewer"`, `n: "Guest"` and `c: tickets.GuestColor`. Its `se` is bounded by the link's expiry, so the socket closes at expiry, and the next ticket gets `403`.
-- **What guests see.** The board page shows guests a "View only" badge and no project name or link back to the project.
+- **What guests see.** The board page shows guests a "View only" badge and no project name or link back to the project. An anonymous guest's chrome has `a[data-guest-signin]`, to `/login?next=/b/{id}`.
+- **Members drop the grant.** Someone with a role of their own on the board (after joining through an edit link, or opening either kind of link as a member) has that board's grant removed from `loom_view` (`ViewCookie.Remove`, on every path; the cookie is cleared when no grant is left). Opening a view link as a member adds no grant.
 
-**Edit links** need a session. An anonymous visitor goes to `/login?next=/s/{token}` and comes back.
+**Edit links** need a session, and loom has no sign-up, so the person may have no account at all.
+
+- **Without a session.** `GET /s/{token}` answers `200` with `[data-edit-signin]`: "Edit “board” in project", that the link is for people with a loom account, `a[data-join-signin]` to `/login?next=/s/{token}` (which comes back to the Join page), and `[data-join-noaccount]`, "Don't have an account? Ask <project owner's display name> for an invite." When the request holds a working `loom_view` grant for the board, it also has `a[data-join-view]` ("Continue viewing", `/b/{id}`). Nothing about the view access changes. A `POST` without a session is still `401`.
 
 - **Asking first.** `GET /s/{token}` never joins: it shows `form[data-form=join]`, "Join “board” in project, as an editor?", with `button[data-join]` (a `POST` to the same URL) and `a[data-join-cancel]` (home). So a crafted link or a prefetch can't add someone to a board. View links stay one click, because they grant nothing that outlives the link.
 - **Redeeming.** If the user already has editor or owner on the board, nothing changes (the `GET` goes straight to the board). Otherwise the `POST` upserts their `board_members` row as `editor` with `via_link_id`. An explicit viewer keeps `prior_role = 'viewer'`.
@@ -340,7 +353,7 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   ```
 
   `owner` is true for the project owner. Their role can't be changed or removed here (`409`). Project lists have `boardRole: ""`.
-- **Adding.** `POST …/members {"user":"<username or email>","role"}` returns `201` with the list. It answers `404` when there is no active user by that name or email, and `422` for a bad role. An email must be a whole address; it matches case-insensitively and nothing else (no prefixes). A miss stays a `404`: the `201`'s list shows a hit, so a uniform answer would hide nothing. Instead lookups are limited to 30 an hour per user (`429` with `Retry-After`); an add counts, hit or miss, and so does a `PUT` for someone not yet in the list. Site admins are exempt.
+- **Adding.** `POST …/members {"user":"<username or email>","role"}` returns `201` with the list. It answers `404` when there is no active user by that name or email, and `422` for a bad role. A board add (not a project add) may carry `"notify": true`: while mail is on, the new member gets a message with the board's link, if they have an address, and the answer is the same either way (it never says whether they have one). Only a failure that is not about the address adds `"notifyError":"…"` to the `201` (the add itself stands). A notice counts as one share email against the hourly limit and is audited as `member.notify` (`{user, role}`). An email must be a whole address; it matches case-insensitively and nothing else (no prefixes). A miss stays a `404`: the `201`'s list shows a hit, so a uniform answer would hide nothing. Instead lookups are limited to 30 an hour per user (`429` with `Retry-After`); an add counts, hit or miss, and so does a `PUT` for someone not yet in the list. Site admins are exempt.
 - **Changing.** `PUT …/members/{userId} {"role"}` returns `200` with the list. For someone not yet in the list it costs one lookup (see Adding).
 - **Removing.** `DELETE …/members/{userId}` returns `200` with the list, or `404` when the user has no row.
 
@@ -353,6 +366,8 @@ Every route answers JSON, with errors as `{"error":"Sentence."}`. Member routes 
   ```
 
 - **Creating.** `POST /api/boards/{id}/links {"kind","label"?,"expiresIn"?: seconds, 0 or absent for never}` returns `201 {"link":Link,"url":"https://…/s/<token>"}`.
+- **Emailing** (owners; `docs/email.md`). `POST /api/boards/{id}/links/{linkId}/email {"token","to":[address],"note"?}` sends the link to each address in a message of its own and returns `200 {"sent":n}`. `token` is the part of the URL after `/s/`, in the body so request logs never see it: the server stores only a fingerprint, so only the page that just made the link has it. The server finds the link by that token, requires it to be live and to be `{linkId}` on this board (`404` otherwise), and builds the URL itself, never from caller text. `422` for no address, a bad address (a bare `local@domain` only), more than 10 addresses or a note over 500 characters; `409` while mail is off; `503` when the send queue is full; `429` (with `Retry-After`) past 20 share emails an hour per user, counted per recipient and shared with member notices (recipients that could not be queued are not counted). It is audited as `link.email` (`{link, kind, to}`).
+- `GET /api/boards/{id}/links` and the board members routes (`GET|POST|PUT|DELETE /api/boards/{id}/members…`; not the project ones) also carry `"mail": true|false`: whether the share dialog shows its email options.
 - **Revoking.** `DELETE /api/boards/{id}/links/{linkId}` returns `204`.
 
 **Boards and projects:**
@@ -479,6 +494,8 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-view-only]` | Go | "View only" badge in `#board-chrome` (viewers and guests). It follows the live role: `js/board.js` watches `#canvas-root[data-role]`, which the canvas rewrites from every ticket, and adds or removes the badge (and the `.loom-chrome__role` label) without a reload. The canvas shows no badge of its own. |
 | `button[data-share-open]` | Go | Share button in `#board-chrome`, opening `dialog#share-dialog`. Signed-in callers always get both; the button is `hidden` unless the live role is `owner` (`js/board.js`, as above) |
 | `form[data-form=join]` with `button[data-join]`, `a[data-join-cancel]` | Go | An edit link's "Join … as an editor?" page (`GET /s/{token}`) |
+| `[data-edit-signin]` with `a[data-join-signin]`, `a[data-join-view]` (with a view grant), `[data-join-noaccount]` | Go | An edit link opened without a session (`GET /s/{token}`) |
+| `a[data-guest-signin]` | Go | An anonymous guest's Sign in on the board chrome, to `/login?next=/b/{id}` |
 | `form[data-form=password-change]` with `input[name=current]`, `input[name=new]`, `button[data-password-logout]` | Go | `/password`: a temporary password is replaced before anything else works |
 | `[data-mfa-step]` with `form[data-form=mfa-totp]`, `form[data-form=mfa-recovery]` (inside `details[data-mfa-recovery]`), `button[data-webauthn=mfa]` | Go | `/login/2fa`, the second sign-in step |
 | `button[data-webauthn=login]` | Go | Sign-in page: "Sign in with a passkey" (shown once the browser has WebAuthn) |
@@ -500,10 +517,14 @@ Markup carries no inline styles, scripts or `on*` handlers. Canvas code position
 | `[data-project-id] [data-project-members]`, `[data-project-rename]`, `[data-project-archive]`; `[data-board-item] [data-board-rename]`, `[data-board-delete]` | Go | Home page owner tools |
 | `[data-tool=<id>]` | canvas | A toolbar button added with `registerTool` |
 | `.lc-node.is-selected`, `[data-locked]`, `[data-rot]` | canvas | Selection state, a lock, and rotation in degrees (absent when 0) on a node |
-| `[data-selection-frame] [data-handle=nw\|n\|ne\|e\|se\|s\|sw\|w\|rot]` | canvas | Resize and rotate handles (editors; none while any selected node is locked) |
-| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text\|front\|back\|duplicate\|lock\|delete\|more]` and `[data-color=<paper>]` swatches. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans\|serif\|mono\|hand]` and `[data-size=14\|17\|23\|32]` (`aria-checked` on the current ones). Per-type actions are `[data-node-action=<id>]`, and a grouped one sits inside `[data-action-group=<group>]` |
+| `[data-selection-frame] [data-handle=nw\|n\|ne\|e\|se\|s\|sw\|w\|rot]` | canvas | Resize and rotate handles (editors; none while any selected node is locked). The `rot` knob is a filled disc above the frame; drag it to rotate (Shift snaps to 15°) |
+| `[data-node-menu]` | canvas | The floating node menu (editors). It holds `[data-action=text\|front\|back\|duplicate\|lock\|delete\|more]` and `[data-color=<paper>]` swatches. Unless a selected node is locked it also holds the rotate group `[data-action-group=rotate]`: `[data-action=rotate-ccw\|rotate-cw]` turn the selection 15° (as Mod+[ and Mod+] do), and `[data-action=rotate-reset]` shows the shared angle ("Mixed" when they differ) and straightens the selection to 0°. `[data-action=text]` opens the text row: one `[data-text-style]` button (font and size; its label reads "Mixed" for a part the selected notes do not share) opens `[data-text-style-menu]`, whose `[role=menuitemradio]` items are `[data-font=sans\|serif\|mono\|hand]` and `[data-size=14\|17\|23\|32]` (`aria-checked` on the current ones). Per-type actions are `[data-node-action=<id>]`, and a grouped one sits inside `[data-action-group=<group>]` |
 | `[data-context-menu]` | canvas | The right-click menu (editors). Items carry the same `data-action` or `data-node-action` ids |
 | `[data-board-menu-button]`, `[data-theme-option=paper\|darkroom\|blueprint\|riso]`, `[data-bg-option=<bg>]` | canvas | Board menu (editors): theme, then background. `role=menuitemradio`, `aria-checked` on the current ones |
+| `[data-board-setting=link-show][data-board-setting-option=post\|media\|personal]` | canvas | Board menu: the default layout of new link cards (`meta.linkShow`; `personal` clears it, so each editor's own default applies) |
+| `[data-link-tile=<i>]`, `[data-link-more]`, `[data-link-play]`, `[data-link-live]` | canvas | Link card grid tiles, the "+N" overlay, a video's play button, the live-post tag |
+| `[data-link-carousel][data-index][data-count]` with `[data-link-slide=<i>]`, `[data-carousel-prev]`, `[data-carousel-next]`, `[data-carousel-dot=<i>]`, `[data-carousel-count]` | canvas | Link card carousel (media layout) |
+| `[data-prefs-links-form] input[name=linkShow]` | Go | Settings, Link cards (`_partials/prefs-links.html`) |
 | `.lc-viewport[data-bg]` | canvas | The board background preset in use |
 | `.lc-board[data-theme]`, `.lc-viewport[data-pattern=dots\|grid\|lines\|plain]` | canvas | The board theme in use (`meta.theme`), and the pattern it draws for `meta.bg` |
 | `[data-edge-id][data-from][data-to]` | canvas | One drawn edge: a hidden element in `.lc-edges` (the line itself is painted on the edge canvas, `.lc-edgecanvas`). Also `data-from-anchor`/`data-to-anchor` (as stored), `data-from-side`/`data-to-side` (as routed), `data-color`, `data-dash` (present when dashed), `data-head=arrow\|none`, `data-curve=curve\|straight\|sketch`, the end points in world px as `data-x1 data-y1 data-x2 data-y2` and the curve midpoint as `data-mx data-my` (rounded, the live preview during a drag). `.is-selected` when selected |
@@ -577,6 +598,15 @@ The archive format is specified in `docs/export-format.md`; this is the HTTP sid
 
 Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialog` (`[data-export-perms]` checkbox, `[data-export-download]`); `[data-import-open]` opens `dialog#import-dialog` (`input[data-import-input]`, `[data-import-members]`, `[data-import-progress-value]`, `[data-import-result]`, whose success notice is `[data-import-done][data-project-id]` with one `a[data-import-board][data-board-id]` per board).
 
+## Avatars
+
+A user may upload one picture (migration 0750, table `user_avatars`; `internal/avatars`).
+
+- **Upload.** `POST /api/me/avatar` takes the image itself as the body: PNG, JPEG, WebP or GIF up to 5 MB (`413` above, `415` for anything else, `422` for an image that will not decode or passes the caps, `429` with `Retry-After` past 5 quick uploads, then 10 a minute; only real images spend that budget). The type comes from the bytes, never from `Content-Type` or a name. The decode uses the media thumbnailer's caps (`media.DecodeCapped`: 40 megapixels and about 160 MB of decoded pixels, and the JPEG scan guard), applies the EXIF orientation, takes the first frame of a GIF, crops the central square and stores it at 256 px and 64 px, as PNG when it has transparency and JPEG when it does not. The original is never kept. The answer is `{"avatar":{"url":"/avatars/{id}/64?v={hash}","url256":"/avatars/{id}/256?v={hash}","hash"}}`; `hash` is 16 hex characters of the sha256 of the 256 px image. `DELETE` answers `204` (also when there was none). Both write one audit row each time something changed: `user.avatar_set` and `user.avatar_remove`, target `user:{id}`.
+- **Serve.** `GET /avatars/{userId}/{size}` needs a session (a guest never gets avatar URLs). `404` for an unknown user, no avatar or another size. The raw-content headers apply (`nosniff`, sandbox CSP, same-origin resource policy). A request with `v` equal to the current hash is `Cache-Control: private, max-age=31536000, immutable`; any other `v`, or none, is `private, no-cache` and answers `304` to a matching `If-None-Match`.
+- **Where the URL goes.** The ticket's `a`, `user.avatar` in the ticket answer and `data-user` carry the 64 px URL ("" for none), so awareness does too; the sidecar keeps it for members and clears it for guests (see Guests see collaborators anonymised). Member lists (`GET /api/{boards,projects}/{id}/members`) carry `avatar` the same way, omitted when empty. The URL changes with the picture, but a socket keeps the identity of its ticket: other people see a new picture when its owner next reconnects or reloads. The canvas only puts a URL into an `img` when it matches `/avatars/{16 base32}/{64|256}?v={16 hex}`, and falls back to initials when it fails to load.
+- **Templates.** `{{template "user.avatar" (dict "Name" .Name "Avatar" .Avatar "Size" 28)}}` renders the kit avatar, with the picture when `Avatar` is a URL. `{{template "settings.avatar"}}` is the settings section.
+
 ## Ids and migrations
 
 - **Ids:** user, project, board, link and media ids are 16 lowercase base32 characters from crypto/rand. Doc node and edge ids come from `docschema.newId()`.
@@ -591,7 +621,7 @@ Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialo
   | 0500–0599 | M5: unfurls |
   | 0600–0699 | M6 |
   | 0700–0749 | M7 admin: invites (0700), audit filter indexes (0710) |
-  | 0750–0799 | M7 |
+  | 0750–0799 | M7 (0750–0759: avatars, user_avatars; 0760: user_prefs) |
 
 ## Environment
 
@@ -611,6 +641,7 @@ Test hooks: `[data-project-id] [data-project-export]` opens `dialog#export-dialo
 | `LOOM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET(_FILE)`, `_NAME`, `_ALLOWED_GROUPS`, `_ADMIN_GROUPS`, `_AUTO_PROVISION`, `_LINK_BY_EMAIL` | loom | | Gitea first-party (`docs/gitea-sso.md`) |
 | `LOOM_PASSWORD_LOGIN` | loom | `true` | Set to `false` to allow SSO only |
 | `LOOM_REQUIRE_MFA` | loom | `off` | `off`, `admins` or `all`: password sessions of covered users without a second factor must set one up first (see Two-factor authentication) |
+| `LOOM_SMTP_HOST`, `_PORT`, `_TLS`, `_USERNAME`, `_PASSWORD(_FILE)`, `_FROM` | loom | host empty = mail off | Outgoing mail (`docs/email.md`); `_TLS` is `starttls` (587), `tls` (465) or `none` (25) |
 | `LOOM_MAX_UPLOAD`, `LOOM_MAX_BOARD_BYTES` | loom | `200MiB`, `2GiB` | M4 |
 | `LOOM_MAX_IMPORT` | loom | `2GiB` | M6, largest `POST /api/import` (and `loom-server import`) archive |
 | `LOOM_DELETED_BOARD_RETENTION` | loom | `30d` | Deleted boards are purged after this (`30d`, `720h`; `0` never) |

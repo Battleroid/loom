@@ -35,12 +35,12 @@
     <section class="pb-card loom-admin__card" aria-labelledby="ov-system-h">
       <h2 id="ov-system-h" class="loom-admin__h2">System</h2>
       <dl class="pb-dl">
-        <div><dt>Version</dt><dd class="pb-mono" data-admin-version>{{$o.Version}}</dd></div>
+        <div><dt>Version</dt><dd class="pb-mono" data-admin-version>{{version}}{{with commit}} <span class="loom-meta" data-admin-commit>({{.}})</span>{{end}}</dd></div>
         <div><dt>Email</dt><dd data-admin-mail="{{if $o.MailEnabled}}on{{else}}off{{end}}">{{if $o.MailEnabled}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>SMTP configured</span>{{else}}<span class="pb-status" data-status="unknown"><span class="pb-icon"></span>not configured</span>{{end}}</dd>
           {{if $o.MailEnabled}}<dd class="pb-dl__act"><button type="button" class="pb-btn pb-btn--sm" data-mail-test{{if not .Data.MyEmail}} disabled title="Your account has no email address"{{end}}><span class="pb-icon pb-icon--mail" aria-hidden="true"></span>Send test email</button></dd>{{end}}</div>
         <div><dt>Sign-on</dt><dd>{{if $o.SSOEnabled}}<span class="pb-status" data-status="ok"><span class="pb-icon"></span>{{$o.SSOName}}</span>{{else}}<span class="pb-status" data-status="unknown"><span class="pb-icon"></span>passwords only</span>{{end}}</dd><dd class="pb-dl__act"><a class="pb-link" href="/admin/sso">details</a></dd></div>
       </dl>
-      {{if $o.MailEnabled}}<p class="pb-field__help" data-mail-test-result role="status">{{if .Data.MyEmail}}The test goes to {{.Data.MyEmail}}.{{else}}Add an email address to your account to send a test.{{end}}</p>{{else}}<p class="loom-quiet loom-admin__note">Set the <code>LOOM_SMTP_*</code> variables to send invites by email (docs/configuration.md).</p>{{end}}
+      {{if $o.MailEnabled}}<p class="pb-field__help" data-mail-test-result role="status">{{if .Data.MyEmail}}The test goes to {{.Data.MyEmail}}.{{else}}Add an email address to your account to send a test.{{end}}</p>{{else}}<p class="loom-quiet loom-admin__note">Set the <code>LOOM_SMTP_*</code> variables to send invites by email (docs/email.md).</p>{{end}}
     </section>
   </div>
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
 import type { PresenceState, PresenceUser } from "@loom/docschema";
-import { Glide, IDLE_MS, IdleTimer, collapsePeople, displayName, followView, initials, interpolate, sharedView, placeBox, placePoint, publishedState, safeColor, emptyActivity } from "../src/presence/model.ts";
+import { Glide, IDLE_MS, IdleTimer, collapsePeople, displayName, followView, initials, interpolate, sharedView, placeBox, placePoint, publishedState, safeColor, safeAvatar, emptyActivity } from "../src/presence/model.ts";
 import { loadPrefs, savePrefs } from "../src/presence/prefs.ts";
 import { createPresence } from "../src/presence/live.ts";
 import { Session } from "../src/store/session.ts";
@@ -286,4 +286,19 @@ test("IdleTimer fades after five quiet seconds and wakes on the next move", () =
   } finally {
     mock.timers.reset();
   }
+});
+
+test("safeAvatar lets only the server's avatar path through; guests never get one", () => {
+  const ok = "/avatars/abcdefghijklmnop/64?v=0123456789abcdef";
+  assert.equal(safeAvatar(ok), ok);
+  assert.equal(safeAvatar("/avatars/abcdefghijklmnop/256?v=0123456789abcdef"), "/avatars/abcdefghijklmnop/256?v=0123456789abcdef");
+  for (const bad of ["", null, undefined, 3, "https://evil.example/a.png", "//evil.example/a.png", "javascript:alert(1)", "data:image/png;base64,AAAA", "/avatars/abcdefghijklmnop/64", "/avatars/abcdefghijklmnop/512?v=0123456789abcdef", "/avatars/../x/64?v=0123456789abcdef", ok + "&x=1"]) {
+    assert.equal(safeAvatar(bad), "", String(bad));
+  }
+  const states = new Map<number, unknown>([
+    [2, { user: { ...user("sam", "Sam"), avatar: ok } }],
+    [3, { user: { ...user("eve", "Eve"), avatar: "https://evil.example/x.png" } }],
+    [4, { user: { id: "anon:L:4", name: "Guest", color: "#aa3300", avatar: ok, role: "viewer" } }],
+  ]);
+  assert.deepEqual(collapsePeople(states, 1, "me").map((p) => p.avatar), [ok, "", ""]);
 });

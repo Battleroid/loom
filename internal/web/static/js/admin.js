@@ -296,7 +296,7 @@ if (audit) {
       const who = tr.querySelector('td[data-k=actor]');
       if (who) {
         who.replaceChildren(r.name
-          ? h('span', { class: 'loom-audit__who-cell' }, h('span', { class: 'pb-avatar pb-avatar--sm', 'data-avatar': true, 'data-name': r.name, 'aria-hidden': 'true' }), h('span', { class: 'pb-mono' }, r.actor))
+          ? h('span', { class: 'loom-audit__who-cell' }, h('span', { class: 'pb-avatar pb-avatar--sm loom-avatar', 'data-avatar': true, 'data-name': r.name, 'aria-hidden': 'true' }, r.avatar ? h('img', { src: r.avatar, alt: '', loading: 'lazy', decoding: 'async', 'data-avatar-img': true }) : null), h('span', { class: 'pb-mono' }, r.actor))
           : h('span', { class: 'loom-meta' }, 'system'));
       }
       const act = tr.querySelector('td[data-k=action]');

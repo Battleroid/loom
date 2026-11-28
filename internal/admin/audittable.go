@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/Battleroid/loom/internal/avatars"
 )
 
 // The audit page is a kit TableTools table (pb-dt): the kit draws the rows
@@ -39,11 +41,12 @@ type dtColumn struct {
 // ip), what admin.js decorates them with, and the expansion.
 type dtRow struct {
 	ID     int64   `json:"id"`
-	At     string  `json:"at"`     // compact UTC, the text without script
-	AtISO  string  `json:"atIso"`  // for the relative time
-	AtFull string  `json:"atFull"` // the tooltip
-	Actor  string  `json:"actor"`  // "@ann" or "system"
-	Name   string  `json:"name"`   // the avatar's name ("" for system)
+	At     string  `json:"at"`               // compact UTC, the text without script
+	AtISO  string  `json:"atIso"`            // for the relative time
+	AtFull string  `json:"atFull"`           // the tooltip
+	Actor  string  `json:"actor"`            // "@ann" or "system"
+	Name   string  `json:"name"`             // the avatar's name ("" for system)
+	Avatar string  `json:"avatar,omitempty"` // the picture's URL; none: initials
 	Action string  `json:"action"`
 	Status string  `json:"status"` // the action badge's status
 	Target string  `json:"target"` // a short label
@@ -85,6 +88,13 @@ var auditColumns = []dtColumn{
 func (s *Service) auditTable(ctx context.Context, rows []AuditRow) dtTable {
 	t := dtTable{Columns: auditColumns, Rows: make([]dtRow, 0, len(rows))}
 	names := map[string]string{} // user id -> "@name", for details that name a user
+	actorIDs := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.ActorID != "" {
+			actorIDs = append(actorIDs, r.ActorID)
+		}
+	}
+	pics := avatars.URLs(ctx, s.d.DB.R, actorIDs)
 	for _, r := range rows {
 		actor, name := "system", ""
 		if r.Actor != "" {
@@ -120,7 +130,7 @@ func (s *Service) auditTable(ctx context.Context, rows []AuditRow) dtTable {
 		t.Rows = append(t.Rows, dtRow{
 			ID: r.ID, At: r.At.UTC().Format("2006-01-02 15:04"), AtISO: r.At.UTC().Format(time.RFC3339),
 			AtFull: r.At.UTC().Format("2 Jan 2006, 15:04:05 UTC"),
-			Actor:  actor, Name: name, Action: r.Action, Status: r.Status(), Target: target, IP: ip, Raw: raw, Detail: d,
+			Actor:  actor, Name: name, Avatar: pics[r.ActorID], Action: r.Action, Status: r.Status(), Target: target, IP: ip, Raw: raw, Detail: d,
 		})
 	}
 	return t

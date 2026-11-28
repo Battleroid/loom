@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/Battleroid/loom/internal/auth"
@@ -18,34 +17,6 @@ import (
 	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/testutil"
 )
-
-// fakeMail records what would have been sent.
-type fakeMail struct {
-	mu   sync.Mutex
-	sent []mail.Message
-	fail error
-}
-
-func (f *fakeMail) Enabled() bool { return true }
-func (f *fakeMail) Send(_ context.Context, m mail.Message) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.fail != nil {
-		return f.fail
-	}
-	f.sent = append(f.sent, m)
-	return nil
-}
-
-func (f *fakeMail) last(t *testing.T) mail.Message {
-	t.Helper()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if len(f.sent) == 0 {
-		t.Fatal("no email sent")
-	}
-	return f.sent[len(f.sent)-1]
-}
 
 type env struct {
 	t     *testing.T
@@ -253,7 +224,7 @@ func TestInviteAdminOnlyAndValidation(t *testing.T) {
 }
 
 func TestEmailInvite(t *testing.T) {
-	fm := &fakeMail{}
+	fm := &mail.Fake{}
 	e := newEnv(t, testutil.Mail(fm))
 	if _, body := e.get(e.admin, "/admin/invites"); !strings.Contains(body, `value="email"`) {
 		t.Error("email option hidden with a sender")
@@ -265,7 +236,7 @@ func TestEmailInvite(t *testing.T) {
 	if c.URL != "" || c.Invite.SentAt == nil {
 		t.Errorf("email invite answer %+v", c)
 	}
-	m := fm.last(t)
+	m := lastMail(t, fm)
 	if len(m.To) != 1 || m.To[0] != "fern@example.com" || !strings.Contains(m.Subject, "invited") {
 		t.Fatalf("message %+v", m)
 	}
@@ -302,7 +273,7 @@ func TestEmailInvite(t *testing.T) {
 	}
 
 	// A sender that refuses leaves no invite behind.
-	fm.fail = errors.New("smtp: 554 no")
+	fm.FailWith(errors.New("smtp: 554 no"))
 	before := e.count(`SELECT count(*) FROM invites`)
 	if st := e.api(e.admin, "POST", "/api/admin/invites", map[string]any{"kind": "email", "email": "gail@example.com"}, nil); st != http.StatusBadGateway {
 		t.Errorf("refused send: %d", st)
@@ -311,7 +282,7 @@ func TestEmailInvite(t *testing.T) {
 		t.Error("an unsent invite was kept")
 	}
 	// The address of an existing account is refused.
-	fm.fail = nil
+	fm.FailWith(nil)
 	if st := e.api(e.admin, "POST", "/api/admin/invites", map[string]any{"kind": "email", "email": "FERN@example.com"}, nil); st != http.StatusConflict {
 		t.Errorf("existing address: %d", st)
 	}
@@ -540,4 +511,43 @@ func (e *env) whoami(c *http.Client) string {
 		}
 	}
 	return ""
+}
+
+// lastMail is the last message the fake sender recorded.
+func lastMail(t *testing.T, f *mail.Fake) mail.Message {
+	t.Helper()
+	sent := f.Sent()
+	if len(sent) == 0 {
+		t.Fatal("no email sent")
+	}
+	return sent[len(sent)-1]
+}
+
+// Invites send through App.Mail: the sender the app was given (here the
+// fake), built from the same mail.InviteEmail template the SMTP path uses.
+// With LOOM_SMTP_HOST set and no override, App.Mail is the real SMTP queue
+// and the invite page offers email. Nothing is sent in that half.
+func TestInviteMailIsAppMail(t *testing.T) {
+	fm := &mail.Fake{}
+	e := newEnv(t, testutil.Mail(fm))
+	if e.s.App.Mail != mail.Sender(fm) {
+		t.Fatalf("App.Mail is %T, not the sender the app was given", e.s.App.Mail)
+	}
+	c := e.invite(map[string]any{"kind": "email", "email": "lee@example.com", "expiresIn": 3 * 86400})
+	m := lastMail(t, fm)
+	if !strings.Contains(m.Subject, "invited you to loom") || !strings.Contains(m.Text, "works for 3 days") || !strings.Contains(m.Text, "/invite/") || m.HTML == "" {
+		t.Errorf("not the InviteEmail template: %q / %q (html %d bytes)", m.Subject, m.Text, len(m.HTML))
+	}
+	if c.Invite.SentAt == nil {
+		t.Error("not marked sent")
+	}
+
+	smtp := newEnv(t, testutil.Env("SMTP_HOST", "127.0.0.1"), testutil.Env("SMTP_PORT", "1"), testutil.Env("SMTP_TLS", "none"),
+		testutil.Env("SMTP_FROM", "loom@example.com"))
+	if _, ok := smtp.s.App.Mail.(*mail.Queue); !ok {
+		t.Fatalf("with SMTP configured, App.Mail is %T", smtp.s.App.Mail)
+	}
+	if _, body := smtp.get(smtp.admin, "/admin/invites"); !strings.Contains(body, `value="email"`) {
+		t.Error("email option hidden with SMTP configured")
+	}
 }

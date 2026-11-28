@@ -181,7 +181,8 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 		web.JSON(w, http.StatusCreated, map[string]any{"invite": inv, "url": s.URL(token)})
 		return
 	}
-	if err := s.d.Mail.Send(ctx, s.message(r, inv, token)); err != nil {
+	// Sent now, not queued: a refusal is reported here and no invite is kept.
+	if err := mail.SendNow(ctx, s.d.Mail, s.message(r, inv, token)); err != nil {
 		s.d.Log.WarnContext(ctx, "invite email not sent", "invite", inv.ID, "err", err)
 		_ = s.store.Delete(context.WithoutCancel(ctx), inv.ID)
 		s.d.Errors.Error(w, r, http.StatusBadGateway, "The invite email could not be sent. Check the mail settings, or make a link instead.")
@@ -204,27 +205,40 @@ func (s *Service) message(r *http.Request, inv *Invite, token string) mail.Messa
 	if site == "" {
 		site = "loom"
 	}
-	by := "An admin"
-	m := mail.Message{To: []string{inv.Email}}
+	d := mail.InviteData{Site: site, To: inv.Email, By: "An admin", URL: s.URL(token)}
+	replyTo := ""
 	if p := auth.FromContext(r.Context()); p != nil {
-		by = p.Username
-		if u, err := s.d.Accounts.Store().User(r.Context(), p.UserID); err == nil && u.Email != "" {
-			m.ReplyTo = u.Email
+		d.By = p.Username
+		if u, err := s.d.Accounts.Store().User(r.Context(), p.UserID); err == nil {
+			replyTo = u.Email
+			var name string
+			if s.d.DB.R.QueryRowContext(r.Context(), `SELECT coalesce(display_name, '') FROM users WHERE id = ?`, u.ID).Scan(&name) == nil && name != "" {
+				d.By = name
+			}
 		}
 	}
-	host := strings.TrimPrefix(strings.TrimPrefix(s.d.Origin, "https://"), "http://")
-	m.Subject = fmt.Sprintf("You're invited to %s on %s", site, host)
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s invited you to %s, a shared vision board at %s.\n\n", by, site, host)
-	fmt.Fprintf(&b, "Open this link to choose a username and password:\n\n%s\n\n", s.URL(token))
 	if inv.ExpiresAt != nil {
-		fmt.Fprintf(&b, "The link works once, until %s.\n", inv.ExpiresAt.UTC().Format("2 January 2006 15:04 UTC"))
-	} else {
-		b.WriteString("The link works once.\n")
+		d.Expires = humanDuration(inv.ExpiresAt.Sub(inv.CreatedAt))
 	}
-	b.WriteString("If you didn't expect this, ignore it: nothing happens until the link is opened.\n")
-	m.Text = b.String()
+	m := mail.InviteEmail(d)
+	m.ReplyTo = replyTo
 	return m
+}
+
+// humanDuration is an invite's lifetime in its largest whole unit ("7 days").
+func humanDuration(d time.Duration) string {
+	for _, u := range []struct {
+		d    time.Duration
+		name string
+	}{{24 * time.Hour, "day"}, {time.Hour, "hour"}, {time.Minute, "minute"}} {
+		if n := int64(d / u.d); n >= 1 {
+			if n == 1 {
+				return "1 " + u.name
+			}
+			return fmt.Sprintf("%d %ss", n, u.name)
+		}
+	}
+	return "a minute"
 }
 
 // revoke handles DELETE /api/admin/invites/{id}.

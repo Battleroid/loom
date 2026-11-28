@@ -18,6 +18,7 @@ import (
 
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/auth"
+	"github.com/Battleroid/loom/internal/avatars"
 	"github.com/Battleroid/loom/internal/config"
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/ids"
@@ -131,9 +132,8 @@ type User struct {
 	CreatedAt   time.Time  `json:"createdAt"`
 	LastLoginAt *time.Time `json:"lastLoginAt"`
 	Identities  []Identity `json:"identities"`
-	// TODO(avatars, PR #7): fill with avatars.URLs and render "user.avatar"
-	// in templates/admin/users.html; until then the table shows initials.
-	MFA MFA `json:"mfa"`
+	Avatar      string     `json:"avatar"` // the picture's URL; "" for initials
+	MFA         MFA        `json:"mfa"`
 }
 
 // MFA is a user's second factors as the admin page shows them.
@@ -169,6 +169,14 @@ func (s *Service) users(ctx context.Context, where string, args ...any) ([]User,
 	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	uids := make([]string, len(out))
+	for i := range out {
+		uids[i] = out[i].ID
+	}
+	pics := avatars.URLs(ctx, s.d.DB.R, uids)
+	for i := range out {
+		out[i].Avatar = pics[out[i].ID]
 	}
 	factors, err := s.d.Accounts.Store().AllFactors(ctx)
 	if err != nil {

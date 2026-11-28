@@ -17,7 +17,6 @@ import (
 	"github.com/Battleroid/loom/internal/auth"
 	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/netguard"
-	"github.com/Battleroid/loom/internal/version"
 	"github.com/Battleroid/loom/internal/web"
 )
 
@@ -54,7 +53,6 @@ type Overview struct {
 	Projects, Archived, Boards           int
 	PendingInvites                       int
 	MediaBytes, PreviewBytes, DBBytes    int64
-	Version                              string
 	MailEnabled, SSOEnabled              bool
 	SSOName                              string
 	Recent                               []AuditRow
@@ -73,7 +71,7 @@ func (o Overview) Share(part int64) string {
 }
 
 func (s *Service) overview(ctx context.Context) (*Overview, error) {
-	o := &Overview{Version: version.Version, MailEnabled: s.mailer().Enabled(), SSOEnabled: s.d.OIDC.Enabled(), SSOName: s.d.OIDC.Name}
+	o := &Overview{MailEnabled: s.mailer().Enabled(), SSOEnabled: s.d.OIDC.Enabled(), SSOName: s.d.OIDC.Name}
 	q := s.d.DB.R
 	if err := q.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(status = 'active'), 0), coalesce(sum(role = 'admin' AND status = 'active'), 0), coalesce(sum(status = 'disabled'), 0) FROM users`).
 		Scan(&o.Users, &o.ActiveUsers, &o.Admins, &o.Disabled); err != nil {
@@ -143,10 +141,8 @@ func (s *Service) sendTestEmail(w http.ResponseWriter, r *http.Request) {
 		s.d.Errors.Error(w, r, http.StatusConflict, "Your account has no email address to send the test to.")
 		return
 	}
-	host := strings.TrimPrefix(strings.TrimPrefix(s.d.Origin, "https://"), "http://")
-	msg := mail.Message{To: []string{me.Email}, Subject: "loom test email from " + host,
-		Text: "This is a test email from loom at " + host + ".\n\nIf you can read it, invites by email will reach people too.\n"}
-	sendErr := s.mailer().Send(ctx, msg)
+	// Sent now, bypassing the queue, so the button reports what SMTP said.
+	sendErr := mail.SendNow(ctx, s.mailer(), mail.TestEmail("loom", me.Email))
 	details := map[string]any{"to": me.Email, "ok": sendErr == nil}
 	if err := accounts.Record(r, s.d.DB, "mail.test", "user:"+me.ID, details); err != nil {
 		s.d.Log.WarnContext(ctx, "audit mail.test", "err", err)

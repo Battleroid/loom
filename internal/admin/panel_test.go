@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -17,23 +16,6 @@ import (
 	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/testutil"
 )
-
-type fakeMail struct {
-	mu   sync.Mutex
-	sent []mail.Message
-	fail error
-}
-
-func (f *fakeMail) Enabled() bool { return true }
-func (f *fakeMail) Send(_ context.Context, m mail.Message) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.fail != nil {
-		return f.fail
-	}
-	f.sent = append(f.sent, m)
-	return nil
-}
 
 func TestPanelPagesAdminOnly(t *testing.T) {
 	s := server(t)
@@ -91,7 +73,7 @@ func TestNewUserDialogMarkup(t *testing.T) {
 }
 
 func TestTestEmail(t *testing.T) {
-	fm := &fakeMail{}
+	fm := &mail.Fake{}
 	s := testutil.NewServer(t, testutil.Env("SYNC_INTERNAL_URL", "http://127.0.0.1:1"), testutil.Mail(fm))
 	root, err := s.App.Accounts.Store().CreateUser(context.Background(), accounts.NewUser{Username: "root", Email: "root@example.com", Role: auth.RoleAdmin}, accounts.AuditEntry{})
 	if err != nil {
@@ -106,13 +88,13 @@ func TestTestEmail(t *testing.T) {
 	if st := call(t, s, rc, "POST", "/api/admin/mail/test", nil, &out); st != 200 || out.To != "root@example.com" {
 		t.Fatalf("test email: %d %+v", st, out)
 	}
-	if len(fm.sent) != 1 || fm.sent[0].To[0] != "root@example.com" {
-		t.Errorf("sent %+v", fm.sent)
+	if sent := fm.Sent(); len(sent) != 1 || sent[0].To[0] != "root@example.com" || !strings.Contains(sent[0].Subject+sent[0].Text, "test") {
+		t.Errorf("sent %+v", fm.Sent())
 	}
 	if st := call(t, s, s.SignIn(t, nomail.ID), "POST", "/api/admin/mail/test", nil, nil); st != http.StatusConflict {
 		t.Errorf("admin without an address: %d", st)
 	}
-	fm.fail = errors.New("dial tcp: refused")
+	fm.FailWith(errors.New("dial tcp: refused"))
 	if st := call(t, s, rc, "POST", "/api/admin/mail/test", nil, nil); st != http.StatusBadGateway {
 		t.Errorf("failing sender: %d", st)
 	}

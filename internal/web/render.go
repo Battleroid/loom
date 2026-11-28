@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"github.com/Battleroid/loom/internal/version"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -143,6 +144,8 @@ func (rd *Renderer) funcs() template.FuncMap {
 	return template.FuncMap{
 		"asset":    func(p string) (string, error) { return rd.assets.URL(p) },
 		"hasAsset": func(p string) bool { return rd.assets.Has(p) },
+		"version":  func() string { return version.Version },
+		"commit":   version.Short,
 		"dict": func(kv ...any) (map[string]any, error) {
 			if len(kv)%2 != 0 {
 				return nil, fmt.Errorf("dict: odd number of arguments")

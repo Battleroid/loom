@@ -47,8 +47,11 @@ func TestTemplatesHaveNoInlineStyleOrHandlers(t *testing.T) {
 		if m := handler.FindString(s); m != "" {
 			t.Errorf("%s has an event handler attribute: %q", p, m)
 		}
-		if m := inlineScript.FindString(s); m != "" {
-			t.Errorf("%s has an inline script: %q", p, m)
+		// A JSON data block (a kit TableTools table's rows) is data, not script: CSP never runs it.
+		for _, m := range inlineScript.FindAllString(s, -1) {
+			if !strings.Contains(m, `type="application/json"`) {
+				t.Errorf("%s has an inline script: %q", p, m)
+			}
 		}
 		return nil
 	})

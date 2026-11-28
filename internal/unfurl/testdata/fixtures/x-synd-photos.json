@@ -1,0 +1,114 @@
+{
+ "__typename": "Tweet",
+ "lang": "en",
+ "created_at": "2026-11-24T21:33:57.000Z",
+ "display_text_range": [
+  0,
+  61
+ ],
+ "entities": {
+  "media": [
+   {
+    "display_url": "pic.x.com/Nhh8x9ndfO",
+    "expanded_url": "https://x.com/SpaceX/status/2125342179216261600/photo/1",
+    "indices": [
+     62,
+     85
+    ],
+    "url": "https://t.co/Nhh8x9ndfO"
+   }
+  ]
+ },
+ "id_str": "2125342179216261600",
+ "text": "Falcon 9 launches USSF-266 to orbit from pad 4E in California https://t.co/Nhh8x9ndfO",
+ "user": {
+  "id_str": "34743251",
+  "name": "SpaceX",
+  "screen_name": "SpaceX",
+  "profile_image_url_https": "https://pbs.twimg.com/profile_images/1697749409851985920/HbrI04tM_normal.jpg"
+ },
+ "mediaDetails": [
+  {
+   "display_url": "pic.x.com/Nhh8x9ndfO",
+   "expanded_url": "https://x.com/SpaceX/status/2125342179216261600/photo/1",
+   "indices": [
+    62,
+    85
+   ],
+   "media_url_https": "https://pbs.twimg.com/media/HX67SAcWYAACwJm.jpg",
+   "original_info": {
+    "height": 3100,
+    "width": 2067
+   },
+   "type": "photo",
+   "url": "https://t.co/Nhh8x9ndfO"
+  },
+  {
+   "display_url": "pic.x.com/Nhh8x9ndfO",
+   "expanded_url": "https://x.com/SpaceX/status/2125342179216261600/photo/2",
+   "indices": [
+    62,
+    85
+   ],
+   "media_url_https": "https://pbs.twimg.com/media/HX67W62WcAAdueb.jpg",
+   "original_info": {
+    "height": 3000,
+    "width": 2000
+   },
+   "type": "photo",
+   "url": "https://t.co/Nhh8x9ndfO"
+  },
+  {
+   "display_url": "pic.x.com/Nhh8x9ndfO",
+   "expanded_url": "https://x.com/SpaceX/status/2125342179216261600/photo/3",
+   "indices": [
+    62,
+    85
+   ],
+   "media_url_https": "https://pbs.twimg.com/media/HX67YR9W8AAC6fA.jpg",
+   "original_info": {
+    "height": 2333,
+    "width": 3500
+   },
+   "type": "photo",
+   "url": "https://t.co/Nhh8x9ndfO"
+  },
+  {
+   "display_url": "pic.x.com/Nhh8x9ndfO",
+   "expanded_url": "https://x.com/SpaceX/status/2125342179216261600/photo/4",
+   "indices": [
+    62,
+    85
+   ],
+   "media_url_https": "https://pbs.twimg.com/media/HX67aRzWkAAbWIk.jpg",
+   "original_info": {
+    "height": 2667,
+    "width": 4000
+   },
+   "type": "photo",
+   "url": "https://t.co/Nhh8x9ndfO"
+  }
+ ],
+ "photos": [
+  {
+   "url": "https://pbs.twimg.com/media/HX67SAcWYAACwJm.jpg",
+   "width": 2067,
+   "height": 3100
+  },
+  {
+   "url": "https://pbs.twimg.com/media/HX67W62WcAAdueb.jpg",
+   "width": 2000,
+   "height": 3000
+  },
+  {
+   "url": "https://pbs.twimg.com/media/HX67YR9W8AAC6fA.jpg",
+   "width": 3500,
+   "height": 2333
+  },
+  {
+   "url": "https://pbs.twimg.com/media/HX67aRzWkAAbWIk.jpg",
+   "width": 4000,
+   "height": 2667
+  }
+ ]
+}

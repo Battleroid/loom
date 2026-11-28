@@ -1,0 +1,22 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{.Subject}}</title>
+</head>
+<body style="margin:0;padding:0;background:#faf8f3;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf8f3;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
+<tr><td style="padding:0 4px 18px 4px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-style:italic;font-weight:600;letter-spacing:0.01em;color:#17150f;">{{.Site}}</td></tr>
+<tr><td style="background:#ffffff;border:1px solid #dcd6ca;border-radius:6px;padding:28px 28px 24px 28px;font-family:Georgia,'Times New Roman',serif;font-size:16px;line-height:1.55;color:#17150f;">
+{{template "body" .}}
+</td></tr>
+<tr><td style="padding:16px 4px 0 4px;font-family:Georgia,'Times New Roman',serif;font-size:13px;line-height:1.5;color:#5b564c;">{{template "footer" .}}</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>{{end}}

@@ -53,6 +53,7 @@ type UserRef struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
 	Name     string `json:"name"`
+	Avatar   string `json:"avatar,omitempty"` // /avatars/{id}/64?v=…, when they have one
 }
 
 // Member is one person with access to a board or a project.
@@ -384,7 +385,7 @@ func (s *Store) BoardMembers(ctx context.Context, b *access.Board) ([]Member, er
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return sortMembers(by), nil
+	return s.withAvatars(ctx, sortMembers(by)), nil
 }
 
 func sortMembers(by map[string]*Member) []Member {
@@ -485,7 +486,7 @@ func (s *Store) ProjectMembers(ctx context.Context, p *Project) ([]Member, error
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return sortMembers(by), nil
+	return s.withAvatars(ctx, sortMembers(by)), nil
 }
 
 // SetProjectMember gives userID a role on the project.

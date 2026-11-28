@@ -18,14 +18,21 @@ export E2E_SECRET_KEY="$(rand)$(rand)" E2E_SYNC_SECRET="$(rand)$(rand)"
 ADMIN_PW="$(rand)" BOB_PW="$(rand)" CAROL_PW="$(rand)"
 
 dc() { docker compose -p "$E2E_PROJECT" -f deploy/e2e/compose.yml "$@"; }
+# The runner joins the edge network (to reach Caddy) and the internal one (Mailpit's API,
+# which has no other way out). docker run takes one --network, so create, connect, start.
 pw() {
-  docker run --rm --ipc=host -u "$E2E_UID:$E2E_GID" -e HOME=/tmp \
+  local cid rc
+  cid=$(docker create --ipc=host -u "$E2E_UID:$E2E_GID" -e HOME=/tmp \
     -v "$PWD/test/e2e:/e2e" -w /e2e --network "${E2E_PROJECT}_edge" \
-    -e BASE_URL=https://loom-e2e.test:8443 \
+    -e BASE_URL=https://loom-e2e.test:8443 -e MAILPIT_URL=http://mailpit:8025 \
     -e E2E_ADMIN_USER=e2e-admin -e E2E_ADMIN_PASSWORD="$ADMIN_PW" \
     -e E2E_BOB_USER=e2e-bob -e E2E_BOB_PASSWORD="$BOB_PW" \
     -e E2E_CAROL_USER=e2e-carol -e E2E_CAROL_PASSWORD="$CAROL_PW" -e E2E_CAROL_OLD_PASSWORD="old-$CAROL_PW" \
-    "$PW_IMAGE" npx playwright test "$@"
+    "$PW_IMAGE" npx playwright test "$@") || return 1
+  docker network connect "${E2E_PROJECT}_internal" "$cid" && docker start -a "$cid"
+  rc=$?
+  docker rm -f "$cid" >/dev/null 2>&1
+  return $rc
 }
 # The loom log is kept in test/e2e/out/loom.log (gitignored) for checks after the run,
 # such as that request lines carry the browser's address, not Caddy's or "invalid IP".

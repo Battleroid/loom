@@ -48,11 +48,11 @@ type setup struct {
 // Env sets a LOOM_* variable (without the prefix), e.g. Env("OIDC_NAME", "Gitea").
 func Env(k, v string) Option { return func(s *setup) { s.env["LOOM_"+k] = v } }
 
+// Mail replaces the mail sender (a *mail.Fake records what would be sent).
+func Mail(m mail.Sender) Option { return func(s *setup) { s.mail = m } }
+
 // OIDCClient sets the HTTP client the server uses to reach the OIDC provider.
 func OIDCClient(c *http.Client) Option { return func(s *setup) { s.oidcClient = c } }
-
-// Mail sets the app's mail sender (a fake in tests).
-func Mail(m mail.Sender) Option { return func(s *setup) { s.mail = m } }
 
 // Host serves the instance as https://host:<port> (LOOM_PUBLIC_URL) instead
 // of 127.0.0.1, for passkeys: WebAuthn refuses IP addresses. Clients

@@ -89,3 +89,51 @@ func TestViewCookie(t *testing.T) {
 		}
 	}
 }
+
+// Remove drops one board's grant on every path, keeps the others, writes
+// nothing when there is no such grant, and clears the cookie once the last
+// grant is gone.
+func TestViewCookieRemove(t *testing.T) {
+	vc, err := NewViewCookie([]byte(strings.Repeat("k", 32)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w1 := httptest.NewRecorder()
+	_ = vc.Add(w1, httptest.NewRequest("GET", "/s/a", nil), ViewLink{LinkID: "la", BoardID: "boardA"})
+	w2 := httptest.NewRecorder()
+	_ = vc.Add(w2, roundTrip(w1, "/s/b"), ViewLink{LinkID: "lb", BoardID: "boardB"})
+
+	none := httptest.NewRecorder()
+	if err := vc.Remove(none, roundTrip(w2, "/s/c"), "boardC"); err != nil || len(none.Result().Cookies()) != 0 {
+		t.Errorf("no grant for the board: %v, %d cookies written", err, len(none.Result().Cookies()))
+	}
+	w3 := httptest.NewRecorder()
+	if err := vc.Remove(w3, roundTrip(w2, "/s/e"), "boardA"); err != nil {
+		t.Fatal(err)
+	}
+	if cs := w3.Result().Cookies(); len(cs) != len(ViewCookiePaths) {
+		t.Fatalf("%d cookies, want one per path", len(cs))
+	}
+	for _, p := range []string{"/b/boardA", "/api/boards/boardA/ticket", "/s/x"} {
+		r := roundTrip(w3, p)
+		if g := vc.Grant(r, "boardA"); g != nil {
+			t.Errorf("%s: removed grant still there", p)
+		}
+		if g := vc.Grant(r, "boardB"); g == nil || g.LinkID != "lb" {
+			t.Errorf("%s: other grant lost: %+v", p, g)
+		}
+	}
+	w4 := httptest.NewRecorder()
+	if err := vc.Remove(w4, roundTrip(w3, "/s/e"), "boardB"); err != nil {
+		t.Fatal(err)
+	}
+	cs := w4.Result().Cookies()
+	if len(cs) != len(ViewCookiePaths) {
+		t.Fatalf("last grant: %d cookies", len(cs))
+	}
+	for _, c := range cs {
+		if c.MaxAge >= 0 {
+			t.Errorf("last grant removed, cookie kept: %+v", c)
+		}
+	}
+}

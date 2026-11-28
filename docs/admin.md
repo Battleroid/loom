@@ -18,7 +18,7 @@ The overview shows:
 
 - **Counts:** active users (with admins and disabled accounts), live and archived projects, boards in live projects, and pending invites.
 - **Storage:** uploaded media and link previews (each stored file counted once, however many boards use it) and the SQLite database.
-- **System:** the version, whether SMTP is configured, and whether single sign-on is on.
+- **System:** the version and commit, whether SMTP is configured, and whether single sign-on is on.
 - **Recent activity:** the last eight audit entries.
 
 With SMTP configured, **Send test email** sends one message to your own account's address. If your account has no email address, the button is disabled. The test is limited to 3 a minute and is audited as `mail.test`, with whether it worked.
@@ -29,7 +29,7 @@ The table has one row per account:
 
 | Column | Shows |
 |---|---|
-| User | Display name and @username |
+| User | Picture (or initials), display name and @username |
 | Email | The account's address, or "—" |
 | Role | `user` or `admin` |
 | 2FA | `on` or `off` (the tooltip lists the factors), or `via SSO` for SSO-only accounts |
@@ -48,7 +48,7 @@ An invite lets one person make their own account. It works once.
 1. Click **New invite**.
 2. Choose how to deliver it:
    - **Copy a link** (always available). The dialog shows the link once, with a Copy button. Hand it over however you like.
-   - **Send by email**. Shown only when SMTP is configured (`LOOM_SMTP_*`, see [configuration.md](configuration.md)). loom mails the link to the address you give. If the mail server refuses the message, no invite is kept and you see why.
+   - **Send by email**. Shown only when SMTP is configured (`LOOM_SMTP_*`, see [email.md](email.md)). loom mails the link to the address you give. If the mail server refuses the message, no invite is kept and you see why.
 3. Optionally, fill in the rest:
    - **Email:**
      - For a link invite, this only pre-fills the form, and the person can change it.

@@ -5,6 +5,7 @@
 // On the board page pbInit runs on #board-chrome only: #canvas-root belongs
 // to the canvas bundle, and the kit must never bind inside it.
 import pbInit, { pbToast } from '/static/vendor/patchbay/patchbay.mjs';
+import './avatar.js'; // initials when an avatar picture fails to load
 
 const chrome = document.getElementById('board-chrome');
 

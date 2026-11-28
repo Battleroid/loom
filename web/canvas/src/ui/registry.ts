@@ -52,3 +52,28 @@ export function registerOverlay(c: OverlayComponent) {
   if (overlays.get().includes(c)) return;
   overlays.set([...overlays.get(), c]);
 }
+
+/**
+ * A board-wide choice in the Board menu (editors), stored in the doc's meta by the feature itself. M5 link cards
+ * register "New link cards" (meta.linkShow). Options render as one radio group under the theme and background.
+ */
+export interface BoardSettingDef {
+  /** Stable id; the group carries data-board-setting=<id>, each option data-board-setting-option=<option id>. */
+  id: string;
+  label: string;
+  options: readonly { id: string; label: string; hint?: string }[];
+  /** The option in effect for this board. */
+  get(store: BoardStore): string;
+  set(store: BoardStore, option: string): void;
+  order?: number;
+}
+
+export const boardSettings = new Signal<readonly BoardSettingDef[]>([]);
+
+/** Adds (or replaces, by id) a group in the Board menu. */
+export function registerBoardSetting(def: BoardSettingDef) {
+  const next = boardSettings.get().filter((s) => s.id !== def.id);
+  next.push(def);
+  next.sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+  boardSettings.set(next);
+}

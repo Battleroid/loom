@@ -15,6 +15,7 @@ import (
 	"github.com/Battleroid/loom/internal/access"
 	"github.com/Battleroid/loom/internal/accounts"
 	"github.com/Battleroid/loom/internal/admin"
+	"github.com/Battleroid/loom/internal/avatars"
 	"github.com/Battleroid/loom/internal/boards"
 	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/config"
@@ -23,6 +24,7 @@ import (
 	"github.com/Battleroid/loom/internal/invites"
 	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/media"
+	"github.com/Battleroid/loom/internal/prefs"
 	"github.com/Battleroid/loom/internal/purge"
 	"github.com/Battleroid/loom/internal/share"
 	"github.com/Battleroid/loom/internal/syncapi"
@@ -35,7 +37,7 @@ import (
 // Options are dependencies tests replace.
 type Options struct {
 	OIDCClient *http.Client // nil: a client with timeouts
-	Mail       mail.Sender  // nil: built from the config (mail.Disabled without SMTP)
+	Mail       mail.Sender  // nil: built from LOOM_SMTP_* (tests pass a *mail.Fake)
 }
 
 // App is a wired loom instance.
@@ -48,13 +50,16 @@ type App struct {
 	Share    *share.Service
 	Admin    *admin.Service
 	Invites  *invites.Service
-	Mail     mail.Sender
 	Access   *access.Resolver
 	SyncAPI  *syncapi.API
 	Sync     *syncclient.Client
 	Media    *media.Service
 	Unfurl   *unfurl.Service
 	Purge    *purge.Purger
+	// Mail sends outgoing email: a queued SMTP sender, or mail.Disabled{}
+	// when LOOM_SMTP_HOST is unset. Check Mail.Enabled() before offering an
+	// email option.
+	Mail mail.Sender
 
 	handler  http.Handler
 	internal http.Handler
@@ -89,9 +94,6 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, opts Options
 
 func (a *App) build(opts Options) error {
 	cfg := a.Cfg
-	if a.Mail = opts.Mail; a.Mail == nil {
-		a.Mail = mail.Disabled{}
-	}
 	assets, err := web.NewAssets()
 	if err != nil {
 		return err
@@ -104,6 +106,10 @@ func (a *App) build(opts Options) error {
 		return err
 	}
 	errs := &web.ErrorPages{R: render}
+	a.Mail = opts.Mail
+	if a.Mail == nil {
+		a.Mail = buildMail(cfg, a.Log)
+	}
 	if a.Accounts, err = accounts.New(accounts.Deps{Cfg: cfg, Log: a.Log, DB: a.DB, Render: render, Errors: errs, OIDCClient: opts.OIDCClient}); err != nil {
 		return err
 	}
@@ -113,7 +119,7 @@ func (a *App) build(opts Options) error {
 	if err := a.Access.UseViewCookie(cfg.SecretKey, cfg.Secure()); err != nil {
 		return err
 	}
-	a.Share = share.New(share.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, Sync: a.Sync, Origin: cfg.Origin()})
+	a.Share = share.New(share.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, Sync: a.Sync, Origin: cfg.Origin(), Mail: a.Mail})
 	a.Accounts.SetKicker(a.Share.Kicker())
 	a.Boards = boards.New(boards.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Access: a.Access, TicketKey: synckey.Ticket(cfg.SyncSecret), Kick: a.Share.Kicker()})
 	a.Invites = invites.New(invites.Deps{DB: a.DB, Log: a.Log, Render: render, Errors: errs, Accounts: a.Accounts, Mail: a.Mail, Origin: cfg.Origin(), SiteName: "loom", PasswordLogin: cfg.PasswordLogin, OIDCName: ssoName(cfg)})
@@ -125,6 +131,7 @@ func (a *App) build(opts Options) error {
 	rt.HandleFunc("GET /healthz", a.healthz, web.Public(), web.PasswordChange())
 	a.Accounts.Register(rt)
 	a.Boards.Register(rt)
+	avatars.New(avatars.Deps{DB: a.DB, Log: a.Log, Errors: errs}).Register(rt)
 	a.Media = media.New(media.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, FilesDir: cfg.FilesDir, MaxUpload: cfg.MaxUpload, MaxBoardBytes: cfg.MaxBoardBytes, Flusher: a.Sync})
 	a.Media.Register(rt)
 	a.Share.Register(rt)
@@ -133,6 +140,7 @@ func (a *App) build(opts Options) error {
 	a.Invites.Register(rt)
 	a.Unfurl = unfurl.New(unfurl.Deps{DB: a.DB, Log: a.Log, Errors: errs, Access: a.Access, Cfg: cfg, Flusher: a.Sync})
 	a.Unfurl.Register(rt)
+	prefs.New(prefs.Deps{DB: a.DB, Log: a.Log, Errors: errs}).Register(rt)
 	a.Purge = purge.New(purge.Deps{DB: a.DB, Log: a.Log, Media: a.Media, Unfurls: a.Unfurl, Retention: cfg.DeletedBoardRetention})
 	if cfg.DevWSProxy != nil {
 		rt.Handle("GET /ws/{board}", devWSProxy(cfg, a.Log), web.Public(), web.Redact())
@@ -158,6 +166,15 @@ func (a *App) build(opts Options) error {
 		web.Recover(a.Log, &web.ErrorPages{}),
 	)
 	return nil
+}
+
+// buildMail is the SMTP sender behind a queue, or mail.Disabled without a host.
+func buildMail(cfg *config.Config, log *slog.Logger) mail.Sender {
+	if !cfg.SMTP.Enabled() {
+		return mail.Disabled{}
+	}
+	log.Info("mail is on", "host", cfg.SMTP.Host, "port", cfg.SMTP.Port, "tls", cfg.SMTP.TLS)
+	return mail.NewQueue(mail.NewSMTP(cfg.SMTP), log, 0)
 }
 
 // devWSProxy reverse-proxies /ws/* to the sidecar, WebSocket upgrades
@@ -205,6 +222,13 @@ func (a *App) Run(ctx context.Context) {
 	go a.Unfurl.Run(ctx)
 	go a.Share.Run(ctx)
 	go a.Purge.Run(ctx)
+	if q, ok := a.Mail.(*mail.Queue); ok {
+		// Run returns once the queue has made its last try at what is left, so
+		// shutdown waits for it, as it does for the session flush.
+		mailDone := make(chan struct{})
+		go func() { q.Run(ctx); close(mailDone) }()
+		defer func() { <-mailDone }()
+	}
 	a.Accounts.Run(ctx)
 }
 
