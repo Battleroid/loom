@@ -15,6 +15,7 @@
 - [sharing.md](sharing.md): roles, share links, presence and user management
 - [admin.md](admin.md): the admin panel: users, invites by link or email, the audit log, single sign-on status
 - [export-import.md](export-import.md): move a project between instances, in the browser or the CLI
+- [api.md](api.md): personal API keys and scopes, the userscript install, the errors a script gets
 
 ## Reference
 

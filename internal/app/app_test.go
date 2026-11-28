@@ -243,10 +243,17 @@ func TestInternalAPIRoundTrip(t *testing.T) {
 	if code, _ := call("GET", "/internal/healthz", ""); code != 200 {
 		t.Errorf("internal healthz: %d", code)
 	}
-	// Not on the public listener, whatever the credentials.
+	// Not on the public listener, whatever the credentials: the sync
+	// bearer is not an API key (401), and with a session cookie as well it
+	// is refused before routing (400, docs/api.md).
 	req := s.Request(t, "GET", "/internal/docs/"+b.ID, nil)
 	req.Header.Set("Authorization", "Bearer "+bearer)
-	if res, _ := testutil.Do(t, c, req); res.StatusCode != http.StatusNotFound {
+	if res, _ := testutil.Do(t, c, req); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("internal API on the public listener, with a cookie: %d", res.StatusCode)
+	}
+	req = s.Request(t, "GET", "/internal/docs/"+b.ID, nil)
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	if res, _ := testutil.Do(t, s.Client(), req); res.StatusCode != http.StatusUnauthorized {
 		t.Errorf("internal API on the public listener: %d", res.StatusCode)
 	}
 	// A session cookie alone is not a credential on the internal listener.
