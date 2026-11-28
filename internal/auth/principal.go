@@ -36,10 +36,19 @@ type Principal struct {
 	// redirect to the two-factor settings and other APIs answer 403
 	// (web.Router), after any temporary password is changed.
 	MustEnrollMFA bool
+
+	// KeyID is set (the key's id) when the request authenticated with a
+	// personal API key; empty for browser sessions. A key principal has
+	// the owner's UserID and Username, RoleUser whatever the owner's role,
+	// no SessionID, and only its Scopes (see Can). The router lets it reach
+	// only routes declared with web.Scope.
+	KeyID  string
+	Scopes []Scope
 }
 
-// IsAdmin reports whether the principal is a site admin. Nil is not.
-func (p *Principal) IsAdmin() bool { return p != nil && p.Role == RoleAdmin }
+// IsAdmin reports whether the principal is a site admin. Nil is not, and
+// neither is an API key, whoever owns it.
+func (p *Principal) IsAdmin() bool { return p != nil && !p.ViaKey() && p.Role == RoleAdmin }
 
 type ctxKey struct{}
 

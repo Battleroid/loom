@@ -96,6 +96,7 @@ What gets logged, by the package that does it:
 | Sharing | `link.create`, `link.revoke`, `link.expire`, `link.redeem`, `member.set`, `member.remove` |
 | Projects and boards | `project.create`, `project.rename`, `project.archive`, `project.restore`, `project.import`, `project.export`, `board.create`, `board.rename`, `board.delete`, `board.purge` (retention) |
 | Admin panel | `mail.test`, `sso.discovery_test` |
+| API keys | `key.create`, `key.revoke`, `key.revoke_all` (a password change or a disabled account), `key.use` (at most once an hour per key; see [api.md](api.md)) |
 
 The same data is available as JSON from `GET /api/admin/audit` (see [contracts.md](contracts.md)).
 
