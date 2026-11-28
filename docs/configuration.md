@@ -53,6 +53,19 @@ A password set this way, or by an admin on `/admin/users`, is temporary: at the 
 | loom-server admin create-user --username riley --email riley@example.com --admin --password-stdin
 ```
 
+## Email
+
+loom sends email for board shares (the **Email this link** button, and **Notify them by email** when you add someone) and, once the admin screens use it, site invitations. It needs an SMTP server; without `LOOM_SMTP_HOST` mail is off and every email option is hidden. [email.md](email.md) has setup examples, what is sent and the limits.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `LOOM_SMTP_HOST` | empty | The SMTP server. Setting it turns mail on. |
+| `LOOM_SMTP_TLS` | `starttls` | `starttls` (upgrade the connection; sending is refused if the server will not), `tls` (TLS from the first byte) or `none` (plain text, only for a local relay such as Mailpit). |
+| `LOOM_SMTP_PORT` | by `LOOM_SMTP_TLS` | `587` for `starttls`, `465` for `tls`, `25` for `none`. |
+| `LOOM_SMTP_USERNAME` | empty | Login name; no authentication when empty. |
+| `LOOM_SMTP_PASSWORD` | empty | Password or app password. Needs a username. `_FILE` variant. |
+| `LOOM_SMTP_FROM` | none | Required with the host: `loom <loom@example.com>` or a bare address. |
+
 ## Media
 
 Uploads are stored once per content hash under `LOOM_DATA_DIR/files/media/`. Media a board no longer uses is deleted after it has been unused for 7 days (and is at least a day old); see `docs/contracts.md`, "Media".

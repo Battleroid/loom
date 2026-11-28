@@ -24,6 +24,11 @@ services:
       # a fixed subnet, and Docker hands out 192.168.x or 10.x once 172.16/12 is used up.
       LOOM_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       LOOM_UNFURL_FIXTURES: /fixtures/unfurl # link previews from test fixtures, never the network (M5)
+      # Mail goes to Mailpit on the internal network and nowhere else (mail.spec.mjs reads it there).
+      LOOM_SMTP_HOST: mailpit
+      LOOM_SMTP_PORT: "1025"
+      LOOM_SMTP_TLS: none
+      LOOM_SMTP_FROM: loom <loom@loom-e2e.test>
     tmpfs: ["/data:mode=1777", "/tmp"]
     volumes: ["../../internal/unfurl/testdata/fixtures:/fixtures/unfurl:ro"]
     networks: [edge, internal]
@@ -46,6 +51,23 @@ services:
     depends_on:
       loom:
         condition: service_healthy
+  # Captures every message loom sends. Internal network only, no published ports:
+  # run.sh joins the Playwright container to that network to reach its API (:8025).
+  mailpit:
+    <<: *hardening
+    image: axllent/mailpit:v1.34.0
+    user: "${E2E_UID:?}:${E2E_GID:?}"
+    environment:
+      MP_MAX_MESSAGES: "500"
+      MP_DATABASE: /tmp/mailpit.db
+    tmpfs: ["/tmp"]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 3s
+      start_period: 3s
+      retries: 15
   caddy:
     image: caddy:2.11.9-alpine
     tmpfs: ["/data", "/config"]

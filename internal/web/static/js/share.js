@@ -39,6 +39,64 @@ function setup(dlg) {
   const fresh = dlg.querySelector('[data-link-new]');
   const url = dlg.querySelector('[data-link-url]');
 
+  // Email. loom keeps only a fingerprint of each link, so a link can be
+  // emailed only by the page that made it: urls remembers the ones made in
+  // this page load, and the server checks the token it is sent.
+  const urls = new Map();
+  const mailBtn = dlg.querySelector('[data-mail-open]');
+  const mailForm = dlg.querySelector('[data-mail-form]');
+  const mailTo = dlg.querySelector('[data-mail-to]');
+  const mailNote = dlg.querySelector('[data-mail-note]');
+  const mailErr = dlg.querySelector('[data-mail-err]');
+  const mailSend = dlg.querySelector('[data-mail-send]');
+  let mailOn = false;
+
+  /** mailAvailable shows or hides every email option: the server says whether mail is configured. */
+  function mailAvailable(on) {
+    mailOn = !!on;
+    for (const el of dlg.querySelectorAll('[data-mail-only]')) el.hidden = !mailOn;
+    if (!mailOn) mailForm.hidden = true;
+  }
+  function openMail(show) {
+    mailForm.hidden = !show;
+    mailBtn.setAttribute('aria-expanded', String(show));
+    mailErr.hidden = true;
+  }
+  mailBtn.addEventListener('click', () => {
+    openMail(mailForm.hidden);
+    if (!mailForm.hidden) mailTo.focus();
+  });
+  dlg.querySelector('[data-mail-cancel]').addEventListener('click', () => {
+    openMail(false);
+    mailBtn.focus();
+  });
+  mailSend.addEventListener('click', async () => {
+    const to = mailTo.value.split(/[\s,;]+/).filter(Boolean);
+    if (!to.length) {
+      mailErr.textContent = 'Type at least one email address.';
+      mailErr.hidden = false;
+      mailTo.focus();
+      return;
+    }
+    const link = urls.get(fresh.dataset.linkId);
+    if (!link) return;
+    mailErr.hidden = true;
+    mailSend.disabled = true;
+    try {
+      const res = await api('POST', `${base}/links/${encodeURIComponent(fresh.dataset.linkId)}/email`, { token: link.token, to, note: mailNote.value });
+      done(res.sent === 1 ? 'Email sent' : `${res.sent} emails sent`, 'Each person gets their own message with the link.');
+      mailTo.value = '';
+      mailNote.value = '';
+      openMail(false);
+      mailBtn.focus();
+    } catch (e) {
+      mailErr.textContent = e.message;
+      mailErr.hidden = false;
+    } finally {
+      mailSend.disabled = false;
+    }
+  });
+
   function renderLinks(links) {
     linkList.replaceChildren();
     linkList.removeAttribute('aria-busy');
@@ -57,18 +115,41 @@ function setup(dlg) {
       const revoke = h('button', { type: 'button', class: 'pb-btn pb-btn--ghost pb-btn--sm pb-btn--danger', 'data-link-revoke': true,
         'aria-label': `Revoke ${l.label || l.kind + ' link'}` }, icon('trash'), 'Revoke');
       revoke.addEventListener('click', () => revokeLink(l));
+      const actions = h('span', { class: 'loom-link__actions' });
+      if (mailOn && urls.has(l.id) && !l.expired) {
+        const em = h('button', { type: 'button', class: 'pb-btn pb-btn--ghost pb-btn--sm', 'data-link-email': true,
+          'aria-label': `Email ${l.label || l.kind + ' link'}` }, icon('mail'), 'Email');
+        em.addEventListener('click', () => showLink(l.id, true));
+        actions.append(em);
+      }
+      actions.append(revoke);
       linkList.append(h('li', { class: 'loom-link', 'data-link-row': true, 'data-link-id': l.id, 'data-link-kind': l.kind },
         h('span', { class: 'pb-badge', 'data-status': status }, h('span', { class: 'pb-icon' }), l.kind === 'edit' ? 'can edit' : 'can view'),
         h('span', { class: 'loom-link__text' },
           h('span', { class: 'loom-link__label' }, l.label || (l.kind === 'edit' ? 'Edit link' : 'View link')),
           h('span', { class: 'loom-meta' }, meta.join(' · '))),
-        revoke));
+        actions));
+    }
+  }
+
+  /** showLink puts a link made in this page load back in the "new link" panel, optionally with the email form open. */
+  function showLink(id, withMail) {
+    fresh.dataset.linkId = id;
+    url.value = urls.get(id).url;
+    fresh.hidden = false;
+    openMail(withMail && mailOn);
+    if (withMail && mailOn) mailTo.focus();
+    else {
+      url.focus();
+      url.select();
     }
   }
 
   async function loadLinks() {
     try {
-      renderLinks((await api('GET', `${base}/links`)).links);
+      const res = await api('GET', `${base}/links`);
+      mailAvailable(res.mail);
+      renderLinks(res.links);
     } catch (e) {
       linkList.replaceChildren(h('li', { class: 'loom-quiet' }, e.message));
     }
@@ -86,9 +167,11 @@ function setup(dlg) {
     if (!ok) return;
     try {
       await api('DELETE', `${base}/links/${encodeURIComponent(l.id)}`);
+      urls.delete(l.id);
       if (fresh.dataset.linkId === l.id) {
         fresh.hidden = true;
         url.value = '';
+        openMail(false);
       }
       done('Link revoked');
       await Promise.all([loadLinks(), people.load()]);
@@ -102,12 +185,9 @@ function setup(dlg) {
     make.disabled = true;
     try {
       const res = await api('POST', `${base}/links`, { kind: kind.value, label: label.value, expiresIn: Number(exp ? exp.value : 0) });
-      url.value = res.url;
-      fresh.dataset.linkId = res.link.id;
-      fresh.hidden = false;
+      urls.set(res.link.id, { url: res.url, token: res.url.slice(res.url.lastIndexOf('/') + 1) });
+      showLink(res.link.id, false);
       label.value = '';
-      url.focus();
-      url.select();
       await loadLinks();
     } catch (e) {
       fail('No link made', e);
@@ -117,11 +197,13 @@ function setup(dlg) {
   });
 
   dlg.addEventListener('pb:show', () => {
+    // Links made earlier in this page load stay in urls (their rows offer Email), but the panel starts empty.
     fresh.hidden = true;
     url.value = '';
+    openMail(false);
     people.load();
     loadLinks();
   });
-  enterClicks(dlg, (input) => (input === label ? make : null));
+  enterClicks(dlg, (input) => (input === label ? make : input === mailTo ? mailSend : null));
   pbInit(dlg);
 }

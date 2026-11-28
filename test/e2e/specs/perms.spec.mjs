@@ -74,6 +74,7 @@ test("view links, edit links, revoke and demote", async ({ browser }) => {
   // the Join button, lands on the board and adds a note.
   const editURL = await createLink(dlg, "edit");
   await bob.goto(editURL);
+  await bob.locator("[data-edit-signin] a[data-join-signin]").click();
   await bob.waitForURL(/\/login\?next=/);
   const form = bob.locator("form[data-form=login]");
   await form.locator("input[name=username]").fill(BOB.username);

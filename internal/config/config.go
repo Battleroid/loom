@@ -7,6 +7,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	netmail "net/mail"
 	"net/netip"
 	"net/url"
 	"os"
@@ -34,6 +35,7 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 
 	OIDC          OIDC
+	SMTP          SMTP // outgoing mail; Host empty means mail is off
 	PasswordLogin bool // default true; false allows SSO only
 	// RequireMFA is who must set up a second factor for password sign-in:
 	// "off" (default), "admins" or "all" (LOOM_REQUIRE_MFA).
@@ -71,6 +73,19 @@ type OIDC struct {
 
 // Enabled reports whether SSO is configured.
 func (o OIDC) Enabled() bool { return o.Issuer != "" }
+
+// SMTP configures outgoing mail. Disabled when Host is empty.
+type SMTP struct {
+	Host     string
+	Port     int    // default follows TLS: 465 for tls, 587 for starttls, 25 for none
+	TLS      string // "starttls" (default), "tls" or "none"
+	Username string // empty: no authentication
+	Password string
+	From     string // "loom <loom@example.com>" or a bare address
+}
+
+// Enabled reports whether mail is configured.
+func (s SMTP) Enabled() bool { return s.Host != "" }
 
 // Load reads the configuration using getenv (os.Getenv in production).
 func Load(getenv func(string) string) (*Config, error) {
@@ -116,6 +131,7 @@ func Load(getenv func(string) string) (*Config, error) {
 			l.fail("LOOM_OIDC_CLIENT_ID and LOOM_OIDC_CLIENT_SECRET are required with LOOM_OIDC_ISSUER")
 		}
 	}
+	c.SMTP = l.smtp()
 	c.PasswordLogin = l.boolean("PASSWORD_LOGIN", true)
 	if !c.PasswordLogin && !c.OIDC.Enabled() {
 		l.fail("LOOM_PASSWORD_LOGIN=false needs SSO (LOOM_OIDC_ISSUER), or nobody can sign in")
@@ -200,6 +216,56 @@ func (l *loader) secret(name string) string {
 	default:
 		return v
 	}
+}
+
+// smtp reads LOOM_SMTP_*. With no host nothing else is read, so a stray
+// LOOM_SMTP_PORT never stops a server that sends no mail.
+func (l *loader) smtp() SMTP {
+	s := SMTP{Host: l.str("SMTP_HOST", "")}
+	if s.Host == "" {
+		return s
+	}
+	s.TLS = strings.ToLower(l.str("SMTP_TLS", "starttls"))
+	def := 0
+	switch s.TLS {
+	case "tls":
+		def = 465
+	case "starttls":
+		def = 587
+	case "none":
+		def = 25
+	default:
+		l.fail("LOOM_SMTP_TLS must be starttls, tls or none")
+	}
+	s.Port = l.integer("SMTP_PORT", def)
+	if s.Port < 1 || s.Port > 65535 {
+		l.fail("LOOM_SMTP_PORT must be between 1 and 65535")
+	}
+	s.Username = l.str("SMTP_USERNAME", "")
+	s.Password = l.secret("SMTP_PASSWORD")
+	if s.Username == "" && s.Password != "" {
+		l.fail("LOOM_SMTP_PASSWORD needs LOOM_SMTP_USERNAME")
+	}
+	s.From = l.str("SMTP_FROM", "")
+	if s.From == "" {
+		l.fail("LOOM_SMTP_FROM is required with LOOM_SMTP_HOST, e.g. loom <loom@example.com>")
+	} else if a, err := netmail.ParseAddress(s.From); err != nil || a.Address == "" {
+		l.fail("LOOM_SMTP_FROM must be an address such as loom@example.com or loom <loom@example.com>")
+	}
+	return s
+}
+
+func (l *loader) integer(name string, def int) int {
+	v := l.raw(name)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		l.fail("LOOM_%s must be a whole number", name)
+		return def
+	}
+	return n
 }
 
 func (l *loader) url(name string, required bool) *url.URL {

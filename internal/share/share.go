@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/Battleroid/loom/internal/clientip"
 	"github.com/Battleroid/loom/internal/db"
 	"github.com/Battleroid/loom/internal/ids"
+	"github.com/Battleroid/loom/internal/mail"
 	"github.com/Battleroid/loom/internal/ratelimit"
 	"github.com/Battleroid/loom/internal/web"
 )
@@ -45,6 +47,7 @@ type Deps struct {
 	Access *access.Resolver // with UseViewCookie done
 	Sync   Sidecar          // nil: no kicks
 	Origin string           // LOOM_PUBLIC_URL origin, for link URLs
+	Mail   mail.Sender      // nil: mail.Disabled (no email options)
 }
 
 // Service is the sharing feature.
@@ -54,6 +57,7 @@ type Service struct {
 	kick    *Kicker
 	lookup  *ratelimit.Limiter // /s/ misses per client address
 	members *ratelimit.Limiter // member lookups per user (MemberLookups an hour)
+	mails   *ratelimit.Limiter // share emails per user (MailPerHour an hour)
 	now     func() time.Time
 }
 
@@ -65,6 +69,7 @@ func New(d Deps) *Service {
 		kick:    NewKicker(d.Sync, d.Access, st, d.Log),
 		lookup:  ratelimit.New(30, time.Minute, 30),
 		members: ratelimit.New(MemberLookups, time.Hour, MemberLookups),
+		mails:   ratelimit.New(MailPerHour, time.Hour, MailPerHour),
 	}
 }
 
@@ -87,6 +92,7 @@ func (s *Service) Register(r *web.Router) {
 	r.HandleFunc("GET /api/boards/{id}/links", s.links, web.SignedIn())
 	r.HandleFunc("POST /api/boards/{id}/links", s.createLink, web.SignedIn())
 	r.HandleFunc("DELETE /api/boards/{id}/links/{link}", s.revokeLink, web.SignedIn())
+	r.HandleFunc("POST /api/boards/{id}/links/{link}/email", s.emailLink, web.SignedIn())
 
 	r.HandleFunc("GET /api/projects/{p}/members", s.projectMembers, web.SignedIn())
 	r.HandleFunc("POST /api/projects/{p}/members", s.addProjectMember, web.SignedIn())
@@ -176,6 +182,11 @@ func (s *Service) deadLink(w http.ResponseWriter, r *http.Request) {
 // outlives the link. An edit link needs a session and only asks: the page
 // says which board and project it joins, and the CSRF-protected POST does
 // it, so a crafted link can never add someone to a board on its own.
+//
+// Opened without a session, an edit link says why it needs one
+// (signInPage) instead of sending someone who may have no account to a
+// bare sign-in form. Once a person has a role of their own on the board,
+// their view grant for it is dropped: it would only ever be ignored.
 func (s *Service) redeem(w http.ResponseWriter, r *http.Request) { s.redeemLink(w, r, false) }
 
 // join handles POST /s/{token}: the Join button of an edit link's page.
@@ -209,6 +220,18 @@ func (s *Service) redeemLink(w http.ResponseWriter, r *http.Request, confirmed b
 	p := auth.FromContext(ctx)
 	switch l.Kind {
 	case KindView:
+		if p != nil {
+			// A member opening a view link goes on as themselves.
+			role, err := s.d.Access.Resolve(ctx, p, nil, l.BoardID)
+			if err != nil && !errors.Is(err, access.ErrNotFound) {
+				s.serverError(w, r, err)
+				return
+			}
+			if role.AtLeast(access.Viewer) {
+				s.dropViewGrant(w, r, l.BoardID)
+				break
+			}
+		}
 		v := access.ViewLink{LinkID: l.ID, BoardID: l.BoardID}
 		if l.ExpiresAt != nil {
 			v.Expires = *l.ExpiresAt
@@ -224,7 +247,11 @@ func (s *Service) redeemLink(w http.ResponseWriter, r *http.Request, confirmed b
 		}
 	case KindEdit:
 		if p == nil {
-			s.d.Errors.Unauthenticated(w, r) // to /login?next=/s/{token} and back
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				s.d.Errors.Unauthenticated(w, r) // a Join without a session: 401
+				return
+			}
+			s.signInPage(w, r, l, token)
 			return
 		}
 		pair := []Pair{{l.BoardID, p.UserID}}
@@ -244,11 +271,58 @@ func (s *Service) redeemLink(w http.ResponseWriter, r *http.Request, confirmed b
 			}
 			s.kick.Changed(ctx, before) // an open viewer socket reconnects as editor
 		}
+		s.dropViewGrant(w, r, l.BoardID) // an editor now: a guest grant is stale
 	}
 	if err := s.store.TouchLink(ctx, l.ID); err != nil {
 		s.d.Log.WarnContext(ctx, "touch link", "err", err)
 	}
 	http.Redirect(w, r, "/b/"+l.BoardID, http.StatusSeeOther)
+}
+
+// dropViewGrant removes the request's loom_view grant for boardID, if it
+// holds one.
+func (s *Service) dropViewGrant(w http.ResponseWriter, r *http.Request, boardID string) {
+	if vc := s.d.Access.ViewCookie(); vc != nil {
+		if err := vc.Remove(w, r, boardID); err != nil {
+			s.d.Log.WarnContext(r.Context(), "drop view grant", "err", err)
+		}
+	}
+}
+
+// signInPath is where an edit link page's Sign in button goes: the sign-in
+// form, which comes back to the link (and its Join page) afterwards.
+func signInPath(token string) string { return "/login?next=" + url.QueryEscape("/s/"+token) }
+
+// signInPage answers an edit link opened without a session. The person may
+// have no account at all (edit links often go to people who first had a
+// view link), and loom has no sign-up, so a bare sign-in form is a dead end
+// they land on every time they try the link. The page says what the link is
+// for, offers Sign in (back here afterwards), says whom to ask for an
+// account, and leads back to the board when the browser holds a working
+// view grant for it.
+func (s *Service) signInPage(w http.ResponseWriter, r *http.Request, l *Link, token string) {
+	ctx := r.Context()
+	var board, project, owner string
+	if err := s.d.DB.R.QueryRowContext(ctx, `SELECT b.name, p.name, coalesce(nullif(u.display_name, ''), u.username)
+		FROM boards b JOIN projects p ON p.id = b.project_id JOIN users u ON u.id = p.owner_id WHERE b.id = ?`,
+		l.BoardID).Scan(&board, &project, &owner); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	view := ""
+	if g := s.d.Access.ViewLinkFor(r, l.BoardID); g != nil {
+		role, err := s.d.Access.Resolve(ctx, nil, g, l.BoardID)
+		if err != nil && !errors.Is(err, access.ErrNotFound) {
+			s.serverError(w, r, err)
+			return
+		}
+		if role.AtLeast(access.Viewer) {
+			view = "/b/" + l.BoardID
+		}
+	}
+	s.d.Render.Page(w, r, http.StatusOK, "auth/join", web.Page{Title: "Edit " + board, NoReferrer: true, Data: map[string]any{
+		"Board": board, "Project": project, "Owner": owner, "SignIn": signInPath(token), "View": view,
+	}})
 }
 
 // joinPage asks a signed-in user whether to join the edit link's board.
@@ -266,13 +340,17 @@ func (s *Service) joinPage(w http.ResponseWriter, r *http.Request, l *Link, toke
 
 // --- board members ----------------------------------------------------------
 
-func (s *Service) sendBoardMembers(w http.ResponseWriter, r *http.Request, b *access.Board, status int) {
+func (s *Service) sendBoardMembers(w http.ResponseWriter, r *http.Request, b *access.Board, status int, notifyErr string) {
 	ms, err := s.store.BoardMembers(r.Context(), b)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	web.JSON(w, status, map[string]any{"members": ms})
+	out := map[string]any{"members": ms, "mail": s.MailEnabled()}
+	if notifyErr != "" {
+		out["notifyError"] = notifyErr
+	}
+	web.JSON(w, status, out)
 }
 
 // boardMembers handles GET /api/boards/{id}/members.
@@ -281,12 +359,15 @@ func (s *Service) boardMembers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.sendBoardMembers(w, r, b, http.StatusOK)
+	s.sendBoardMembers(w, r, b, http.StatusOK, "")
 }
 
 type memberIn struct {
 	User string `json:"user"` // POST: username or email
 	Role string `json:"role"`
+	// Notify (POST on a board only) emails the person they were added, when
+	// mail is on and they have an address.
+	Notify bool `json:"notify"`
 }
 
 func readMember(r *http.Request, needUser bool) (memberIn, access.Role, error) {
@@ -342,7 +423,7 @@ func listed(ms []Member, uid string) bool {
 
 // changeBoardMember applies one change for userID on b and kicks if their
 // effective role moved.
-func (s *Service) changeBoardMember(w http.ResponseWriter, r *http.Request, b *access.Board, userID string, status int, change func() error) {
+func (s *Service) changeBoardMember(w http.ResponseWriter, r *http.Request, b *access.Board, userID string, status int, change func() error, after ...func() string) {
 	if userID == b.OwnerID {
 		s.fail(w, r, ErrIsOwner)
 		return
@@ -354,7 +435,11 @@ func (s *Service) changeBoardMember(w http.ResponseWriter, r *http.Request, b *a
 		return
 	}
 	s.kick.Changed(ctx, before)
-	s.sendBoardMembers(w, r, b, status)
+	notifyErr := ""
+	for _, f := range after {
+		notifyErr = f()
+	}
+	s.sendBoardMembers(w, r, b, status, notifyErr)
 }
 
 // addBoardMember handles POST /api/boards/{id}/members {"user","role"}.
@@ -378,6 +463,11 @@ func (s *Service) addBoardMember(w http.ResponseWriter, r *http.Request) {
 	}
 	s.changeBoardMember(w, r, b, u.ID, http.StatusCreated, func() error {
 		return s.store.SetBoardMember(r.Context(), b.ID, u.ID, role, accounts.Actor(r))
+	}, func() string {
+		if !in.Notify {
+			return ""
+		}
+		return s.notifyMember(r, b, u.ID, role)
 	})
 }
 
@@ -460,7 +550,7 @@ func (s *Service) links(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	web.JSON(w, http.StatusOK, map[string]any{"links": ls})
+	web.JSON(w, http.StatusOK, map[string]any{"links": ls, "mail": s.MailEnabled()})
 }
 
 // createLink handles POST /api/boards/{id}/links

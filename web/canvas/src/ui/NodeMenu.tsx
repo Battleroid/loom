@@ -5,19 +5,37 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { NodeStyle } from "@loom/docschema";
 import { boundsOf } from "../geom/transform.ts";
-import { worldToScreen } from "../geom/viewport.ts";
+import { worldToScreen, type View } from "../geom/viewport.ts";
 import { getNodeDef, type NodeAction } from "../nodes/registry.ts";
 import { NOTE_COLORS, NOTE_DEFAULT_SIZE, noteColor } from "../nodes/note.tsx";
 import { bringSelectionToFront, deleteSelection, duplicateSelection, sendSelectionToBack, styleSelection, toggleLock } from "../store/actions.ts";
 import type { BoardStore, NodeRec } from "../store/board.ts";
 import { useSignal } from "../store/hooks.ts";
+import { ROTATE_STEP, rotateSelection, selectionAngle, setSelectionRotation } from "../interact/rotate.ts";
 import type { UIState } from "../store/ui.ts";
 import { keyLabel } from "./shortcuts.ts";
 import { TextStyleButton } from "./TextStyle.tsx";
 
 const GAP = 14;
-const ROT_ROOM = 30; // the rotate knob sits above the frame
+const ROT_ROOM = 46; // the rotate knob sits above the frame (canvas.css .lc-handle--rot)
+const KNOB_OUT = 35; // screen px from the node's top edge to the knob's centre
+const KNOB_R = 16; // the knob's radius plus a margin
 const EDGE = 8;
+
+/** Screen position of the rotate knob for this selection (SelectionFrame.tsx), or null when it has none. */
+function knobPoint(recs: readonly NodeRec[], view: View): { x: number; y: number } | null {
+  if (!recs.length || recs.some((r) => r.locked)) return null;
+  if (recs.length > 1) {
+    const b = boundsOf(recs)!;
+    const p = worldToScreen(view, { x: b.x + b.w / 2, y: b.y });
+    return { x: p.x, y: p.y - KNOB_OUT + 5 }; // a group frame has no padding
+  }
+  const r = recs[0];
+  const c = worldToScreen(view, { x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  const d = (r.h * view.zoom) / 2 + KNOB_OUT;
+  const a = (r.rot * Math.PI) / 180;
+  return { x: c.x + d * Math.sin(a), y: c.y - d * Math.cos(a) };
+}
 
 let textOpen = false; // remembered while the page lives
 
@@ -61,6 +79,24 @@ function IconButton({ icon, label, onClick, action, pressed, danger }: { icon: s
     >
       <span class={`pb-icon pb-icon--${icon}`} aria-hidden="true"></span>
     </button>
+  );
+}
+
+/** Rotate: 15° either way, and the current angle, which straightens the selection when pressed. */
+function RotateGroup({ c, recs, mod }: { c: { store: BoardStore; ui: UIState }; recs: NodeRec[]; mod: string }) {
+  const angle = selectionAngle(recs);
+  return (
+    <div class="lc-rotate" role="group" aria-label="Rotate" data-action-group="rotate">
+      <button type="button" class="pb-btn pb-btn--sm pb-btn--ghost pb-btn--icon" data-action="rotate-ccw" aria-label={`Rotate 15° anticlockwise (${mod}+[)`} title={`Rotate 15° anticlockwise (${mod}+[)`} onClick={() => rotateSelection(c, -ROTATE_STEP)}>
+        <span class="pb-icon pb-icon--refresh lc-rotate__ccw" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="pb-btn pb-btn--sm pb-btn--ghost lc-rotate__angle" data-action="rotate-reset" aria-label={`Rotation ${angle ?? "mixed"}°, press to straighten`} title="Straighten (rotate to 0°)" disabled={angle === 0} onClick={() => setSelectionRotation(c, 0)}>
+        {angle == null ? "Mixed" : `${angle}°`}
+      </button>
+      <button type="button" class="pb-btn pb-btn--sm pb-btn--ghost pb-btn--icon" data-action="rotate-cw" aria-label={`Rotate 15° clockwise (${mod}+])`} title={`Rotate 15° clockwise (${mod}+])`} onClick={() => rotateSelection(c, ROTATE_STEP)}>
+        <span class="pb-icon pb-icon--refresh" aria-hidden="true"></span>
+      </button>
+    </div>
   );
 }
 
@@ -124,11 +160,14 @@ export function NodeMenu({ store, ui, readOnly }: { store: BoardStore; ui: UISta
     const br = worldToScreen(view, { x: b.x + b.w, y: b.y + b.h });
     const mw = el.offsetWidth;
     const mh = el.offsetHeight;
-    const room = ROT_ROOM;
-    let top = tl.y - GAP - room - mh;
-    if (top < EDGE) top = Math.min(br.y + GAP, size.h - mh - 88); // no room above: under the selection
-    top = Math.max(EDGE, top);
     const left = Math.min(Math.max(EDGE, (tl.x + br.x) / 2 - mw / 2), Math.max(EDGE, size.w - mw - EDGE));
+    const above = tl.y - GAP - ROT_ROOM - mh;
+    const below = Math.min(br.y + GAP, size.h - mh - 88);
+    // The menu must never cover the rotate knob, wherever a rotated selection has turned it.
+    const knob = knobPoint(recs, view);
+    const clear = (t: number) => !knob || knob.x < left - KNOB_R || knob.x > left + mw + KNOB_R || knob.y < t - KNOB_R || knob.y > t + mh + KNOB_R;
+    let top = above >= EDGE && clear(above) ? above : clear(Math.max(EDGE, below)) ? below : above >= EDGE ? above : below; // no room above: under the selection
+    top = Math.max(EDGE, top);
     el.style.setProperty("transform", `translate(${Math.round(left)}px, ${Math.round(top)}px)`);
   });
 
@@ -137,6 +176,7 @@ export function NodeMenu({ store, ui, readOnly }: { store: BoardStore; ui: UISta
   const c = { store, ui };
   const notes = recs.filter((r) => r.type === "note");
   const locked = recs.every((r) => r.locked);
+  const canRotate = !recs.some((r) => r.locked);
   const color = notes.length ? common(notes, (r) => noteColor(r.style.color)) : undefined;
   const font = common(notes, (r) => r.style.font ?? "serif");
   const fsize = common(notes, (r) => (typeof r.style.size === "number" ? r.style.size : NOTE_DEFAULT_SIZE));
@@ -179,6 +219,12 @@ export function NodeMenu({ store, ui, readOnly }: { store: BoardStore; ui: UISta
         {typeActions.length > 0 && (
           <>
             <TypeActions actions={typeActions} />
+            <span class="lc-nodemenu__sep" aria-hidden="true"></span>
+          </>
+        )}
+        {canRotate && (
+          <>
+            <RotateGroup c={c} recs={recs} mod={mod} />
             <span class="lc-nodemenu__sep" aria-hidden="true"></span>
           </>
         )}

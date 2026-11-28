@@ -14,11 +14,11 @@ There are three roles, from least to most:
 
 A role can be given on a **project** (it applies to every board in it) or on a single **board**. Someone's effective role is the highest one that applies. The person who made a project owns it, and a **site admin** is an owner of everything.
 
-Open **Share** in the board header to add people by username or email, change their role, or remove them. Projects have a **Members** button on the home page for the same thing at project level. An email address has to be typed in full. Each person can look up 30 people an hour this way, which is plenty for sharing and stops anyone from testing a list of addresses to see who has an account.
+Open **Share** in the board header to add people by username or email, change their role, or remove them. Projects have a **Members** button on the home page for the same thing at project level. With mail set up ([email.md](email.md)), **Notify them by email** (checked by default) sends the person a message with a link to the board. An email address has to be typed in full. Each person can look up 30 people an hour this way, which is plenty for sharing and stops anyone from testing a list of addresses to see who has an account.
 
 ## Share links
 
-A share link gives access to one board without adding anyone by name. Make one from **Share**, choose the kind, optionally give it a label and an expiry (up to a year), and copy the link. It is shown once; to hand it out again, make another.
+A share link gives access to one board without adding anyone by name. Make one from **Share**, choose the kind, optionally give it a label and an expiry (up to a year), and copy the link. It is shown once; to hand it out again, make another. With mail set up, **Email this link** sends it to up to ten addresses, with an optional note, while the link is still on screen.
 
 **View links** let anyone with the link look at the board, signed in or not.
 - Visitors are **guests**. They see a "View only" badge and cannot edit.
@@ -28,7 +28,9 @@ A share link gives access to one board without adding anyone by name. Make one f
 - One view link can have 32 guests on the board at once. Each person can have 8 tabs open on one board. Past either limit, the new tab keeps retrying until a place frees up. An admin can raise both (`SYNC_MAX_SOCKETS_PER_LINK`, `SYNC_MAX_SOCKETS_PER_USER` in [configuration](configuration.md)).
 
 **Edit links** let people join as editors.
-- Opening one asks you to sign in, then shows a page, "Join this board as an editor?". Nothing happens until you press Join, so a link preview or a stray click cannot add anyone.
+- They need a loom account, and loom has no sign-up: make one for each person first (**Admin → Users**), or send them a view link instead. Someone who opens an edit link while signed out sees what it is for, a **Sign in to join** button, who to ask for an account (the project's owner), and, if they already have a view link for the board, **Continue viewing**.
+- After signing in they see "Join this board as an editor?". Nothing happens until you press Join, so a link preview or a stray click cannot add anyone.
+- A guest's **Sign in** on the board comes back to the board.
 - Someone who already has editor or owner access is taken straight to the board.
 - Joining adds that person to the board as an editor, until the link expires or is revoked.
 

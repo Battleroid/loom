@@ -12,6 +12,12 @@
 .loom-share__label { min-width: 12rem; }
 .loom-share__make { display: flex; justify-content: flex-end; }
 .loom-share__new { display: grid; gap: var(--space-1); }
+.loom-share__notify { margin-top: var(--space-2); }
+.loom-share__mail { display: grid; gap: var(--space-3); justify-items: start; margin-top: var(--space-2); }
+.loom-share__mailform { display: grid; gap: var(--space-3); width: 100%; box-sizing: border-box; padding: var(--space-4); border: var(--stroke-1) dashed var(--line); border-radius: var(--radius-2, 6px); background: var(--surface-sunk); }
+.loom-share__mailform .pb-input textarea { width: 100%; }
+.loom-share__mailfoot { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.loom-link__actions { display: inline-flex; gap: var(--space-1); }
 
 .loom-links {
   list-style: none;
