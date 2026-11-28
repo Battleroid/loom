@@ -45,6 +45,7 @@ test("make an API key in settings, use it as a bearer, revoke it", async ({ page
     await expect(dlg).toBeVisible();
     await dlg.locator("input[name=name]").fill(name);
     await dlg.locator("label", { hasText: "read and write" }).click();
+    await shot(page, "dialog", dlg);
     await dlg.locator("[data-keys-create]").click();
     await expect(dlg).toBeHidden();
     await expect(section.locator("[data-keys-once]")).toBeVisible();
@@ -57,6 +58,8 @@ test("make an API key in settings, use it as a bearer, revoke it", async ({ page
   await expect(row.locator(".pb-scope")).toHaveCount(2);
   await expect(row.locator("[data-key-unused]")).toHaveText("never used");
   await expect(row).toContainText("in 90 days");
+  // The token in the picture is a stand-in: the repo is public, even if this key is revoked below.
+  await section.locator("[data-keys-token]").evaluate((el) => { el.value = "loom_" + "x".repeat(39) + el.value.slice(-4); });
   await shot(page, "section", section);
 
   const bearer = { Authorization: `Bearer ${token}` };

@@ -32,7 +32,7 @@ if (root) {
     if (k.status === 'expired') return h('span', { class: 'pb-badge', 'data-status': 'down' }, h('span', { class: 'pb-icon' }), 'expired');
     if (!k.expiresAt) return h('span', { class: 'pb-mono' }, 'never');
     const left = new Date(k.expiresAt).getTime() - Date.now();
-    const days = Math.max(1, Math.ceil(left / DAY));
+    const days = Math.max(1, Math.round(left / DAY));
     const text = days === 1 ? 'in 1 day' : `in ${days} days`;
     if (left < 7 * DAY) return h('span', { class: 'pb-badge', 'data-status': 'warn', title: when(k.expiresAt) }, h('span', { class: 'pb-icon' }), text);
     return h('time', { datetime: k.expiresAt, title: when(k.expiresAt) }, text);

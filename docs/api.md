@@ -38,6 +38,7 @@ curl -X POST https://loom.example.com/api/library/items \
 - **No cookies.** A request that carries both a `Cookie` header and a bearer key is refused (`400`). In a userscript, pass `anonymous: true` to `GM_xmlhttpRequest`, or the manager sends the site's cookies along.
 - **No CSRF check.** A key isn't sent by the browser on its own, so a bearer request skips the cross-origin check that cookie requests get.
 - **Only `Bearer`.** Other `Authorization` schemes (a proxy's `Basic`, say) are ignored, as they were before keys existed.
+- **Proxies:** a reverse proxy in front of loom must not add an `Authorization: Bearer` header of its own to browser requests (some single sign-on proxies can): with the browser's cookies alongside, every request is refused with `400`.
 - **No fallback.** A bad key is `401`, even when the request could have gone through without one.
 
 ## Scopes

@@ -222,7 +222,7 @@ func (s *Store) Create(ctx context.Context, userID string, nk NewKey, actor acco
 		actor.Action, actor.Target = "key.create", "key:"+id
 		details := map[string]any{"name": nk.Name, "scopes": scopes}
 		if nk.ExpiresAt != nil {
-			details["expiresAt"] = db.Millis(*nk.ExpiresAt)
+			details["expiresIn"] = int64(nk.ExpiresAt.Sub(now).Round(time.Second) / time.Second) // the audit table shows it in words
 		}
 		actor.Details = details
 		return accounts.AuditTx(ctx, tx, actor)

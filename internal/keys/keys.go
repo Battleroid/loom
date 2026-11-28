@@ -100,14 +100,18 @@ func (s *Service) VerifyBearer(r *http.Request, token string) (*auth.Principal, 
 	ctx := r.Context()
 	ip := clientip.From(ctx)
 	ipKey := clientip.LimitKey(ip)
+	// The gate only looks: a token is taken and given straight back, so valid
+	// requests in flight together never spend the budget. Only a failure
+	// is charged.
 	if ok, wait := s.bad.Allow(ipKey); !ok {
 		return nil, &auth.RateLimitError{Wait: wait, BadTokens: true}
 	}
+	s.bad.Refund(ipKey)
 	k, err := s.verify(ctx, token)
 	if err != nil {
-		return nil, err // the bad-token budget keeps what it took
+		s.bad.Allow(ipKey)
+		return nil, err
 	}
-	s.bad.Refund(ipKey)
 	if ok, wait := s.limit.Allow("key:" + k.ID); !ok {
 		return nil, &auth.RateLimitError{Wait: wait}
 	}

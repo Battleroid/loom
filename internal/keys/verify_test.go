@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -396,4 +397,34 @@ func flipAt(tok string, i int) string {
 		c = 'B'
 	}
 	return tok[:i] + string(c) + tok[i+1:]
+}
+
+// Valid requests in flight together from one address never spend the
+// invalid-key budget: only failures are charged.
+func TestConcurrentValidRequestsPassTheBadTokenGate(t *testing.T) {
+	e := newTestEnv(t)
+	e.s.cmp = matchHash // the counting one is not safe across goroutines
+	e.user(ann, "ann", auth.RoleUser)
+	tok, _ := e.key(ann, NewKey{})
+	const n = BadTokenRate * 2
+	errs := make(chan error, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := e.verify(tok, "198.51.100.7:1")
+			errs <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("a concurrent valid request: %v", err)
+		}
+	}
 }
