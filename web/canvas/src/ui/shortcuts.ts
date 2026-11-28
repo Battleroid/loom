@@ -56,7 +56,9 @@ export const SHORTCUTS: ShortcutGroup[] = [
     rows: [
       { keys: [["Shift", "drag"]], desc: "Toggle the aspect lock", editorsOnly: true },
       { keys: [["Alt", "drag"]], desc: "Resize from the centre (and without snapping)", editorsOnly: true },
+      { keys: [["Drag the knob above"]], desc: "Rotate the selection", editorsOnly: true },
       { keys: [["Shift", "rotate"]], desc: "Snap to 15°", editorsOnly: true },
+      { keys: [["Mod", "]"], ["Mod", "["]], desc: "Rotate 15° clockwise, anticlockwise", editorsOnly: true },
       { keys: [["Alt", "drag"]], desc: "Move or resize without snapping", editorsOnly: true },
     ],
   },
