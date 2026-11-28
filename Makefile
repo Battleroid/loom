@@ -8,6 +8,11 @@ SYNC_IMAGE ?= loom-sync:$(TAG)
 PKG        ?= ./...
 ARGS       ?=
 
+# Create the cache dirs as the invoking user before any container mounts them;
+# otherwise docker creates $(CACHE) as root on a fresh machine (a CI runner) and
+# npm and go inside the container, running as that user, cannot write to it.
+$(shell mkdir -p $(CACHE)/go-build $(CACHE)/go-mod $(CACHE)/npm)
+
 DOCKER_RUN := docker run --rm -u $(shell id -u):$(shell id -g) \
 	-e HOME=/tmp -e GOCACHE=/cache/go-build -e GOMODCACHE=/cache/go-mod \
 	-e npm_config_cache=/cache/npm -e GOFLAGS=-buildvcs=false \
