@@ -28,19 +28,35 @@ const X_CSS = `
   article { display: flex; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); position: relative; cursor: pointer; }
   .avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; background: linear-gradient(135deg, rgb(11, 61, 145), rgb(252, 61, 33)); }
   .body { flex: 1; min-width: 0; }
+  .hrow { display: flex; justify-content: space-between; align-items: center; position: relative; height: 20px; }
   .head { display: flex; gap: 4px; color: var(--muted); }
   .head b { color: inherit; }
   body.light .head b { color: rgb(15, 20, 25); } body.dark .head b { color: rgb(231, 233, 234); }
   .head a { color: inherit; text-decoration: none; }
+  .tools { display: flex; gap: 12px; color: var(--muted); }
+  .tools button { all: unset; width: 19px; height: 20px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .text { margin: 2px 0 12px; }
-  .media { display: block; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
-  .media img { display: block; width: 100%; }
+  .media { display: block; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); position: relative; }
+  .frame, .cell { position: relative; }
+  .frame a, .cell a { display: block; height: 100%; }
+  .media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .frame { height: 300px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: 290px; }
+  .carousel { display: flex; gap: 6px; overflow-x: auto; border: 0; border-radius: 0; }
+  .carousel .cell { flex: none; width: 412px; height: 290px; border-radius: 16px; overflow: hidden; }
+  .vframe { position: relative; height: 290px; }
+  [data-testid="videoPlayer"] { position: absolute; inset: 0; background: linear-gradient(160deg, rgb(20, 40, 80), rgb(5, 10, 20)); }
+  .alt, .vctl { position: absolute; left: 12px; bottom: 12px; padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.75); color: #fff; font: 700 13px/16px sans-serif; }
+  .vctl { left: 0; right: 0; bottom: 0; border-radius: 0; padding: 8px 12px; font-weight: 400; }
   .quote { display: block; border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin-bottom: 12px; }
+  .quote .thumb { width: 100%; height: 120px; margin-top: 8px; border-radius: 12px; overflow: hidden; position: relative; }
+  .quote .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .bar { display: flex; justify-content: space-between; margin-top: 12px; height: 20px; color: var(--muted); font-size: 13px; position: relative; }
   .bar > div { display: flex; align-items: center; }
   .bar > .grow { flex: 1; }
   .bar button { all: unset; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
-  .bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+  svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+  .tools svg { stroke-width: 2.6; }
   .promo { color: var(--muted); font-size: 13px; }
 `;
 
@@ -52,37 +68,57 @@ const ICONS = {
   views: "M5 20V10M10 20V4M15 20v-8M20 20v-5",
   bookmark: "M6 3h12v18l-6-4-6 4z",
   share: "M12 3v12M7 8l5-5 5 5M4 15v5h16v-5",
+  grok: "M5 19L19 5M8 5h11v11",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
 };
 const act = (id, n) => `<div class="${n !== undefined ? "grow" : ""}"><button data-testid="${id}" type="button">${icon(ICONS[id])}${n !== undefined ? `<span>${n}</span>` : ""}</button></div>`;
 // The timeline's action bar has six children (four counters, bookmark, share); the post page's has five.
 const xBar = (views = true) =>
   `<div role="group" class="bar" aria-label="236 replies, 744 reposts, 5225 likes">${act("reply", "236")}${act("retweet", "744")}${act("like", "5.2K")}${views ? act("views", "27K") : ""}${act("bookmark")}${act("share")}</div>`;
 
+// The header row: the author on the left, Grok and the ⋯ menu (data-testid=caret) on the right.
+const xHead = (name, handle, id, when) =>
+  `<div class="hrow"><div class="head" data-testid="User-Name"><b>${name}</b><span>@${handle}</span><span>·</span><a href="/${handle}/status/${id}" role="link"><time datetime="2026-04-08T15:00:00.000Z">${when}</time></a></div>
+    <div class="tools"><button type="button" aria-label="Grok actions">${icon(ICONS.grok)}</button><button type="button" data-testid="caret" aria-label="More">${icon(ICONS.more)}</button></div></div>`;
+
 const xArticle = ({ name, handle, id, when, text, media = "", quote = "", tabindex = "0", views = true }) => `
 <article data-testid="tweet" tabindex="${tabindex}" data-fixture="${handle}-${id}">
   <div class="avatar"></div>
   <div class="body">
-    <div class="head" data-testid="User-Name"><b>${name}</b><span>@${handle}</span><span>·</span><a href="/${handle}/status/${id}" role="link"><time datetime="2026-04-08T15:00:00.000Z">${when}</time></a></div>
+    ${xHead(name, handle, id, when)}
     <div class="text" data-testid="tweetText">${text}</div>
     ${quote}${media}
     ${xBar(views)}
   </div>
 </article>`;
 
-const xMedia = (handle, id) => `<a class="media" href="/${handle}/status/${id}/photo/1" role="link"><img alt="" src="https://pbs.twimg.com/media/loom-fixture.png"></a>`;
+const IMG = `<img alt="" src="https://pbs.twimg.com/media/loom-fixture.png">`;
+const photoLink = (handle, id, n) => `<a href="/${handle}/status/${id}/photo/${n}" role="link"><div data-testid="tweetPhoto">${IMG}</div></a>`;
+// One photo: the link sits in a positioned frame, with X's ALT badge bottom-left.
+const xPhoto = (handle, id) => `<div class="media"><div class="frame">${photoLink(handle, id, 1)}<span class="alt">ALT</span></div></div>`;
+const xGrid = (handle, id) => `<div class="media grid">${[1, 2, 3, 4].map((n) => `<div class="cell">${photoLink(handle, id, n)}</div>`).join("")}</div>`;
+// Several photos in a sideways scroller wider than the post, as X shows some multi-photo posts.
+const xCarousel = (handle, id) => `<div class="media carousel">${[1, 2, 3].map((n) => `<div class="cell">${photoLink(handle, id, n)}</div>`).join("")}</div>`;
+const xVideo = `<div class="media"><div class="vframe"><div data-testid="videoPlayer"><div class="vctl">▶ 0:51</div></div></div></div>`;
 
-// A quote card: the quoted post's time has no anchor and sits inside role=link; its photo link has no time.
-const xQuote = `<div class="quote" role="link" tabindex="0"><div class="head"><b>NASA</b><span>@NASA</span><span>·</span><time datetime="2026-04-08T15:00:00.000Z">Apr 8</time></div>
-  <div class="text">A new image of the Moon from orbit.</div><a href="/NASA/status/2041707173428748594/photo/1" role="link">pic</a></div>`;
+// A quote card: the quoted post's time has no anchor and sits inside role=link, and its photo is not the post's.
+const xQuote = `<div class="quote" role="link" tabindex="0"><div class="head" data-testid="User-Name"><b>NASA</b><span>@NASA</span><span>·</span><time datetime="2026-04-08T15:00:00.000Z">Apr 8</time></div>
+  <div class="text">A new image of the Moon from orbit.</div><div class="thumb"><div data-testid="tweetPhoto">${IMG}</div></div></div>`;
+
+export const X_IDS = { photo: "2041707173428748594", grid: "2041707173428748600", carousel: "2041707173428748601", video: "2041707173428748602", text: "2041707173428748603" };
 
 export function xTimeline({ dark = false } = {}) {
   return page(
     "Home / X",
     X_CSS,
     `<main>
-  ${xArticle({ name: "NASA", handle: "NASA", id: "2041707173428748594", when: "Apr 8", text: "Earthrise, again. Our crew looked back on the way home.", media: xMedia("NASA", "2041707173428748594") })}
+  ${xArticle({ name: "NASA", handle: "NASA", id: X_IDS.photo, when: "Apr 8", text: "Earthrise, again. Our crew looked back on the way home.", media: xPhoto("NASA", X_IDS.photo) })}
   ${xArticle({ name: "SpaceX", handle: "SpaceX", id: "2125342179216261600", when: "Nov 20", text: "Four views from the latest flight.", quote: xQuote })}
-  <article data-testid="tweet" tabindex="0" data-fixture="ad"><div class="avatar"></div><div class="body"><div class="head"><b>Advertiser</b><span class="promo">Ad</span></div>
+  ${xArticle({ name: "NASA", handle: "NASA", id: X_IDS.grid, when: "Apr 7", text: "Four photos from the flyby.", media: xGrid("NASA", X_IDS.grid) })}
+  ${xArticle({ name: "NASA", handle: "NASA", id: X_IDS.carousel, when: "Apr 6", text: "Three more, to scroll through.", media: xCarousel("NASA", X_IDS.carousel) })}
+  ${xArticle({ name: "NASA", handle: "NASA", id: X_IDS.video, when: "Apr 5", text: "Launch, from the pad camera.", media: xVideo })}
+  ${xArticle({ name: "NASA", handle: "NASA", id: X_IDS.text, when: "Apr 4", text: "Go for launch." })}
+  <article data-testid="tweet" tabindex="0" data-fixture="ad"><div class="avatar"></div><div class="body"><div class="hrow"><div class="head" data-testid="User-Name"><b>Advertiser</b><span class="promo">Ad</span></div></div>
     <div class="text">A promoted post: no time link, so no pill.</div>${xBar()}</div></article>
 </main>`,
     dark,
@@ -94,7 +130,7 @@ export function xDetail({ dark = false } = {}) {
     "NASA on X",
     X_CSS,
     `<main>
-  ${xArticle({ name: "NASA", handle: "NASA", id: "2041707173428748594", when: "3:00 PM · Apr 8, 2026", text: "Earthrise, again. Our crew looked back on the way home.", media: xMedia("NASA", "2041707173428748594"), tabindex: "-1", views: false })}
+  ${xArticle({ name: "NASA", handle: "NASA", id: X_IDS.photo, when: "3:00 PM · Apr 8, 2026", text: "Earthrise, again. Our crew looked back on the way home.", media: xPhoto("NASA", X_IDS.photo), tabindex: "-1", views: false })}
   ${xArticle({ name: "A reader", handle: "reader", id: "2041707999999999999", when: "Apr 8", text: "A reply in the thread under it." })}
 </main>`,
     dark,
