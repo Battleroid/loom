@@ -17,7 +17,7 @@ export interface Box {
 }
 
 /** Distance in px between a marker's centre and the viewport edge. */
-export const EDGE_INSET = 28;
+export const EDGE_INSET = 32;
 /** Room one marker needs along its edge: the arrow plus the initials chip, with a little air. */
 export const MARKER_GAP = 34;
 /** Clearance kept between a marker's centre and floating chrome (half a marker, plus air). */
