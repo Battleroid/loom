@@ -57,7 +57,7 @@ build: canvas dev-image ## canvas bundle, then the binaries into bin/
 	$(DOCKER_RUN) -e CGO_ENABLED=0 $(DEV_IMAGE) go build -trimpath -o bin/ ./cmd/...
 
 image: ## build the runtime images (IMAGE=loom:dev SYNC_IMAGE=loom-sync:dev)
-	docker build -q -t $(IMAGE) . >/dev/null
+	docker build -q --build-arg COMMIT=$$(git rev-parse --short HEAD 2>/dev/null || echo unknown) -t $(IMAGE) . >/dev/null
 	docker build -q -t $(SYNC_IMAGE) -f sync/Dockerfile . >/dev/null
 
 clean: ## remove build output
