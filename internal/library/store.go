@@ -23,6 +23,7 @@ type Item struct {
 	Kind      string
 	Source    string
 	Title     string
+	Summary   string // a link's post text or description
 	Thumb     string
 	URL       string
 	URLKey    string // "" for none
@@ -57,6 +58,9 @@ func (it *Item) JSON() ItemJSON {
 	if text == "" && it.Kind == "note" {
 		text = capRunes(it.Node.str("text"), 280)
 	}
+	if text == "" {
+		text = it.Summary
+	}
 	return ItemJSON{ID: it.ID, Kind: it.Kind, Title: it.Title, Thumb: it.Thumb, Source: it.Source, URL: it.URL,
 		CreatedAt: it.CreatedAt.UnixMilli(), Boards: it.Boards, Text: text, Size: it.Size, Mime: it.Mime}
 }
@@ -79,7 +83,7 @@ func (m *libMedia) media() media.Media {
 
 type store struct{ db *db.DB }
 
-const itemCols = `li.id, li.user_id, li.kind, li.source, li.title, li.thumb, li.url, COALESCE(li.url_key, ''), li.node,
+const itemCols = `li.id, li.user_id, li.kind, li.source, li.title, li.summary, li.thumb, li.url, COALESCE(li.url_key, ''), li.node,
 	COALESCE(li.unfurl_id, ''), li.created_at,
 	(SELECT count(*) FROM library_placements lp JOIN boards b ON b.id = lp.board_id
 		JOIN projects p ON p.id = b.project_id WHERE lp.item_id = li.id AND b.deleted_at IS NULL AND p.archived_at IS NULL),
@@ -91,7 +95,7 @@ func scanItem(sc interface{ Scan(...any) error }) (*Item, error) {
 	var it Item
 	var node string
 	var created int64
-	if err := sc.Scan(&it.ID, &it.UserID, &it.Kind, &it.Source, &it.Title, &it.Thumb, &it.URL, &it.URLKey, &node,
+	if err := sc.Scan(&it.ID, &it.UserID, &it.Kind, &it.Source, &it.Title, &it.Summary, &it.Thumb, &it.URL, &it.URLKey, &node,
 		&it.UnfurlID, &created, &it.Boards, &it.MediaID, &it.Size, &it.Mime, &it.W, &it.H); err != nil {
 		return nil, err
 	}
@@ -187,9 +191,9 @@ func (s *store) insert(ctx context.Context, it *Item, lm *libMedia, maxBytes int
 				return errDuplicate
 			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO library_items (id, user_id, kind, source, title, thumb, url, url_key, search, node, unfurl_id, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			it.ID, it.UserID, it.Kind, it.Source, it.Title, it.Thumb, it.URL, key, searchText(it), string(node), unf, db.Millis(now))
+		_, err := tx.ExecContext(ctx, `INSERT INTO library_items (id, user_id, kind, source, title, summary, thumb, url, url_key, search, node, unfurl_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			it.ID, it.UserID, it.Kind, it.Source, it.Title, it.Summary, it.Thumb, it.URL, key, searchText(it), string(node), unf, db.Millis(now))
 		if err != nil {
 			return err
 		}
@@ -214,7 +218,7 @@ func (s *store) insert(ctx context.Context, it *Item, lm *libMedia, maxBytes int
 }
 
 func searchText(it *Item) string {
-	parts := []string{it.Title, it.URL, it.Node.str("caption")}
+	parts := []string{it.Title, it.URL, it.Summary, it.Node.str("caption")}
 	if it.Kind == "note" {
 		parts = append(parts, it.Node.str("text"))
 	}

@@ -195,7 +195,11 @@ func (s *Service) saveLink(w http.ResponseWriter, r *http.Request, p *auth.Princ
 	if title == "" {
 		title = t.URL
 	}
-	it := &Item{ID: ids.New(), UserID: p.UserID, Kind: "link", Source: source, Title: capRunes(title, 300), Thumb: row.Data.Thumb,
+	summary := row.Data.Text
+	if summary == "" {
+		summary = row.Data.Description
+	}
+	it := &Item{ID: ids.New(), UserID: p.UserID, Kind: "link", Source: source, Title: capRunes(title, 300), Summary: capRunes(summary, 280), Thumb: row.Data.Thumb,
 		URL: t.URL, URLKey: key, Node: node, UnfurlID: row.ID}
 	err = s.store.insert(ctx, it, nil, s.d.MaxBytes, s.d.Now())
 	if err != nil {

@@ -1,0 +1,104 @@
+/* The canvas Library panel (panel.tsx): a side sheet on the left, over the board, in the kit's surface and type. */
+.lc-lib {
+  position: absolute;
+  top: var(--space-3);
+  /* Clear of the toolbar dock at the bottom. */
+  bottom: calc(var(--space-6) + 64px);
+  left: var(--space-4);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(300px, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-4);
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--pb-r-lg);
+  background: var(--surface);
+  box-shadow: var(--pb-shadow-lg);
+  color: var(--ink);
+}
+.lc-lib__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.lc-lib__title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--pb-text-16);
+  font-weight: 600;
+}
+.lc-lib__search {
+  width: 100%;
+}
+.lc-lib__hint,
+.lc-lib__msg {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--pb-text-12);
+}
+.lc-lib__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0 0 var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+  min-height: 0;
+}
+.lc-lib__item {
+  min-width: 0;
+}
+.lc-lib__tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-1);
+  border: var(--stroke-1) solid transparent;
+  border-radius: var(--pb-r-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: grab;
+}
+.lc-lib__tile:hover {
+  border-color: var(--line);
+  background: var(--surface-sunk);
+}
+.lc-lib__tile:focus-visible {
+  outline: var(--stroke-2) solid var(--accent);
+  outline-offset: 2px;
+}
+.lc-lib__thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--pb-r-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-muted);
+}
+.lc-lib__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lc-lib__thumb .pb-icon {
+  width: 24px;
+  height: 24px;
+}
+.lc-lib__name {
+  overflow: hidden;
+  font-size: var(--pb-text-13);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lc-lib__used {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--pb-text-11);
+}

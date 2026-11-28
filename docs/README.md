@@ -13,6 +13,7 @@
 ## Using loom
 
 - [sharing.md](sharing.md): roles, share links, presence and user management
+- [library.md](library.md): your personal library: saving cards and links, placing them on boards, storage
 - [admin.md](admin.md): the admin panel: users, invites by link or email, the audit log, single sign-on status
 - [export-import.md](export-import.md): move a project between instances, in the browser or the CLI
 

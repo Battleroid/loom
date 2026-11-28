@@ -16,6 +16,7 @@ CREATE TABLE library_items (
   thumb      TEXT NOT NULL DEFAULT '',           -- /u/{asset} or /library/m/{id}/thumb, '' for none
   url        TEXT NOT NULL DEFAULT '',           -- canonical URL (links), '' otherwise
   url_key    TEXT,                               -- links only; NULL otherwise
+  summary    TEXT NOT NULL DEFAULT '',           -- a link's post text or description, shortened
   search     TEXT NOT NULL DEFAULT '',           -- lowercased title, url, text and caption, for q=
   node       TEXT NOT NULL,                      -- NodeJSON without position
   unfurl_id  TEXT REFERENCES unfurls (id) ON DELETE SET NULL,

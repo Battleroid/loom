@@ -114,6 +114,9 @@ func (s *Service) page(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) pageItem(it *Item) pageItem {
 	pi := pageItem{Item: it, Text: it.JSON().Text}
+	if strings.TrimSpace(pi.Text) == it.Title {
+		pi.Text = "" // a one-line note says it in its title
+	}
 	switch it.Kind {
 	case "link":
 		pi.Href, pi.External = it.URL, true
