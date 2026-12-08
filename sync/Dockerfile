@@ -13,7 +13,7 @@
 # 10001, writes nothing to disk, and works with `read_only: true`.
 
 # Pinned to the same node image as the main Dockerfile's web stage.
-FROM node:24.22.3-alpine3.24 AS build
+FROM node:24.23.0-alpine3.24 AS build
 WORKDIR /src/sync
 COPY sync/package.json sync/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -22,7 +22,7 @@ COPY sync/build.mjs sync/tsconfig.json ./
 COPY sync/src ./src
 RUN node build.mjs
 
-FROM node:24.22.3-alpine3.24
+FROM node:24.23.0-alpine3.24
 WORKDIR /app
 COPY --from=build /src/sync/dist/server.mjs /src/sync/dist/server.mjs.map /src/sync/dist/healthcheck.mjs ./
 ENV NODE_ENV=production \
