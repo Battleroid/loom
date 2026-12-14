@@ -3,7 +3,7 @@
 
 # Stage 1: the canvas bundle. packages/docschema is a source dependency of the
 # canvas, so it sits at the same relative path as in the repo.
-FROM node:24.22.3-alpine3.24 AS web
+FROM node:24.23.0-alpine3.24 AS web
 WORKDIR /src
 COPY packages ./packages
 WORKDIR /src/web/canvas
@@ -26,7 +26,7 @@ COPY --from=web /src/internal/web/static/canvas ./internal/web/static/canvas
 RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod \
     go build -trimpath -ldflags "-s -w -X github.com/Battleroid/loom/internal/version.Version=${VERSION} -X github.com/Battleroid/loom/internal/version.Commit=${COMMIT}" -o /out/loom-server ./cmd/loom-server
 
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 RUN apk add --no-cache ca-certificates tzdata \
  && addgroup -S -g 10001 loom && adduser -S -D -H -u 10001 -G loom loom \
  && mkdir /data && chown 10001:10001 /data
