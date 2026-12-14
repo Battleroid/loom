@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.1](https://github.com/Battleroid/loom/compare/v0.4.0...v0.4.1) (2026-12-14)
+
+
+### Dependencies
+
+* **deps:** bump alpine from 3.24.4 to 3.25.0 in /deploy/backup in the docker-minor-patch group ([#32](https://github.com/Battleroid/loom/issues/32)) ([581969b](https://github.com/Battleroid/loom/commit/581969b8aaaf2967bba7221f2ecb25f17a8fa64e))
+* **deps:** bump axllent/mailpit from v1.34.0 to v1.34.1 in /deploy/demo in the compose-minor-patch group ([#33](https://github.com/Battleroid/loom/issues/33)) ([c3565be](https://github.com/Battleroid/loom/commit/c3565be410171962472fff9218bb605da331fbba))
+* **deps:** bump axllent/mailpit from v1.34.0 to v1.34.1 in /deploy/e2e in the compose-minor-patch group ([#35](https://github.com/Battleroid/loom/issues/35)) ([b91bffc](https://github.com/Battleroid/loom/commit/b91bffcf1e801aac4a94d9977987f24af40d98a5))
+* **deps:** bump node from 24.22.3-alpine3.24 to 24.23.0-alpine3.24 in /sync in the docker-minor-patch group ([#34](https://github.com/Battleroid/loom/issues/34)) ([63c7ede](https://github.com/Battleroid/loom/commit/63c7ede639c3e065727b59079d8d4619db88391d))
+* **deps:** bump the docker-minor-patch group with 2 updates ([#36](https://github.com/Battleroid/loom/issues/36)) ([96746e1](https://github.com/Battleroid/loom/commit/96746e164bf59367e53388aab4f836358e88725f))
+
 ## [0.4.0](https://github.com/Battleroid/loom/compare/v0.3.0...v0.4.0) (2026-11-28)
 
 
