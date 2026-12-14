@@ -12,14 +12,14 @@
   },
   "dependencies": {
     "lib0": "0.2.120",
-    "preact": "11.2.0",
+    "preact": "11.3.0",
     "y-protocols": "1.0.7",
     "yjs": "13.6.33"
   },
   "devDependencies": {
-    "@types/node": "24.19.4",
+    "@types/node": "24.19.5",
     "esbuild": "0.28.2",
     "typescript": "7.0.2",
-    "ws": "8.23.1"
+    "ws": "8.23.2"
   }
 }
