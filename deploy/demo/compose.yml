@@ -44,7 +44,7 @@ services:
   # web UI is published, bound to DEMO_HOST like Caddy's port.
   mailpit:
     <<: *hardening
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     restart: unless-stopped
     user: "${DEMO_UID:-1000}:${DEMO_GID:-1000}"
     environment:
