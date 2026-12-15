@@ -3,7 +3,7 @@
 
 # Stage 1: the canvas bundle. packages/docschema is a source dependency of the
 # canvas, so it sits at the same relative path as in the repo.
-FROM node:24.23.0-alpine3.24 AS web
+FROM node:24.24.0-alpine3.24 AS web
 WORKDIR /src
 COPY packages ./packages
 WORKDIR /src/web/canvas
@@ -14,7 +14,7 @@ COPY web/canvas ./
 RUN node build.mjs
 
 # Stage 2: the Go binary. Static files are embedded, so CGO stays off.
-FROM golang:1.27.4-alpine3.24 AS build
+FROM golang:1.27.5-alpine3.24 AS build
 ARG VERSION=dev
 ARG COMMIT=unknown
 WORKDIR /src
