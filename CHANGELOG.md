@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.1](https://github.com/Battleroid/loom/compare/v0.4.0...v0.4.1) (2026-12-26)
+
+
+### Dependencies
+
+* **deps:** bump alpine from 3.24.4 to 3.25.0 in /deploy/backup in the docker-minor-patch group ([#32](https://github.com/Battleroid/loom/issues/32)) ([581969b](https://github.com/Battleroid/loom/commit/581969b8aaaf2967bba7221f2ecb25f17a8fa64e))
+* **deps:** bump alpine from 3.25.0 to 3.25.1 in /deploy/backup in the docker-minor-patch group ([#50](https://github.com/Battleroid/loom/issues/50)) ([581913c](https://github.com/Battleroid/loom/commit/581913c1ba0a06c6b12ad8018925304dae1cada4))
+* **deps:** bump axllent/mailpit from v1.34.0 to v1.34.1 in /deploy/demo in the compose-minor-patch group ([#33](https://github.com/Battleroid/loom/issues/33)) ([c3565be](https://github.com/Battleroid/loom/commit/c3565be410171962472fff9218bb605da331fbba))
+* **deps:** bump axllent/mailpit from v1.34.0 to v1.34.1 in /deploy/e2e in the compose-minor-patch group ([#35](https://github.com/Battleroid/loom/issues/35)) ([b91bffc](https://github.com/Battleroid/loom/commit/b91bffcf1e801aac4a94d9977987f24af40d98a5))
+* **deps:** bump axllent/mailpit from v1.34.1 to v1.35.0 in /deploy/demo in the compose-minor-patch group ([#45](https://github.com/Battleroid/loom/issues/45)) ([99569f3](https://github.com/Battleroid/loom/commit/99569f38cc62cdc2d092af04573826671c579be1))
+* **deps:** bump axllent/mailpit from v1.34.1 to v1.35.0 in /deploy/e2e in the compose-minor-patch group ([#44](https://github.com/Battleroid/loom/issues/44)) ([7059414](https://github.com/Battleroid/loom/commit/7059414df03a789c8a78ac77c9ca3a01db4d1b59))
+* **deps:** bump golang from 1.27.4-alpine3.24 to 1.27.5-alpine3.24 in /docker in the docker-minor-patch group ([#43](https://github.com/Battleroid/loom/issues/43)) ([8881860](https://github.com/Battleroid/loom/commit/88818609a31f93a13bae15f5ce4b32c29b719ce7))
+* **deps:** bump node from 24.22.3-alpine3.24 to 24.23.0-alpine3.24 in /sync in the docker-minor-patch group ([#34](https://github.com/Battleroid/loom/issues/34)) ([63c7ede](https://github.com/Battleroid/loom/commit/63c7ede639c3e065727b59079d8d4619db88391d))
+* **deps:** bump node from 24.23.0-alpine3.24 to 24.24.0-alpine3.24 in /sync in the docker-minor-patch group ([#42](https://github.com/Battleroid/loom/issues/42)) ([76aeac8](https://github.com/Battleroid/loom/commit/76aeac895395243ab7af88ffa5ca7b661ccca55b))
+* **deps:** bump the canvas-minor-patch group across 1 directory with 5 updates ([#48](https://github.com/Battleroid/loom/issues/48)) ([ad34c3f](https://github.com/Battleroid/loom/commit/ad34c3f813b6e1de2c4af78700ebb1efa14b53b7))
+* **deps:** bump the docker-minor-patch group across 1 directory with 3 updates ([#51](https://github.com/Battleroid/loom/issues/51)) ([ce18993](https://github.com/Battleroid/loom/commit/ce18993e1fe1e2d9373c2067e1a6ad4c38f2541b))
+* **deps:** bump the docker-minor-patch group with 2 updates ([#36](https://github.com/Battleroid/loom/issues/36)) ([96746e1](https://github.com/Battleroid/loom/commit/96746e164bf59367e53388aab4f836358e88725f))
+* **deps:** bump the go-minor-patch group across 1 directory with 5 updates ([#40](https://github.com/Battleroid/loom/issues/40)) ([6c35a72](https://github.com/Battleroid/loom/commit/6c35a72d4042a98b349e43d23eca25dfd64afb78))
+* **deps:** bump the sync-minor-patch group across 1 directory with 4 updates ([#49](https://github.com/Battleroid/loom/issues/49)) ([df3ea21](https://github.com/Battleroid/loom/commit/df3ea216205d8de2faf82eecdc69488fa633cc18))
+
 ## [0.4.0](https://github.com/Battleroid/loom/compare/v0.3.0...v0.4.0) (2026-11-28)
 
 
